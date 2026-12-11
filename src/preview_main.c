@@ -201,7 +201,8 @@ void android_main(struct android_app *app) {
 		{   // adb shell setprop debug.gfm.balls N: drop N balls over the keys
 			static int ballsDone;
 			char pv[PROP_VALUE_MAX] = "";
-			if (!ballsDone && started && t > 0.6f && __system_property_get("debug.gfm.balls", pv) > 0 && atoi(pv) > 0) { world_debug_balls(atoi(pv)); ballsDone = 1; }
+			{ char sv[PROP_VALUE_MAX] = ""; if (started && __system_property_get("debug.gfm.shake", sv) > 0 && atof(sv) > 0 && t > atof(sv) && t < atof(sv) + 0.6f) world_debug_shake(t - (float)atof(sv)); }   // (debug.gfm.shake T: shake at T s)
+			if (!ballsDone && started && t > 0.6f && __system_property_get("debug.gfm.balls", pv) > 0 && atoi(pv) != 0) { world_debug_balls(atoi(pv)); ballsDone = 1; }
 		}
 		{   // adb shell setprop debug.gfm.laser N: the right hand stands back and lasers shelf cartridge N into the dock
 			static int lzCart = -2;

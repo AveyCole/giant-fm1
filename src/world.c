@@ -199,6 +199,7 @@ static struct {
 	bool panelOpen; float panelAnim; bool panelDirty; unsigned panelTex;
 	int hoverDial[2], grabDial[2];
 	bool btnNear[2];               // the hand is at the settings button
+	bool shaking[2]; V3 shakeP[2], shakeV[2];   // gripping the FM-1's body to shake it: the hand, and its speed (device space)
 	double clock;                  // seconds, for the beat grid
 	PanelLights lights;
 	HandIn hands[2];               // in the world
@@ -1127,6 +1128,40 @@ static void balls_update(float dt) {
 		}
 }
 
+// shaking the FM-1: dv, a jolt of its speed (device space): the balls on it go on as they were, so to them it's the
+// other way; each is flung across, popped up again if it had settled, and bounces on to new keys
+static void balls_shake(V3 dv) {
+	float g = set_gravity();
+	for (int i = 0; i < NBALLS; i++) {
+		Ball *b = &W.balls[i];
+		if (b->state != BALL_BOUNCE) continue;
+		V3 q = to_dev(b->p);
+		b->v.x = clampf(b->v.x - dv.x * 1.3f, -2.5f, 2.5f);
+		b->v.z = clampf(b->v.z - dv.z * 1.3f, -2.5f, 2.5f);
+		float pop = -dv.y * 1.3f + sqrtf(dv.x * dv.x + dv.z * dv.z) * 0.7f;
+		if (pop > 0) b->v.y = fminf(b->v.y + pop, 3.0f);
+		b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(b->v.y, 0) * fmaxf(b->v.y, 0) / (2 * g), 0.004f, 0.8f);
+	}
+}
+static bool body_at(V3 p) {   // a grip on the FM-1's body
+	V3 q = to_dev(p);
+	return fabsf(q.x) < BODY_W / 2 + 0.04f && q.y > -0.22f && q.y < 0.10f && fabsf(q.z) < BODY_D / 2 + 0.04f;
+}
+static void shake_update(int h, float dt, Haptic *hap) {
+	V3 q = to_dev(W.hands[h].gripPos);
+	V3 v = vmul(vsub(q, W.shakeP[h]), 1 / fmaxf(dt, 0.004f));
+	V3 dv = vsub(v, W.shakeV[h]);
+	W.shakeP[h] = q; W.shakeV[h] = v;
+	float m = vlen(dv);
+	if (m < 0.08f) return;   // (the hand's tremble)
+	balls_shake(dv);
+	buzz(hap, fminf(1.0f, 0.15f + m * 0.25f), 0.03f);
+}
+void world_debug_shake(float t) {   // (the preview: a shake from side to side, t seconds in)
+	V3 dv = v3(cosf(t * 25) * 0.9f, 0, sinf(t * 17) * 0.3f);
+	balls_shake(dv);
+}
+
 // ---------------------------------------------------------------- the walkers
 static void walker_grab(int h, int i) {
 	Walker *w = &W.walkers[i];
@@ -1263,6 +1298,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			{ int bi = ball_in(h); if (bi >= 0) ball_fly(&W.balls[bi], ball_home(bi), false); }
 			{ int wi = walker_in(h); if (wi >= 0) walker_fly(&W.walkers[wi], walker_home(wi), false); }
 			W.grabDial[h] = W.hoverDial[h] = -1;
+			W.shaking[h] = false;
 			W.grabEnc[h] = W.hoverEnc[h] = W.rayEnc[h] = -1;
 			W.laserKind[h] = LZ_NONE;
 			continue;
@@ -1350,9 +1386,14 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
 					W.twistAcc[h] = 0;
 					buzz(hap, 0.3f, 0.02f);
+				} else if (!holding(h) && W.grabEnc[h] < 0 && body_at(H->gripPos)) {   // the FM-1's body: hold on and shake it
+					W.shaking[h] = true;
+					W.shakeP[h] = to_dev(H->gripPos); W.shakeV[h] = v3(0, 0, 0);
+					buzz(hap, 0.3f, 0.03f);
 				}
 			}
-			if (sqUp) { W.grabEnc[h] = -1; W.grabDial[h] = -1; }
+			if (sqUp) { W.grabEnc[h] = -1; W.grabDial[h] = -1; W.shaking[h] = false; }
+			if (W.shaking[h] && sq) shake_update(h, dt, hap);
 			if (W.grabDial[h] >= 0 && sq) {   // a settings dial held: the wrist turns it
 				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
 				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
@@ -1490,12 +1531,13 @@ void world_debug_toys(int walkers, int sync, int openPanel) {   // walkers on th
 		walker_place(&W.walkers[i], v3((i - 1) * 6 * WSTEP, KEY_TOP, i == 1 ? zb : zw), i & 1 ? -1 : 1);
 	}
 }
-void world_debug_balls(int n) {   // drop n balls over the keys at once
+void world_debug_balls(int n) {   // drop n balls over the keys at once (-n: straight down, each on one key)
 	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	bool straight = n < 0; if (straight) n = -n;
 	for (int i = 0; i < n && i < NBALLS; i++) {
 		Ball *b = &W.balls[i];
 		b->p = dev(v3(x0 + (x1 - x0) * (0.12f + 0.15f * i), KEY_TOP + 0.12f + 0.07f * i, (z0 + z1) / 2 + (i & 1 ? 0.03f : -0.03f)));
-		ball_bounce(b, v3(0.15f * (i & 1 ? 1 : -1), 0, 0.05f));
+		ball_bounce(b, straight ? v3(0, 0, 0) : v3(0.15f * (i & 1 ? 1 : -1), 0, 0.05f));
 	}
 }
 int world_debug_laser(int hand) { return W.laserKind[hand] * 100 + W.laserIdx[hand]; }

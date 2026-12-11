@@ -30,6 +30,7 @@ V3   world_target(int kind, int idx);
 void world_debug_insert(int cart);
 void world_debug_mallet(int hand, int kind);
 void world_debug_balls(int n);
+void world_debug_shake(float t);   // (the preview: shake the FM-1 side to side, t seconds into the shake)
 void world_debug_pc(int openKb, const char *type);   // (the preview: the glass keyboard open, text typed into the browser)
 void world_debug_toys(int walkers, int sync, int openPanel);   // (the preview: walkers on the keys, ball sync, the settings panel)                 // (the preview: drop n balls over the keys)
 int world_debug_laser(int hand);              // (the preview: what that hand's laser points at, kind * 100 + index)   // (the preview: give a hand a chord mallet)
