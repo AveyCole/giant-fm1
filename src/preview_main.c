@@ -190,6 +190,26 @@ void android_main(struct android_app *app) {
 		} else {
 			pose_mallet(&hands[1], tip_at(rh, R_HITS, t, v3(0.55f, 1.2f, -0.15f), 3.8f), rig, -0.95f);
 		}
+		{   // adb shell setprop debug.gfm.laser N: the right hand stands back and lasers shelf cartridge N into the dock
+			static int lzCart = -2;
+			char pv[PROP_VALUE_MAX] = "";
+			if (lzCart == -2) lzCart = __system_property_get("debug.gfm.laser", pv) > 0 && pv[0] >= '0' && pv[0] <= '9' ? atoi(pv) : -1;
+			if (lzCart >= 0 && t > 0) {
+				static V3 cartAt; static int got;
+				if (!got) { cartAt = world_target(TGT_SHELF_CART, lzCart); got = 1; }
+				V3 grip = v3(0.25f, 1.25f, 0.05f), slot = world_target(TGT_SLOT, 0);
+				V3 to = t < 2.2f ? cartAt : vlerp(cartAt, vadd(slot, v3(0, 0.15f, 0)), fminf(1, smooth((t - 2.2f) / 1.0f)));
+				V3 d = vsub(to, grip); float l = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);
+				Q4 q = qmul(qaxis(v3(0, 1, 0), atan2f(-d.x, -d.z)), qaxis(v3(1, 0, 0), asinf(d.y / l)));
+				memset(&hands[1], 0, sizeof hands[1]);
+				hands[1].valid = true;
+				hands[1].aimRot = hands[1].gripRot = qmul(qconj(rigQ), q);   // (the hands are in the rig's frame)
+				hands[1].aimPos = hands[1].gripPos = qrot(qconj(rigQ), vsub(grip, rig));
+				hands[1].squeeze = t > 1.2f && t < 3.6f ? 1.0f : 0.0f;
+				static int lastK = -1; int k = world_debug_laser(1);
+				if (k != lastK) { __android_log_print(ANDROID_LOG_INFO, "GiantFM1", "laser: t %.2f -> %d", t, k); lastK = k; }
+			}
+		}
 		Haptic hap[2];
 		world_update(dt, hands, headP, headQ, hap);
 

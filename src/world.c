@@ -107,6 +107,7 @@ static float head_x(int kind, int i) {   // a head's place along the crossbar, c
 #define RACK_X (BODY_W / 2 + 0.30f)
 #define RACK_Y 0.95f                     // the handles' tops
 static V3 rack_slot(int i) { return v3(RACK_X, RACK_Y, DEV.z - 0.42f + i * 0.17f); }
+static int rack_near(V3 grip);
 
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
@@ -114,8 +115,11 @@ typedef struct {
 	int fw, state, hand, slot;
 	V3 pos, fromP, offP; Q4 rot, fromR, offR;
 	float t; bool toSlot;
+	float pull;                    // 1 -> 0 while the laser pulls it into the hand
 	unsigned labelTex, backTex;
 } Cart;
+// what a hand's laser points at
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF };
 
 static struct {
 	char dataDir[256];
@@ -142,6 +146,7 @@ static struct {
 	V3 tip[2], prevTip[2]; bool tipValid[2];
 	int mallet[2];                                   // which kind each hand holds (MALLETS)
 	V3 head[2][MAX_HEADS], prevHead[2][MAX_HEADS];   // its heads, now and a frame ago
+	int laserKind[2], laserIdx[2]; V3 laserFrom[2], laserHit[2];   // the laser: what it points at, from where to where
 	PanelLights lights;
 	HandIn hands[2];               // in the world
 	// textures
@@ -540,8 +545,14 @@ static void carts_update(float dt) {
 		Cart *c = &W.carts[i];
 		if (c->state == CART_HELD) {
 			const HandIn *h = &W.hands[c->hand];
-			c->rot = qmul(h->gripRot, c->offR);
-			c->pos = vadd(h->gripPos, qrot(h->gripRot, c->offP));
+			Q4 tq = qmul(h->gripRot, c->offR);
+			V3 tp = vadd(h->gripPos, qrot(h->gripRot, c->offP));
+			if (c->pull > 0) {   // pulled in by the laser: it flies to the hand
+				c->pull -= dt / 0.32f;
+				float u = c->pull > 0 ? 1 - c->pull : 1, e = 1 - (1 - u) * (1 - u) * (1 - u);
+				c->pos = vlerp(c->fromP, tp, e);
+				c->rot = qslerp(c->fromR, tq, e);
+			} else { c->rot = tq; c->pos = tp; }
 		} else if (c->state == CART_FLYING) {
 			c->t += dt / (c->toSlot ? 0.28f : 0.55f);
 			V3 tp; Q4 tq;
@@ -583,6 +594,94 @@ static void release_cart(int hand) {
 static bool holding(int hand) {
 	for (int i = 0; i < W.ncart; i++) if (W.carts[i].state == CART_HELD && W.carts[i].hand == hand) return true;
 	return false;
+}
+
+// ---------------------------------------------------------------- the laser: point, grip to pull a thing in; point and let go to send it
+#define LASER_MAX 8.0f
+// the ray o + t d into a box (centre c, turn q, half sizes h): the distance in, or -1
+static float ray_box(V3 o, V3 d, V3 c, Q4 q, V3 h) {
+	Q4 iq = qconj(q);
+	V3 lo = qrot(iq, vsub(o, c)), ld = qrot(iq, d);
+	float o3[3] = { lo.x, lo.y, lo.z }, d3[3] = { ld.x, ld.y, ld.z }, h3[3] = { h.x, h.y, h.z };
+	float t0 = 0, t1 = LASER_MAX;
+	for (int a = 0; a < 3; a++) {
+		if (fabsf(d3[a]) < 1e-6f) { if (fabsf(o3[a]) > h3[a]) return -1; continue; }
+		float ta = (-h3[a] - o3[a]) / d3[a], tb = (h3[a] - o3[a]) / d3[a];
+		if (ta > tb) { float x = ta; ta = tb; tb = x; }
+		if (ta > t0) t0 = ta;
+		if (tb < t1) t1 = tb;
+		if (t0 > t1) return -1;
+	}
+	return t0;
+}
+// the ray's nearest pass by the segment a-b: its distance along the ray, and how far it passes (*miss)
+static float ray_seg(V3 o, V3 d, V3 a, V3 b, float *miss) {
+	V3 u = vsub(b, a), w = vsub(o, a);
+	float A = vdot(d, d), B = vdot(d, u), C = vdot(u, u), D = vdot(d, w), E = vdot(u, w), den = A * C - B * B;
+	float t = den > 1e-8f ? (B * E - C * D) / den : 0, s = den > 1e-8f ? (A * E - B * D) / den : 0;
+	s = clampf(s, 0, 1);
+	t = vdot(vsub(vadd(a, vmul(u, s)), o), d) / A;
+	if (t < 0) t = 0;
+	*miss = vlen(vsub(vadd(o, vmul(d, t)), vadd(a, vmul(u, s))));
+	return t;
+}
+static V3 dock_mouth(void) { return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.05f, 0))); }
+static void laser_update(int h, Haptic *hap) {
+	const HandIn *H = &W.hands[h];
+	int kind = LZ_NONE, idx = -1; float best = LASER_MAX;
+	V3 o = H->aimPos, d = qrot(H->aimRot, v3(0, 0, -1));
+	bool held = holding(h);
+	if (held) {   // carrying a cartridge: point at the dock or the shelf to send it there
+		float t = ray_box(o, d, dock_mouth(), DQ, v3(0.20f, 0.20f, 0.14f));
+		if (t >= 0 && t < best) { best = t; kind = LZ_DOCK; }
+		t = ray_box(o, d, vadd(shelfPos, qrot(shelfRot, v3(0, 1.09f * shelfScale, 0))), shelfRot, vmul(v3(1.17f, 1.09f, 0.22f), shelfScale));
+		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }
+	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0) {   // (within reach, the hand wins)
+		for (int i = 0; i < W.ncart; i++) {
+			const Cart *c = &W.carts[i];
+			if (c->state != CART_SHELF && c->state != CART_INSERTED) continue;
+			float k = c->state == CART_SHELF ? shelfScale : 1;
+			float t = ray_box(o, d, c->pos, c->rot, v3(CART_W / 2 * k + 0.01f, CART_H / 2 * k + 0.01f, CART_D / 2 * k + 0.03f));
+			if (t >= 0 && t < best) { best = t; kind = LZ_CART; idx = i; }
+		}
+		for (int i = 0; i < NMALLETS; i++) {
+			float miss, t = ray_seg(o, d, rack_slot(i), vadd(rack_slot(i), v3(0, 0.05f + MALLET_LEN + TIP_R, 0)), &miss);
+			if (miss < 0.06f && t > 0.05f && t < best) { best = t; kind = LZ_MALLET; idx = i; }
+		}
+	}
+	if (kind != LZ_NONE && (kind != W.laserKind[h] || idx != W.laserIdx[h])) buzz(hap, 0.12f, 0.012f);   // a tick on each new target
+	W.laserKind[h] = kind; W.laserIdx[h] = idx;
+	W.laserFrom[h] = held ? H->gripPos : W.tip[h];
+	W.laserHit[h] = vadd(o, vmul(d, best));
+}
+// grip, pointing at a cartridge: it flies into the hand
+static void laser_grab_cart(int hand, int i) {
+	const HandIn *h = &W.hands[hand];
+	Cart *c = &W.carts[i];
+	if (c->state == CART_INSERTED) fw_eject();
+	c->state = CART_HELD; c->hand = hand;
+	c->fromP = c->pos; c->fromR = c->rot; c->pull = 1;
+	Q4 face = qaxis(v3(1, 0, 0), -0.35f);                 // upright before you, the label toward you
+	c->offR = qmul(qconj(h->gripRot), qmul(qaxis(v3(0, 1, 0), atan2f(gHeadW.x - h->gripPos.x, gHeadW.z - h->gripPos.z + 1e-4f)), face));
+	c->offP = v3(0, 0.02f, -0.09f);
+}
+// let go, pointing at the dock: in it goes (sending what was in it back to the shelf); at the shelf: back to its place
+static bool laser_drop_cart(int hand) {
+	int kind = W.laserKind[hand];
+	if (kind != LZ_DOCK && kind != LZ_SHELF) return false;
+	for (int i = 0; i < W.ncart; i++) {
+		Cart *c = &W.carts[i];
+		if (c->state != CART_HELD || c->hand != hand) continue;
+		if (kind == LZ_DOCK) {
+			for (int j = 0; j < W.ncart; j++)
+				if (W.carts[j].state == CART_INSERTED || (W.carts[j].state == CART_FLYING && W.carts[j].toSlot)) {
+					if (W.carts[j].state == CART_INSERTED) fw_eject();
+					cart_fly(&W.carts[j], false);
+				}
+			cart_fly(c, true);
+		} else cart_fly(c, false);
+	}
+	return true;
 }
 
 // ---------------------------------------------------------------- each frame
@@ -640,6 +739,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			for (int b = 0; b < BTN_COUNT; b++) if (W.btnBy[b] & (1 << h)) { W.btnBy[b] &= (uint8_t)~(1 << h); if (!W.btnBy[b] && W.fw) W.fw->button(b, false); }
 			if (holding(h)) release_cart(h);
 			W.grabEnc[h] = W.hoverEnc[h] = W.rayEnc[h] = -1;
+			W.laserKind[h] = LZ_NONE;
 			continue;
 		}
 		V3 tip = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN)));
@@ -656,14 +756,22 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		bool held = holding(h);
 		if (held) {
 			W.rayEnc[h] = -1;
-			if (sqUp) release_cart(h);
+			laser_update(h, hap);
+			if (sqUp && !laser_drop_cart(h)) release_cart(h);
 		} else {
 			W.hoverEnc[h] = W.grabEnc[h] >= 0 ? W.grabEnc[h] : near_enc(H, tip);
-			W.rayEnc[h] = W.hoverEnc[h] < 0 ? ray_enc(H) : -1;
+			laser_update(h, hap);
+			W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
 			if (sqEdge) {
 				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
 				int rm = rack_near(H->gripPos);
-				if (rm >= 0 && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
+				if (rm < 0 && W.laserKind[h] == LZ_MALLET) rm = W.laserIdx[h];
+				if (rm >= 0 && rm == W.mallet[h]) rm = 0;   // its own place on the rack: put it back, take the single one
+				if (W.laserKind[h] == LZ_CART && rm < 0 && W.hoverEnc[h] < 0) {
+					laser_grab_cart(h, W.laserIdx[h]);
+					W.laserKind[h] = LZ_NONE;
+					buzz(hap, 0.4f, 0.04f);
+				} else if (rm >= 0 && rm != W.mallet[h] && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
 					for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
 					W.mallet[h] = rm;
 					for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
@@ -783,6 +891,7 @@ V3 world_target(int kind, int idx) {
 	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
 	return W.carts[idx].pos;
 }
+int world_debug_laser(int hand) { return W.laserKind[hand] * 100 + W.laserIdx[hand]; }
 void world_debug_mallet(int hand, int kind) { if (hand >= 0 && hand < 2 && kind >= 0 && kind < NMALLETS) W.mallet[hand] = kind; }
 void world_debug_insert(int cart) {
 	if (cart < W.ncart && W.carts[cart].state == CART_SHELF && !W.fw) cart_fly(&W.carts[cart], true);
@@ -995,13 +1104,39 @@ static void draw_rack(void) {
 	for (int i = 0; i < NMALLETS; i++) {
 		bool inHand = W.mallet[0] == i || W.mallet[1] == i;
 		bool near = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && rack_near(W.hands[h].gripPos) == i) near = true;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && (rack_near(W.hands[h].gripPos) == i || (W.laserKind[h] == LZ_MALLET && W.laserIdx[h] == i))) near = true;
 		V3 g = vadd(rack_slot(i), v3(0, 0.05f, 0));
 		draw_mallet(i, g, up, inHand ? hexcol(0x6b7378, 1) : hexcol(0xe9dfc6, 1), near ? 0.9f : 0.15f);
 		draw_label_at(lblMallet[i], vadd(rack_slot(i), v3(-0.06f, -0.16f, 0)), face, 0.045f, col(1, 1, 1, inHand ? 0.45f : 1));
 	}
 	V3 top = vadd(rack_slot(NMALLETS / 2), v3(0, MALLET_LEN + 0.10f, -0.085f));
 	draw_float_tag(lblFloatRack, "CHORD MALLETS", lblDescRack, "GRIP ONE TO TAKE IT", to_dev(top), 0.0f, 0x5cc9b5);
+}
+static void draw_beam(V3 from, V3 to, Col c, float r, float glow) {
+	V3 d = vsub(to, from);
+	float len = vlen(d);
+	if (len < 0.02f) return;
+	V3 n = vmul(d, 1 / len), y = v3(0, 1, 0), ax = vcross(y, n);
+	float ang = acosf(clampf(vdot(y, n), -1, 1));
+	Q4 qb = vlen(ax) > 1e-5f ? qaxis(ax, ang) : qident();
+	gfx_draw(MESH_CYL, mtrs(vadd(from, vmul(d, 0.5f)), qb, v3(r, len, r)), c, 0, NULL, glow);
+}
+static void draw_lasers(void) {
+	for (int h = 0; h < 2; h++) {
+		if (!W.hands[h].valid || W.laserKind[h] == LZ_NONE) continue;
+		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
+		draw_beam(W.laserFrom[h], W.laserHit[h], tint, 0.005f, 0.95f);
+		gfx_draw(MESH_SPHERE, mtrs(W.laserHit[h], qident(), v3(0.03f, 0.03f, 0.03f)), tint, 0, NULL, 1.0f);
+		if (W.laserKind[h] == LZ_CART) {   // a frame round the cartridge pointed at
+			const Cart *c = &W.carts[W.laserIdx[h]];
+			float k = c->state == CART_SHELF ? shelfScale : 1, w = CART_W / 2 * k + 0.012f, hh = CART_H / 2 * k + 0.012f, z = CART_D / 2 * k + 0.004f;
+			V3 p[4] = { v3(-w, -hh, z), v3(w, -hh, z), v3(w, hh, z), v3(-w, hh, z) };
+			for (int e = 0; e < 4; e++)
+				draw_beam(vadd(c->pos, qrot(c->rot, p[e])), vadd(c->pos, qrot(c->rot, p[(e + 1) % 4])), tint, 0.006f, 0.9f);
+		} else if (W.laserKind[h] == LZ_DOCK) {
+			gfx_draw(MESH_SPHERE, mtrs(dock_mouth(), qident(), v3(0.06f, 0.06f, 0.06f)), tint, 0, NULL, 0.9f);
+		}
+	}
 }
 static void draw_hands(void) {
 	for (int h = 0; h < 2; h++) {
@@ -1037,4 +1172,5 @@ void world_render(void) {
 	draw_rack();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_hands();
+	draw_lasers();
 }

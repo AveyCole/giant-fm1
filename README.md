@@ -10,6 +10,7 @@ near the FM-1, clear of the walls and furniture. Each cartridge's label shows th
 |---|---|
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip) |
 | Grip near the shelf | take a cartridge; put it in the dock to boot it |
+| Point and grip (the laser) | pull a cartridge or rack mallet to you from afar; point at the dock or shelf and let go to send a cartridge there |
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |

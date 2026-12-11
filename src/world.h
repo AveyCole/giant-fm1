@@ -28,4 +28,5 @@ void world_pause(void);                       // the app is going to the backgro
 enum { TGT_KEY, TGT_BUTTON, TGT_ENCODER, TGT_SHELF_CART, TGT_SLOT };
 V3   world_target(int kind, int idx);
 void world_debug_insert(int cart);
-void world_debug_mallet(int hand, int kind);   // (the preview: give a hand a chord mallet)
+void world_debug_mallet(int hand, int kind);
+int world_debug_laser(int hand);              // (the preview: what that hand's laser points at, kind * 100 + index)   // (the preview: give a hand a chord mallet)
