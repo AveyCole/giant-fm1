@@ -137,4 +137,12 @@ dinghy() {  # dinghy <dir> <name> <main source> <its host define> [other sources
 dinghy bytemania bytemania bytemania.c DINGHY_HOST
 dinghy sid-1 sid1 sid1.c SID1_HOST sid.c
 dinghy witchbox witchbox witchbox.c DINGHY_HOST
+# fm1-dock modules: FM1-8P (its module.cfg's sources) on cart_hbmod.c, a host for fm1-dock's module interface
+T=../third_party/fm1-8p; F=$T/firmware
+say fm1-8p
+S="$T/engine/*.c $F/fm1_8p/fm1_8p.c $F/fm1_8p/draw.c"
+for f in play patch_now ui ui_save ui_seq ui_map ui_settings seq seq_meter pattern_now pattern_store settings_store patches \
+         patch patch_store slot_bank jx8p syx_import dfont skyline; do S="$S $F/$f.c"; done
+$CC -std=gnu11 -fno-strict-aliasing -I$T/dock -I$F -I$F/fm1_8p -I$T/docs/ui/mockups -I$T/engine -I. \
+	-o "$OUT/libcart_fm18p.so" cart_hbmod.c $S $LIBFLAGS
 echo "cart: done -> $OUT"

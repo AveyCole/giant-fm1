@@ -39,6 +39,8 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
 - `third_party/` OpenXR loader and the FM-1 firmware sources each cartridge wraps, under their own licences
   (see each folder's LICENSE).
+  FM1-8P (`third_party/fm1-8p`, https://github.com/ericdahl-dev/fm1-8p) is an fm1-dock module: `cartridges/cart_hbmod.c`
+  hosts it, with fm1-dock's module header (`third_party/fm1-8p/dock/hb_module.h`, GPL-3.0, joakimeriksson/fm1-dock).
 
 ## Credits
 - The wind-up walkers are "Vintage Toy Robot" by Tom Scudder (https://sketchfab.com/3d-models/vintage-toy-robot-7780d6de101b47e085fc5397f7e33701), CC-BY-4.0; `tools/robot/make_robot.py` turns it into `src/robot.bin`.

@@ -1,0 +1,8 @@
+build/
+build-*/
+*.o
+*.wav
+.DS_Store
+__pycache__/
+shots/
+.taste-skill/

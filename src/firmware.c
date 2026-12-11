@@ -39,6 +39,7 @@ extern const Firmware FW_TRIBE;
 extern const Firmware FW_DUB1;
 extern const Firmware FW_LCD4;
 extern const Firmware FW_CRT4;
+extern const Firmware FW_FM18P;
 
 const Firmware *const g_firmwares[] = {
 	&FW_FADED_SIGNAL,
@@ -79,6 +80,7 @@ const Firmware *const g_firmwares[] = {
 	&FW_DUB1,
 	&FW_LCD4,
 	&FW_CRT4,
+	&FW_FM18P,
 };
 const int g_firmware_count = (int)(sizeof g_firmwares / sizeof g_firmwares[0]);
 

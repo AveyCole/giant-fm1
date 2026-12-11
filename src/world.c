@@ -342,6 +342,10 @@ static const FwLabels FW_LABELS[] = {
 	  { "FX (HOLD: EFFECTS)", "MIXER", "TRACK (HOLD: ACCENT)", "SOUND", "HOLD: CLEAR", "SETUP", "PATTERNS (HOLD: CHAIN)",
 	    "SAVE", "CHORDS (HOLD: CHAIN)", "STEPS", "PLAY / STOP", "WRITE", "OCTAVE (DRUMS: PART)", "OCTAVE (DRUMS: PART)" },
 	  { "SOUND (DRUMS: KIT)", "TRACK 1-4", "PAGE", NULL, NULL, NULL, NULL, "VOLUME" } },
+	{ "libcart_fm18p.so", 5, 139, 56, 84, 58,
+	  { "VCA + CHORUS", "DCO + MIXER", "FILTER + ENVS", "LFO + CONTROL", "LAST PAGE", "SETTINGS", "PLAY SCREEN",
+	    "SAVE", NULL, "SEQUENCER", "PLAY / STOP", "RECORD", "OCTAVE DOWN", "OCTAVE UP" },
+	  { "PATCH", "SECTION", "PAGE", NULL, NULL, NULL, NULL, "VOLUME" } },
 };
 static const FwLabels *fw_labels(const Firmware *f) {
 	if (!f || !f->art) return NULL;
