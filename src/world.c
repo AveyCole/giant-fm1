@@ -79,14 +79,13 @@ static void key_rect(int k, float *x0, float *x1, float *z0, float *z1, float *t
 
 // ---------------------------------------------------------------- the shelf (5 rows x 8 columns = 40 cartridges)
 #define SHELF_SLOTS 40
-static V3 shelfPos; static Q4 shelfRot;
+static V3 shelfPos; static Q4 shelfRot; static float shelfScale = 1.0f;   // (smaller where a room has no space for it)
 static void shelf_slot_pose(int i, V3 *p, Q4 *q) {
 	static const float BOARD[5] = { 1.72f, 1.35f, 0.98f, 0.61f, 0.24f };
 	float bx = -0.9625f + (i % 8) * 0.275f, by = BOARD[(i / 8) % 5] + 0.015f + CART_H / 2 + 0.002f;
-	*p = vadd(shelfPos, qrot(shelfRot, v3(bx, by, 0.0f)));
+	*p = vadd(shelfPos, qrot(shelfRot, vmul(v3(bx, by, 0.0f), shelfScale)));
 	*q = shelfRot;
 }
-
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
 typedef struct {
@@ -126,6 +125,63 @@ static struct {
 	uint32_t screenPx[SCREEN_W * SCREEN_H];
 	float blink;
 } W;
+static int shelfEnv = -1;
+static bool shelfLeft = true;
+
+#include <android/log.h>
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
+// put the shelf where the environment has room for it: as near as can be to its usual place on your left,
+// turned to face where you stand, clear of the walls and furniture, of the FM-1 and its dock, and in sight
+static int shelf_hits(V3 p, float yaw, V3 stand, int stop, float sc)   // what the shelf there would cut into (-1: no place for it)
+{
+	Q4 q = qaxis(v3(0, 1, 0), yaw);
+	// clear of the FM-1 and its dock: its footprint outside the box around them
+	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.25f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
+	float sx0 = 1e9f, sx1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
+	for (int k = 0; k < 4; k++) {
+		V3 c = vadd(p, qrot(q, v3(k & 1 ? 1.17f * sc : -1.17f * sc, 0, k & 2 ? 0.20f * sc : -0.20f * sc)));
+		sx0 = fminf(sx0, c.x); sx1 = fmaxf(sx1, c.x); sz0 = fminf(sz0, c.z); sz1 = fmaxf(sz1, c.z);
+	}
+	if (sx1 > ax0 && sx0 < ax1 && sz1 > az0 && sz0 < az1) return -1;
+	// the shelf itself (from 0.3 m up: a low step or rug under it is fine), then room to stand at it (knee height up), then a clear view of it from where you stand
+	int n = room_box_hits(vadd(p, v3(0, (0.30f + 2.18f * sc) / 2, 0)), q, v3(1.17f * sc, (2.18f * sc - 0.30f) / 2, 0.20f * sc), stop) * 4;
+	if (n < stop) n += room_box_hits(vadd(p, qrot(q, v3(0, 0.25f + 0.85f * sc, 0.20f * sc + 0.35f))), q, v3(1.10f * sc, 0.85f * sc, 0.33f), stop) * 2;
+	if (n < stop) {
+		V3 eye = v3(stand.x, 1.25f, stand.z), front = vadd(p, qrot(q, v3(0, 1.25f * sc, 0.20f * sc + 0.10f))), d = vsub(front, eye);
+		float len = sqrtf(vdot(d, d));
+		if (len > 0.6f) n += room_box_hits(vmul(vadd(eye, front), 0.5f), qaxis(v3(0, 1, 0), atan2f(d.x, d.z)), v3(0.05f, 0.30f, len / 2 - 0.25f), stop);
+	}
+	return n;
+}
+static void place_shelf(void)
+{
+	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
+	V3 home = v3(-2.10f, 0.0f, 0.22f);
+	float best = 1e9f; int bestHits = 1 << 30; V3 bp = home; float by = atan2f(1.85f, 0.28f), bs = 1.0f;
+	static const float SCALES[3] = { 1.0f, 0.85f, 0.72f };   // full size where it fits, else smaller
+	for (int si = 0; si < 3 && bestHits > 0; si++)
+		for (int r = 0; r < 14; r++)              // distance from where you stand: 1.45 .. 4.05 m
+			for (int a = 0; a < 48; a++) {         // all the way round
+				float d = 1.45f + r * 0.20f, ang = a * (6.2831853f / 48);
+				V3 p = v3(stand.x + d * sinf(ang), 0.0f, stand.z + d * cosf(ang));
+				float yaw = atan2f(stand.x - p.x, stand.z - p.z);
+				V3 off = vsub(p, home);
+				float cost = sqrtf(off.x * off.x + off.z * off.z) + (p.x > 0 ? 0.6f : 0) + (p.z < DEV.z ? 0.8f : 0);
+				if (bestHits == 0 && cost >= best) continue;
+				int n = shelf_hits(p, yaw, stand, bestHits == (1 << 30) ? 1 << 30 : bestHits + 1, SCALES[si]);
+				if (n < 0 || n > bestHits || (n == bestHits && cost >= best)) continue;
+				best = cost; bestHits = n; bp = p; by = yaw; bs = SCALES[si];
+			}
+	shelfScale = bs;
+	LOGI("shelf: %s at (%.2f, %.2f) facing %.0f deg, size %.2f, %d in the way", room_env_name(room_get_env()), bp.x, bp.z, by * 57.29578f, bs, bestHits);
+	shelfPos = bp; shelfRot = qaxis(v3(0, 1, 0), by);
+	shelfLeft = bp.x < 0;
+	for (int i = 0; i < W.ncart; i++) {   // the cartridges on it go with it
+		Cart *c = &W.carts[i];
+		if (c->state == CART_SHELF) shelf_slot_pose(c->slot, &c->pos, &c->rot);
+	}
+}
+
 
 // ---------------------------------------------------------------- labels: one atlas of text, 4 x 25 cells of 256 x 40
 #define ATLAS_W 1024
@@ -454,6 +510,7 @@ static bool holding(int hand) {
 
 // ---------------------------------------------------------------- each frame
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
+	if (room_get_env() != shelfEnv) { shelfEnv = room_get_env(); place_shelf(); }
 	room_update(dt);
 	memset(out, 0, sizeof(Haptic) * 2);
 	if (!W.centred) recentre(headPos, headRot);
@@ -565,7 +622,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		cv_text(&sc, "NO FIRMWARE", 120, 80, 2, rgb(0x5cc9b5), 1);
 		if (fmodf(W.blink, 1.2f) < 0.8f) cv_text(&sc, "INSERT A CARTRIDGE", 120, 124, 1, rgb(0xe9dfc6), 1);
 		cv_text(&sc, "THE SHELF IS ON", 120, 160, 1, rgb(0x8fa3a8), 1);
-		cv_text(&sc, "<<<  YOUR LEFT", 120, 178, 1, rgb(0x8fa3a8), 1);
+		cv_text(&sc, shelfLeft ? "<<<  YOUR LEFT" : "YOUR RIGHT  >>>", 120, 178, 1, rgb(0x8fa3a8), 1);
 	}
 	if (W.masterShow > 0) {   // MASTER: a bar over the screen for a moment
 		W.masterShow -= dt;
@@ -786,37 +843,38 @@ static void draw_monitor(void) {
 
 static void draw_cart(const Cart *c) {
 	const Firmware *f = g_firmwares[c->fw];
-	boxq(c->pos, c->rot, v3(CART_W, CART_H, CART_D), hexcol(f->shell, 1), 0);
+	float k = c->state == CART_SHELF ? shelfScale : 1.0f;
+	boxq(c->pos, c->rot, vmul(v3(CART_W, CART_H, CART_D), k), hexcol(f->shell, 1), 0);
 	for (int i = 0; i < 4; i++)   // grip ridges at the top
-		boxq(vadd(c->pos, qrot(c->rot, v3(0, CART_H / 2 - 0.02f - i * 0.012f, 0))), c->rot, v3(CART_W + 0.004f, 0.004f, CART_D + 0.004f), hexcol(f->shell, 1), 0.08f);
-	V3 front = qrot(c->rot, v3(0, -0.01f, CART_D / 2 + 0.002f));
-	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, front), c->rot, v3(0.22f, 0.24f, 1)), col(1, 1, 1, 1), c->labelTex, NULL, 0.35f);
-	V3 back = qrot(c->rot, v3(0, -0.01f, -CART_D / 2 - 0.002f));
-	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, back), qmul(c->rot, qaxis(v3(0, 1, 0), (float)M_PI)), v3(0.22f, 0.24f, 1)), col(1, 1, 1, 1), c->backTex, NULL, 0.35f);
+		boxq(vadd(c->pos, qrot(c->rot, vmul(v3(0, CART_H / 2 - 0.02f - i * 0.012f, 0), k))), c->rot, vmul(v3(CART_W + 0.004f, 0.004f, CART_D + 0.004f), k), hexcol(f->shell, 1), 0.08f);
+	V3 front = qrot(c->rot, vmul(v3(0, -0.01f, CART_D / 2 + 0.002f), k));
+	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, front), c->rot, v3(0.22f * k, 0.24f * k, 1)), col(1, 1, 1, 1), c->labelTex, NULL, 0.35f);
+	V3 back = qrot(c->rot, vmul(v3(0, -0.01f, -CART_D / 2 - 0.002f), k));
+	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, back), qmul(c->rot, qaxis(v3(0, 1, 0), (float)M_PI)), v3(0.22f * k, 0.24f * k, 1)), col(1, 1, 1, 1), c->backTex, NULL, 0.35f);
 }
 
 static void draw_shelf(void) {
 	Col wood = hexcol(0x2a2420, 1), edge = hexcol(0x5cc9b5, 1);
-	#define SP(x, y, z) vadd(shelfPos, qrot(shelfRot, v3(x, y, z)))
-	boxq(SP(-1.14f, 1.07f, 0), shelfRot, v3(0.04f, 2.14f, 0.36f), wood, 0);
-	boxq(SP( 1.14f, 1.07f, 0), shelfRot, v3(0.04f, 2.14f, 0.36f), wood, 0);
-	boxq(SP(0, 1.07f, -0.17f), shelfRot, v3(2.28f, 2.14f, 0.02f), hexcol(0x1a1614, 1), 0);
-	boxq(SP(0, 0.02f, 0), shelfRot, v3(2.28f, 0.04f, 0.36f), wood, 0);
+	#define SP(x, y, z) vadd(shelfPos, qrot(shelfRot, vmul(v3(x, y, z), shelfScale)))
+	boxq(SP(-1.14f, 1.07f, 0), shelfRot, vmul(v3(0.04f, 2.14f, 0.36f), shelfScale), wood, 0);
+	boxq(SP( 1.14f, 1.07f, 0), shelfRot, vmul(v3(0.04f, 2.14f, 0.36f), shelfScale), wood, 0);
+	boxq(SP(0, 1.07f, -0.17f), shelfRot, vmul(v3(2.28f, 2.14f, 0.02f), shelfScale), hexcol(0x1a1614, 1), 0);
+	boxq(SP(0, 0.02f, 0), shelfRot, vmul(v3(2.28f, 0.04f, 0.36f), shelfScale), wood, 0);
 	for (int i = 0; i < 5; i++) {
 		float y = 0.24f + i * 0.37f;
-		boxq(SP(0, y, 0), shelfRot, v3(2.28f, 0.03f, 0.36f), wood, 0);
-		boxq(SP(0, y + 0.017f, 0.181f), shelfRot, v3(2.28f, 0.004f, 0.004f), edge, 1.0f);
+		boxq(SP(0, y, 0), shelfRot, vmul(v3(2.28f, 0.03f, 0.36f), shelfScale), wood, 0);
+		boxq(SP(0, y + 0.017f, 0.181f), shelfRot, vmul(v3(2.28f, 0.004f, 0.004f), shelfScale), edge, 1.0f);
 	}
-	boxq(SP(0, 2.14f, 0), shelfRot, v3(2.32f, 0.04f, 0.38f), wood, 0);
-	draw_label_at(lblShelf, SP(0, 2.22f, 0.0f), shelfRot, 0.09f, col(1, 1, 1, 1));
-	draw_label_at(lblShelfHint, SP(0, 0.13f, 0.19f), shelfRot, 0.04f, col(1, 1, 1, 0.8f));
+	boxq(SP(0, 2.14f, 0), shelfRot, vmul(v3(2.32f, 0.04f, 0.38f), shelfScale), wood, 0);
+	draw_label_at(lblShelf, SP(0, 2.22f, 0.0f), shelfRot, 0.09f * shelfScale, col(1, 1, 1, 1));
+	draw_label_at(lblShelfHint, SP(0, 0.13f, 0.19f), shelfRot, 0.04f * shelfScale, col(1, 1, 1, 0.8f));
 	// the empty places
 	for (int s = 0; s < SHELF_SLOTS; s++) {
 		bool used = false;
 		for (int i = 0; i < W.ncart; i++) if (W.carts[i].slot == s) used = true;
 		if (used) continue;
 		V3 p; Q4 q; shelf_slot_pose(s, &p, &q);
-		draw_label_at(lblEmpty, vadd(p, qrot(q, v3(0, -CART_H / 2 + 0.03f, 0.0f))), q, 0.04f, col(1, 1, 1, 1));
+		draw_label_at(lblEmpty, vadd(p, qrot(q, vmul(v3(0, -CART_H / 2 + 0.03f, 0.0f), shelfScale))), q, 0.04f * shelfScale, col(1, 1, 1, 1));
 	}
 	#undef SP
 }

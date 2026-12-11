@@ -8,3 +8,7 @@ void room_set_env(int env);
 int  room_get_env(void);
 void room_next_env(void);
 const char *room_env_name(int env);
+// how many of the current environment's triangles a box (centre c, turned by q, half-sizes h) cuts (counting stops at stop)
+#include <stdbool.h>
+#include "vmath.h"
+int room_box_hits(V3 c, Q4 q, V3 h, int stop);

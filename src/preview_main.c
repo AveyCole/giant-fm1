@@ -1,3 +1,4 @@
+#include <stdlib.h>
 // Giant FM-1: a flat-screen preview with no headset. The same world, firmware and sound, but the camera and the two
 // mallets follow a script: the cartridge goes in, the groove starts, a tune is played, steps are set, a knob turns.
 // Built only with build.ps1 -Preview (an x86-64 APK for the Android emulator).
@@ -13,6 +14,7 @@
 #include <sys/stat.h>
 #include "gfx.h"
 #include "world.h"
+#include "room.h"
 #include "firmware.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
@@ -118,6 +120,10 @@ void android_main(struct android_app *app) {
 			if (!started) {
 				gfx_init(); gfx_set_encode(true);
 				world_init(dir);
+				{   // adb shell setprop debug.gfm.env N: start in that environment (0 = the studio)
+					char pv[PROP_VALUE_MAX] = "";
+					if (__system_property_get("debug.gfm.env", pv) > 0 && atoi(pv) > 0) room_set_env(atoi(pv) % ENV_COUNT);
+				}
 				audio_open();
 				clock_gettime(CLOCK_MONOTONIC, &t0); last = t0;
 				started = true;
@@ -142,6 +148,13 @@ void android_main(struct android_app *app) {
 				camQ = qmul(qaxis(v3(0, 1, 0), cyaw * 0.0174533f), qaxis(v3(1, 0, 0), cpit * 0.0174533f));
 				camP = v3(cx, cy, cz);
 				camSet = true;
+			}
+		}
+		{   // adb shell setprop debug.gfm.fw N: put cartridge N in at once (instead of the hand carrying the first one)
+			static int fwDone;
+			char pv[PROP_VALUE_MAX] = "";
+			if (!fwDone && started && t > 0.3f && __system_property_get("debug.gfm.fw", pv) > 0 && pv[0] >= '0' && pv[0] <= '9') {
+				world_debug_insert(atoi(pv)); fwDone = 1;
 			}
 		}
 		V3 rig; Q4 rigQ; world_rig(&rig, &rigQ);

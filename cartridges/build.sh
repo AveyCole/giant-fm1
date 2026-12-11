@@ -3,6 +3,9 @@
 #   Felucca and JIANT: their own browser emulators (third_party/Felucca, third_party/JIANT, from GitHub).
 #   The rest: Avey Cole's FM13DS ports (third_party/fm13ds): the kit ports through cart_kit.c on a stand-in for the
 #   3DS's system header, the core-API ports through cart_core.c, OberVave through cart_obv.c.
+#   The community firmware (third_party/<name>, each from GitHub): the Felucca forks like Felucca (their build/gen
+#   made by their own tools/gen_*.py; Felucca's tables fill in any they lack, such as the UI font), the web-emulator
+#   ones through cart_webemu.c (or their own adapters), the dinghy-style ones through cart_obv.c as Faded Signal.
 set -e
 cd "$(dirname "$0")"
 OUT="${1:-$TEMP/giantfm1-carts}"; mkdir -p "$OUT"
@@ -59,4 +62,50 @@ F=../third_party/fadedsignal-fm1/firmware
 V=3.8   # (its git tag, v3.8; tools/build.py sets the version from --release)
 $CC -std=gnu11 -fno-strict-aliasing -DDINGHY_HOST -DCART_NO_WM "-DAPP_VER=\"$V\"" -I$F/hal -I$F/src -I$F/gen \
 	-o "$OUT/libcart_fadedsignal.so" cart_obv.c $F/src/faded.c $LIBFLAGS
+
+fork() {  # fork <dir> <name>: a Felucca fork, built as Felucca is
+	T=../third_party/$1; N=$2
+	V=$(sed -n 's/^#define FELUCCA_VERSION "\([^"]*\)".*/\1/p' $T/firmware/src/felucca.c | head -1)
+	say $N
+	$CC -std=gnu99 -ffp-contract=off "-DFELUCCA_VERSION=\"${V:-VR}\"" -I$T/build/gen -I../third_party/Felucca/build/gen \
+		-I$T/firmware/src -I$T/firmware/hal -I$T/firmware/bsp/chip -I$T/firmware/bsp/boards/fm1 \
+		"-DCART_WEB=\"$T/web/emu/felucca_web.c\"" -o "$OUT/libcart_$N.so" cart_felucca.c $LIBFLAGS
+}
+for f in glitchbox:glitchbox meow-1:meow1 blue-hare:bluehare golana:golana waveloop:waveloop cesari:cesari \
+         simorgh:simorgh felmpe:felmpe mini-tone:minitone maku:maku pelucco:pelucco tuna:tuna yanfei:yanfei \
+         patricktronics:patricktronics fm1t1:fm1t1; do fork ${f%%:*} ${f##*:}; done
+
+web() {   # web <dir> <name> <adapter> <its web/emu file, or -> "<flags, as its web/emu/build.sh>" [its other sources]
+	T=../third_party/$1; N=$2; A=$3; W=""; FL=$5
+	[ "$4" != "-" ] && W="-DCART_WEB=\"$T/web/emu/$4\""
+	shift 5
+	S=""; for f in "$@"; do S="$S $T/$f"; done
+	say $N
+	$CC -std=gnu11 -DBIONIC_IOCTL_NO_SIGNEDNESS_OVERLOAD -ffp-contract=off -fno-strict-aliasing $FL -I$T/build/gen \
+		-I$T/firmware/src -I$T/firmware/src/dsp -I$T/firmware/hal -I$T/firmware/gen -I$T/web/emu -I$T/tests $W \
+		-o "$OUT/libcart_$N.so" $A $S $LIBFLAGS
+}
+EN='-DEN_HOST -DEN_WEB -DEN_VERSION="VR"'; OM='-DOM_HOST -DOM_WEB -DOM_VERSION="VR"'
+web fm1-fomni fomni cart_fomni.c - "$OM" firmware/src/dsp/omni.c
+web mnm1 mnm1 cart_mnm1.c - "$OM" firmware/src/dsp/mnm.c
+web bigorna bigorna cart_bigorna.c - ""
+web dub1 dub1 cart_webemu.c amb_web.c "$EN -DDUB1_CUES=0" firmware/src/dsp/amb.c
+web lcd4 lcd4 cart_webemu.c lcd4_web.c "$EN" firmware/src/dsp/lcd4.c
+web crt4 crt4 cart_webemu.c crt4_web.c "$EN" firmware/src/dsp/crt4.c
+TR="firmware/src/dsp/drum909.c firmware/src/dsp/drum808.c firmware/src/dsp/acid.c firmware/src/dsp/lead.c firmware/src/dsp/fm4.c
+    firmware/src/dsp/noise.c firmware/src/dsp/tribe_syn.c firmware/src/dsp/cycle.c firmware/src/dsp/svf.c firmware/src/dsp/master.c
+    firmware/src/tribe/engine.c firmware/src/tribe/mfx.c firmware/src/tribe/scatter.c firmware/src/tribe/engines.c
+    firmware/src/dsp/kicks.c firmware/src/tribe/project.c firmware/src/tribe/store.c"
+web tribe tribe cart_webemu.c tribe_web.c "-DX0X_HOST -DTRIBE_WEB" $TR
+
+dinghy() {  # dinghy <dir> <name> <main source> <its host define> [other sources]: as Faded Signal
+	F=../third_party/$1/firmware; N=$2; M=$3; D=$4; shift 4
+	S=""; for f in "$@"; do S="$S $F/src/$f"; done
+	say $N
+	$CC -std=gnu11 -fno-strict-aliasing -D$D -DGIANTFM1_CART -DCART_NO_WM '-DAPP_VER="VR"' -I$F/hal -I$F/src -I$F/gen \
+		-o "$OUT/libcart_$N.so" cart_obv.c $F/src/$M $S $LIBFLAGS
+}
+dinghy bytemania bytemania bytemania.c DINGHY_HOST
+dinghy sid-1 sid1 sid1.c SID1_HOST sid.c
+dinghy witchbox witchbox witchbox.c DINGHY_HOST
 echo "cart: done -> $OUT"

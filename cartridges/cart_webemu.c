@@ -9,6 +9,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+/* (an emulator whose own libc.c is not in this file still calls these: the system's then) */
+__attribute__((weak)) void *webemu_libc_memset(void *d, int c, size_t n) { return __builtin_memset(d, c, n); }
+__attribute__((weak)) void *webemu_libc_memcpy(void *d, const void *s, size_t n) { return __builtin_memcpy(d, s, n); }
+__attribute__((weak)) int webemu_libc_memcmp(const void *a, const void *b, size_t n) { return __builtin_memcmp(a, b, n); }
 #include "cart_api.h"
 
 static int16_t clip16(float v) { v *= 32767.0f; return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }

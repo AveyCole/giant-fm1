@@ -9,10 +9,10 @@
 #include "vmath.h"
 
 // the studio's box (the FM-1, its shelf and the monitor in world.c are placed in it)
-#define X0 -2.00f
+#define X0 -2.50f
 #define X1  2.40f
 #define Z0 -2.55f
-#define Z1  0.95f
+#define Z1  1.75f
 #define HH  2.65f
 #define PI_F 3.14159265f
 
@@ -48,6 +48,8 @@ typedef struct {
 } GlbEnv;
 
 static GlbEnv glbEnvs[ENV_COUNT - 1];   // index = env - 1 (0..4)
+// each environment's triangles (world space, 9 floats each), kept to find room for the shelf (room_box_clear)
+static struct { int n; float *t; } envTris[ENV_COUNT - 1];
 
 static unsigned decode_bc1_tex(const uint8_t *src, int W, int H, bool repeat)
 {
@@ -116,6 +118,19 @@ static void ensure_glb_env(int idx)
 				uint32_t flags = rd_u32(&p), nv = rd_u32(&p), ni = rd_u32(&p);
 				const float *vf = (const float *)p; p += (size_t)nv * 8 * sizeof(float);
 				const uint32_t *ix = (const uint32_t *)p; p += (size_t)ni * sizeof(uint32_t);
+				{   // keep its triangles
+					float *t = (float *)realloc(envTris[idx].t, (size_t)(envTris[idx].n + ni / 3) * 9 * sizeof(float));
+					if (t) {
+						envTris[idx].t = t;
+						for (uint32_t i = 0; i + 2 < ni; i += 3)
+							for (int c = 0; c < 3; c++) {
+								const float *v = vf + (size_t)ix[i + c] * 8;
+								float *d = t + ((size_t)envTris[idx].n + i / 3) * 9 + c * 3;
+								d[0] = v[0]; d[1] = v[1]; d[2] = v[2];
+							}
+						envTris[idx].n += (int)(ni / 3);
+					}
+				}
 				if (k < 24) {
 					GfxVtx *v = (GfxVtx *)malloc((size_t)nv * sizeof(GfxVtx));
 					if (v) {
@@ -324,6 +339,47 @@ static void apply_env_lights(int env)
 		gfx_set_lights(4, LP, LC, LR);
 		gfx_set_room(X0, X1, Z0, Z1, HH);
 	}
+}
+
+// triangle / box overlap (separating axes), the box centred at the origin with half-sizes h
+static bool tri_box(const V3 v[3], V3 h) {
+	float mn, mx;
+#define AXTEST(a) do { V3 A = (a); float r = h.x * fabsf(A.x) + h.y * fabsf(A.y) + h.z * fabsf(A.z); \
+		float p0 = vdot(v[0], A), p1 = vdot(v[1], A), p2 = vdot(v[2], A); \
+		mn = fminf(p0, fminf(p1, p2)); mx = fmaxf(p0, fmaxf(p1, p2)); if (mn > r || mx < -r) return false; } while (0)
+	V3 e[3] = { vsub(v[1], v[0]), vsub(v[2], v[1]), vsub(v[0], v[2]) }, ax[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+	for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { V3 a = vcross(ax[i], e[j]); if (vdot(a, a) > 1e-12f) AXTEST(a); }
+	for (int i = 0; i < 3; i++) AXTEST(ax[i]);
+	AXTEST(vcross(e[0], e[1]));
+#undef AXTEST
+	return true;
+}
+int room_box_hits(V3 c, Q4 q, V3 h, int stop)
+{
+	Q4 qi = qconj(q);
+	int n = 0;
+	if (curEnv == ENV_STUDIO) {   // the studio: inside its walls
+		for (int k = 0; k < 8; k++) {
+			V3 w = vadd(c, qrot(q, v3(k & 1 ? h.x : -h.x, k & 2 ? h.y : -h.y, k & 4 ? h.z : -h.z)));
+			if (w.x < X0 + 0.02f || w.x > X1 - 0.55f || w.z < Z0 + 0.02f || w.z > Z1 - 0.02f) n++;
+		}
+		return n;
+	}
+	int idx = curEnv - 1;
+	ensure_glb_env(idx);
+	float rr = sqrtf(vdot(h, h));
+	for (int i = 0; i < envTris[idx].n && n < stop; i++) {
+		const float *t = envTris[idx].t + (size_t)i * 9;
+		V3 v[3];
+		for (int k = 0; k < 3; k++) v[k] = vsub(v3(t[k * 3], t[k * 3 + 1], t[k * 3 + 2]), c);
+		// (quick reject: the triangle's box against the sphere round this one)
+		if (fminf(v[0].x, fminf(v[1].x, v[2].x)) > rr || fmaxf(v[0].x, fmaxf(v[1].x, v[2].x)) < -rr ||
+		    fminf(v[0].y, fminf(v[1].y, v[2].y)) > rr || fmaxf(v[0].y, fmaxf(v[1].y, v[2].y)) < -rr ||
+		    fminf(v[0].z, fminf(v[1].z, v[2].z)) > rr || fmaxf(v[0].z, fmaxf(v[1].z, v[2].z)) < -rr) continue;
+		for (int k = 0; k < 3; k++) v[k] = qrot(qi, v[k]);
+		if (tri_box(v, h)) n++;
+	}
+	return n;
 }
 
 void room_set_env(int env)

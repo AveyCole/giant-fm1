@@ -1,4 +1,4 @@
-# Giant FM-1: builds GiantFM1.apk with the Android SDK's own tools (no Gradle).
+﻿# Giant FM-1: builds GiantFM1.apk with the Android SDK's own tools (no Gradle).
 # Needs: Android SDK (platform 35, build-tools 35.0.0, NDK, CMake 3.22.1) and JDK 17 for signing.
 param([switch]$Preview)   # -Preview: the scripted flat-screen version for the Android emulator (x86-64)
 $ErrorActionPreference = 'Stop'
@@ -29,6 +29,9 @@ Copy-Item "$Out\cmake\libgiantfm1.so" "$Out\apk\lib\$Abi\" -Force
 $Libs = @("lib/$Abi/libgiantfm1.so")
 if (-not $Preview) { Copy-Item "$Root\third_party\openxr\lib\$Abi\libopenxr_loader.so" "$Out\apk\lib\$Abi\" -Force; $Libs += "lib/$Abi/libopenxr_loader.so" }
 & "$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe" --strip-unneeded "$Out\apk\lib\$Abi\libgiantfm1.so"
+if ($Preview -and $env:GFM_PREVIEW_CARTS) {   # (the preview: x86_64 cartridges built beforehand, e.g. CART_CC=... cartridges/build.sh <dir>)
+    foreach ($c in Get-ChildItem "$env:GFM_PREVIEW_CARTS\libcart_*.so") { Copy-Item $c.FullName "$Out\apk\lib\$Abi\" -Force; $Libs += "lib/$Abi/$($c.Name)" }
+}
 if (-not $Preview) {
     Write-Host '== firmware cartridges'
     $Bash = @("$env:ProgramFiles\Git\bin\bash.exe", 'C:\devkitPro\msys2\usr\bin\bash.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
