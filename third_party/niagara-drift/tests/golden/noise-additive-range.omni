@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the Mutable noises on low notes (ledger 172: their level halved below
+# MIDI 48, out of the output's clip) and Additive's Wave on high notes (173: squeezed so its top stays heard). Rendered by
+# this branch and by main; no expectations.
+plainstart
+notips
+phones 1
+master 2048
+set 74 0
+set 71 0
+set 70 0
+tap PLAY
+wait 200
+set 76 0
+set 77 0
+set 79 0
+set 112 0
+set 52 0
+set 117 0
+set 7 700
+set 0 3800
+set 127 1
+set 121 1
+set 19 100
+wait 1500
+wav noise-low.wav
+wait 2500
+set 121 2
+wait 2500
+wavstop
+set 19 0
+set 121 0
+set 7 1000
+set 117 1
+set 119 50
+set 2 50
+set 0 8700
+set 1 25
+wait 1000
+wav additive-high.wav
+wait 1500
+set 1 75
+wait 1500
+set 0 7300
+set 1 100
+wait 1500
+wavstop

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the Mutable noises after the drone's filter (0.4, Evan 2026-11-28):
+# SIBYL with both drones' Filtered, then Particle, at Noise 100 while drone I's cutoff sweeps down and up (the noise
+# stays; on main it went under the filter). No expectations (main's build plays this script too).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 71 0
+tapkey w7
+tap PLAY
+wait 2000
+set 121 1
+set 122 1
+page 3
+wait 80
+spin K1 -200
+spin K1 100
+spin K3 -200
+spin K3 100
+wait 1500
+wav filtered.wav
+page 0
+wait 80
+spin K2 -40
+wait 2500
+spin K2 40
+wait 2500
+wavstop
+set 121 2
+set 122 2
+wait 1500
+wav particle.wav
+spin K2 -40
+wait 2500
+spin K2 40
+wait 2500
+wavstop

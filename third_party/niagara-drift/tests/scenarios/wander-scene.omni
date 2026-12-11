@@ -1,0 +1,27 @@
+# Wander comes with a scene, Pitch lock on too (Evan, 2026-11-08 / 11-10): P6 Seance has Wander, P1 Niagara none;
+# par71 Scene time (0: 0.1 s), par74 Pitch lock, par78 Wander; 'wander' is drone II's move by it (cents)
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 0
+set 74 1
+press SEL
+tapkey w14
+release SEL
+tap PLAY
+tapkey w5
+wait 3000
+expect par74 1
+expect par78 >0
+tapkey w0
+wait 3000
+expect par78 0
+expect par74 1
+wait 2000
+expect wander 0
+# turned on from off, Wander waits a gap before its first note (Evan, 2026-11-18: it played one at once); at 30 its
+# notes are ~8-14 s apart
+set 78 30
+wait 1500
+expect wander 0
+wait 15000
+expect wander >0

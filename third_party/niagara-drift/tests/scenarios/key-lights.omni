@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The black keys' lights on the first sound: dark off, dim a first choice (90: 4 frames of 32, steady; 64's 2 flickered
+# once the panel scan was halved: seen by Evan
+# 2026-11-22, the brighter dim his pick 2026-11-24), lit, winking (ui.c's leds())
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 500
+expect klvlb1 90
+expect klvlb2 90
+expect klvlb4 0
+expect klvlb0 255

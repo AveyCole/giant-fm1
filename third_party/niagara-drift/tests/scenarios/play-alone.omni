@@ -1,0 +1,351 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# One drone from stopped (row 131, Evan 2026-11-27): stopped, HOME + PLAY starts drone I alone and SEL + PLAY drone II
+# alone; playing, they take that drone out or in. The combos are for now: plain PLAY from stopped starts the drones as
+# the last scene or Preset set them ("undo a one-drone start", and a drone taken out by hand too): P16 Bare drone II out,
+# the rest both; after a power-on both (Evan: "Both drones"). par72 P_II_OUT: 1 drone II out, 2 drone I out
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 0
+press SEL
+tapkey w14
+release SEL
+# stopped, both in: HOME + PLAY, drone I alone
+press HOME
+tap PLAY
+release HOME
+wait 2500
+expect playing 1
+expect par72 1
+expect level0 >3
+expect level1 <2
+tap PLAY
+wait 2500
+expect playing 0
+# plain PLAY: both again
+tap PLAY
+wait 2500
+expect playing 1
+expect par72 0
+expect level0 >3
+expect level1 >3
+tap PLAY
+wait 2500
+# SEL + PLAY: drone II alone; then plain PLAY both
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect playing 1
+expect par72 2
+expect level0 <2
+expect level1 >3
+tap PLAY
+wait 2500
+tap PLAY
+wait 2500
+expect par72 0
+# playing: HOME + PLAY takes drone I out and back, as before
+press HOME
+tap PLAY
+release HOME
+wait 300
+expect par72 2
+expect playing 1
+press HOME
+tap PLAY
+release HOME
+wait 300
+expect par72 0
+tap PLAY
+wait 2500
+expect playing 0
+# a one-drone start, then a Preset tapped while stopped (P1: both in): PLAY plays the Preset as it is
+press HOME
+tap PLAY
+release HOME
+wait 2500
+tap PLAY
+wait 2500
+expect par72 1
+tapkey w0
+wait 500
+expect par72 0
+tap PLAY
+wait 2500
+expect par72 0
+expect level1 >3
+tap PLAY
+wait 2500
+# P16 Bare (drone II out, saved so): plain PLAY keeps drone II out
+press SEL
+tapkey w15
+release SEL
+press SEL
+tapkey w7
+release SEL
+wait 500
+expect par72 1
+tap PLAY
+wait 2500
+expect par72 1
+expect level1 <2
+tap PLAY
+wait 2500
+# on Bare, SEL + PLAY starts drone II alone; the next plain PLAY is Bare again (drone II out)
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 2
+expect level1 >3
+tap PLAY
+wait 2500
+tap PLAY
+wait 2500
+expect par72 1
+expect playing 1
+# on Bare, playing: SEL + PLAY brings drone II in by hand; stop, PLAY: Bare again
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 0
+tap PLAY
+wait 2500
+tap PLAY
+wait 2500
+expect par72 1
+expect level1 <2
+tap PLAY
+wait 2500
+# back to P1 (both in), playing: drone II taken out by hand; stop, PLAY: both
+press SEL
+tapkey w14
+release SEL
+tapkey w0
+tap PLAY
+wait 2500
+expect par72 0
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 1
+tap PLAY
+wait 2500
+expect playing 0
+tap PLAY
+wait 2500
+expect playing 1
+expect par72 0
+expect level1 >3
+# both taken out one by one while playing: HOME + PLAY brings drone I, SEL + PLAY drone II, PLAY both (still playing)
+press HOME
+tap PLAY
+release HOME
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 3
+expect playing 1
+press HOME
+tap PLAY
+release HOME
+wait 2500
+expect par72 1
+expect level0 >3
+press HOME
+tap PLAY
+release HOME
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 2
+expect level1 >3
+press SEL
+tap PLAY
+release SEL
+wait 2500
+expect par72 3
+tap PLAY
+wait 2500
+expect par72 0
+expect playing 1
+# on Bare, both taken out by hand, PLAY brings both in; stop, PLAY: Bare again (drone II out)
+press SEL
+tapkey w15
+release SEL
+press SEL
+tapkey w7
+release SEL
+wait 2500
+expect par72 1
+press HOME
+tap PLAY
+release HOME
+wait 2500
+expect par72 3
+tap PLAY
+wait 2500
+expect par72 0
+expect playing 1
+tap PLAY
+wait 2500
+tap PLAY
+wait 2500
+expect par72 1
+expect playing 1
+# what's heard (Evan, 2026-11-27: "check the sound that it actually comes in and fades out"): the output's peak over a
+# second, after each fade (P1, Fade as set): both out is silent; one back is heard; both back is heard
+tap PLAY
+wait 6000
+press SEL
+tapkey w14
+release SEL
+tapkey w0
+wait 500
+tap PLAY
+wait 5000
+# P1's Strings (0.4) ring on for ~15 s after their drones go quiet, a tail of their own: off here, so a drone out is heard
+set 112 0
+wait 3000
+expect playing 1
+expect par72 0
+peakreset
+wait 1000
+expect peak_db_min -30
+press HOME
+tap PLAY
+release HOME
+press SEL
+tap PLAY
+release SEL
+wait 6000
+peakreset
+wait 1000
+expect peak_db_max -55
+press HOME
+tap PLAY
+release HOME
+wait 4000
+peakreset
+wait 1000
+expect peak_db_min -30
+press SEL
+tap PLAY
+release SEL
+wait 4000
+peakreset
+wait 1000
+expect peak_db_min -30
+press HOME
+tap PLAY
+release HOME
+press SEL
+tap PLAY
+release SEL
+wait 6000
+peakreset
+wait 1000
+expect peak_db_max -55
+tap PLAY
+wait 4000
+peakreset
+wait 1000
+expect peak_db_min -30
+expect playing 1
+tap PLAY
+wait 6000
+peakreset
+wait 1000
+expect peak_db_max -55
+press HOME
+tap PLAY
+release HOME
+wait 4000
+peakreset
+wait 1000
+expect peak_db_min -30
+# a save keeps the sound's own drones, not the combos' (Evan's FM-1, 2026-11-27: the autosave stored drone I out by
+# hand; after a restart the next start put it back out, "OUT 0>2 R w2 s0"): P1, drone I out by hand, stop, save, power
+# off and on: both in; then his sequence (start, I out, I in, stop, start): both stay in
+tap PLAY
+wait 6000
+press SEL
+tapkey w14
+release SEL
+tapkey w0
+wait 500
+tap PLAY
+wait 3000
+press HOME
+tap PLAY
+release HOME
+wait 1000
+expect par72 2
+tap PLAY
+wait 9000
+expect playing 0
+tap SAVE
+wait 500
+reboot
+wait 500
+expect par72 0
+tap PLAY
+wait 3000
+press HOME
+tap PLAY
+release HOME
+wait 3000
+press HOME
+tap PLAY
+release HOME
+wait 3000
+tap PLAY
+wait 6000
+tap PLAY
+wait 3000
+expect playing 1
+expect par72 0
+peakreset
+wait 1000
+expect peak_db_min -30
+# a combo during a scene's glide (Bare's, half a second): the hand wins, the glide leaves the drones as set
+set 71 43
+press SEL
+tapkey w15
+release SEL
+press SEL
+tapkey w7
+release SEL
+wait 100
+press HOME
+tap PLAY
+release HOME
+wait 12000
+expect par72 2
+set 71 0
+# power-on: the drones as the sound's Preset or scene set them (Evan, 2026-12-01, row 153: Bare always starts with
+# drone I alone); a combo's out isn't saved (above), nor an older save's (project_load)
+tap PLAY
+wait 6000
+press SEL
+tapkey w15
+release SEL
+press SEL
+tapkey w7
+release SEL
+wait 500
+expect par72 1
+tap SAVE
+wait 500
+reboot
+wait 500
+expect par72 1
+tap PLAY
+wait 3000
+expect par72 1
+expect level0 >3
+expect level1 <2

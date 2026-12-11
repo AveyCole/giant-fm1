@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): a scene's switches flipping one after another through the glide's
+# middle (20-80 %), not all at half way: P10 Cistern to P9 Howl and back, Scene time ~3 s (many switches differ, the
+# reverb's type among them: its change at equal power). Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+notips
+set 71 0
+tap PLAY
+wait 1500
+press SEL
+tapkey w15
+release SEL
+tapkey w1
+wait 6000
+set 71 31
+wait 100
+wav scene-stagger.wav
+wait 1000
+tapkey w0
+wait 7000
+tapkey w1
+wait 7000
+wavstop

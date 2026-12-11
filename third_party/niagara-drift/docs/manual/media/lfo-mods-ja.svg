@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 240" font-family="Inter Tight, Helvetica Neue, Arial, sans-serif">
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- Mods' two things: Speed mod and Cross-mod. Drawn in the site's colors (web/manual/manual.css), as lfo-chain.svg. -->
+<defs>
+  <marker id="lfo-mods-ja-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#dcbcff"/></marker>
+  <marker id="lfo-mods-ja-d" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ffb04a"/></marker>
+  <marker id="lfo-mods-ja-e" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#45e3d3"/></marker>
+  <marker id="lfo-mods-ja-p" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#ffd6f0"/></marker>
+</defs>
+<rect width="760" height="240" rx="16" fill="#24081f"/>
+<rect x="140" y="10" width="232" height="220" rx="12" fill="none" stroke="#d3b3c4" stroke-opacity=".45" stroke-width="1.2"/>
+<text x="256" y="28" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" letter-spacing="1.3" fill="#d3b3c4" text-anchor="middle">SPEED MOD</text>
+<rect x="208.0" y="51" width="96" height="34" rx="17" fill="none" stroke="#dcbcff" stroke-width="1.5"/>
+<text x="256" y="73.5" font-size="16" fill="#dcbcff" text-anchor="middle" font-weight="600">クロック</text>
+<rect x="201.0" y="141" width="110" height="34" rx="17" fill="none" stroke="#dcbcff" stroke-width="1.5"/>
+<text x="256" y="163.5" font-size="16" fill="#dcbcff" text-anchor="middle" font-weight="600">LFO I · II</text>
+<path d="M256 85 V138" fill="none" stroke="#dcbcff" stroke-width="2" marker-end="url(#lfo-mods-ja-a)"/>
+<path d="M311 158 C358 158 358 68 307 68" fill="none" stroke="#ffd6f0" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#lfo-mods-ja-p)"/>
+<text x="256" y="204" font-size="13" fill="#d3b3c4" text-anchor="middle">KNOB 1：幅、±3オクターブ</text>
+<text x="256" y="222" font-size="13" fill="#d3b3c4" text-anchor="middle">KNOB 2：どのLFO（I、II、両方）</text>
+<rect x="388" y="10" width="232" height="220" rx="12" fill="none" stroke="#d3b3c4" stroke-opacity=".45" stroke-width="1.2" stroke-dasharray="4 4"/>
+<text x="504" y="28" font-family="IBM Plex Mono, Menlo, monospace" font-size="11" letter-spacing="1.3" fill="#d3b3c4" text-anchor="middle">CROSS-MOD · LFOではない</text>
+<rect x="416.0" y="51" width="64" height="34" rx="17" fill="none" stroke="#ffb04a" stroke-width="1.5"/>
+<text x="448" y="73.5" font-size="16" fill="#ffb04a" text-anchor="middle" font-weight="600">I</text>
+<rect x="528.0" y="51" width="64" height="34" rx="17" fill="none" stroke="#45e3d3" stroke-width="1.5"/>
+<text x="560" y="73.5" font-size="16" fill="#45e3d3" text-anchor="middle" font-weight="600">II</text>
+<path d="M482 62 H526" fill="none" stroke="#ffb04a" stroke-width="2" marker-end="url(#lfo-mods-ja-d)"/>
+<path d="M526 76 H482" fill="none" stroke="#45e3d3" stroke-width="2" marker-end="url(#lfo-mods-ja-e)"/>
+<rect x="476.0" y="100" width="56" height="28" rx="6" fill="#24081f" stroke="#fbe9f2" stroke-width="1.5"/>
+<text x="504" y="119" font-size="14" fill="#fbe9f2" text-anchor="middle" font-family="IBM Plex Mono, Menlo, monospace">F#5</text>
+<text x="504" y="148" font-size="13.5" fill="#fbe9f2" text-anchor="middle">IがIIのカットオフを動かす</text>
+<text x="504" y="166" font-size="13.5" fill="#fbe9f2" text-anchor="middle">互いのピッチを曲げる（クロスFM）</text>
+<text x="504" y="184" font-size="13.5" fill="#fbe9f2" text-anchor="middle">Snarl：音が両方を曲げる</text>
+<text x="504" y="214" font-size="13" fill="#d3b3c4" text-anchor="middle">KNOB 4：深さ</text>
+</svg>

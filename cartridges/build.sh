@@ -71,9 +71,38 @@ fork() {  # fork <dir> <name>: a Felucca fork, built as Felucca is
 		-I$T/firmware/src -I$T/firmware/hal -I$T/firmware/bsp/chip -I$T/firmware/bsp/boards/fm1 \
 		"-DCART_WEB=\"$T/web/emu/felucca_web.c\"" -o "$OUT/libcart_$N.so" cart_felucca.c $LIBFLAGS
 }
-for f in glitchbox:glitchbox meow-1:meow1 blue-hare:bluehare golana:golana waveloop:waveloop cesari:cesari \
-         simorgh:simorgh felmpe:felmpe mini-tone:minitone maku:maku pelucco:pelucco tuna:tuna yanfei:yanfei \
-         patricktronics:patricktronics fm1t1:fm1t1; do fork ${f%%:*} ${f##*:}; done
+# (Meow-1, Cesari and Simorgh from their own branches, meow, cesari and santur: their main branches are Felucca's)
+for f in glitchbox:glitchbox meow-1:meow1 golana:golana waveloop:waveloop cesari:cesari \
+         simorgh:simorgh mini-tone:minitone maku:maku pelucco:pelucco tuna:tuna yanfei:yanfei \
+         patricktronics:patricktronics; do fork ${f%%:*} ${f##*:}; done
+
+# Blue Hare (its blue-hare branch): its own layout, Felucca's emulator interface
+T=../third_party/blue-hare
+V=$(sed -n 's/^#define BLUEHARE_VERSION "\([^"]*\)".*/\1/p' $T/firmware/fm1/bluehare.c | head -1)
+say bluehare
+$CC -std=gnu99 -ffp-contract=off "-DBLUEHARE_VERSION=\"${V:-VR}\"" -DBLUEHARE_DIST=hare_fm1 -I$T/build/gen -I$T/firmware/baseline \
+	-I$T/firmware/os -I$T/firmware/fm1 "-DCART_WEB=\"$T/web/emu/bluehare_web.c\"" -o "$OUT/libcart_bluehare.so" cart_felucca.c $LIBFLAGS
+
+# Niagara Drift: FoMni's emulator interface, with Mutable Instruments' Plaits (C++) for its drones
+T=../third_party/niagara-drift; MI=$T/firmware/third_party/mutable; O="$OUT/niagara-obj"; mkdir -p "$O"
+say niagara
+CXX=$(echo "$CC" | sed 's/clang\.exe/clang++.exe/')
+PL=""
+for f in $T/firmware/src/dsp/drone_plaits.cc $MI/plaits/dsp/engine/additive_engine.cc $MI/plaits/dsp/engine2/string_machine_engine.cc \
+         $MI/plaits/dsp/chords/chord_bank.cc $MI/plaits/dsp/engine/virtual_analog_engine.cc $MI/plaits/dsp/engine/swarm_engine.cc \
+         $MI/plaits/dsp/engine/wavetable_engine.cc $MI/plaits/dsp/engine/grain_engine.cc $MI/plaits/dsp/engine/noise_engine.cc \
+         $MI/plaits/resources.cc $MI/stmlib/dsp/units.cc $MI/stmlib/utils/random.cc; do
+	o="$O/$(basename "$f" .cc).o"
+	$CXX -O2 -fPIC -w -ffp-contract=off -std=c++11 -fno-exceptions -fno-rtti -fvisibility=hidden -DOM_HOST -DOM_WEB -DOM_PLAITS=1 -DTEST \
+		-DPLAITS_NO_AUX -DPLAITS_TUNED -I$T/firmware/third_party/compat -I$MI -I$T/firmware/src/dsp -c "$f" -o "$o"
+	PL="$PL $o"
+done
+$CC -std=gnu99 -ffp-contract=off -w -fPIC -fvisibility=hidden -DOM_HOST -DOM_WEB -DOM_PLAITS=1 '-DOM_VERSION="VR"' -I$T/firmware/src \
+	-I$T/firmware/src/dsp -I$T/build/gen "-DCART_WEB=\"$T/web/emu/omni_web.c\"" -c cart_fomni.c -o "$O/cart.o"
+$CC -std=gnu99 -ffp-contract=off -w -fPIC -fvisibility=hidden -DOM_HOST -DOM_WEB -DOM_PLAITS=1 -I$T/firmware/src -I$T/firmware/src/dsp \
+	-I$T/build/gen -c $T/firmware/src/dsp/drone.c -o "$O/drone.o"
+$CXX -o "$OUT/libcart_niagara.so" "$O/cart.o" "$O/drone.o" $PL -static-libstdc++ $LIBFLAGS
+rm -rf "$O"
 
 web() {   # web <dir> <name> <adapter> <its web/emu file, or -> "<flags, as its web/emu/build.sh>" [its other sources]
 	T=../third_party/$1; N=$2; A=$3; W=""; FL=$5

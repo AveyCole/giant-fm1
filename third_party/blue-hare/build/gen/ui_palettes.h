@@ -14,12 +14,32 @@ static const ui_pal_t UI_PALETTES[] = {
     {"HI-CON", 0x0000, 0x2945, 0xffdf, 0xff40, 0x073f},
     {"NIGHT", 0x0000, 0x00c1, 0x9735, 0x3eec, 0xffdf},
     {"MONO", 0x0000, 0x0000, 0xffff, 0xffff, 0xffff},
+    {"IDM", 0x0823, 0x18a8, 0xff92, 0x073f, 0xf977},
+    {"SIGNAL", 0x0861, 0x2903, 0xf77c, 0xfc03, 0x2eff},
+    {"FOUNDRY", 0x0840, 0x28c2, 0xf75a, 0xfb22, 0xfea8},
+    {"RAVE", 0x0841, 0x2104, 0xef7c, 0xb7e6, 0xb35f},
+    {"CHIP", 0x08c1, 0x1983, 0xe797, 0x9de1, 0xffda},
 };
-#define UI_NPALETTES 10u
+#define UI_NPALETTES 15u
 #define UI_GREY_INDEX 0u
 #define UI_BW_INDEX 9u          /* MONO: black and white (src/gfx.c palette_set) */
 #define UI_BW_GREY 0x528au          /* MONO's one grey: DIM LINE RAISE LANE */
 #define UI_PAL_TAG 64u          /* stored id = UI_PAL_TAG + index; below 20: an old id */
+#define UI_PAL_GREY 0u
+#define UI_PAL_GREEN 1u
+#define UI_PAL_AMBER 2u
+#define UI_PAL_ICE 3u
+#define UI_PAL_VIOLET 4u
+#define UI_PAL_ROSE 5u
+#define UI_PAL_PAPER 6u
+#define UI_PAL_HI_CON 7u
+#define UI_PAL_NIGHT 8u
+#define UI_PAL_MONO 9u
+#define UI_PAL_IDM 10u
+#define UI_PAL_SIGNAL 11u
+#define UI_PAL_FOUNDRY 12u
+#define UI_PAL_RAVE 13u
+#define UI_PAL_CHIP 14u
 #define UI_MID_PCT 70
 #define UI_DIM_PCT 42
 #define UI_LINE_PCT 18

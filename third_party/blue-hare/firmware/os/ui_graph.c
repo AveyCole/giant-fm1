@@ -1,0 +1,894 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+ * Modified by Tristano Suriani for Blue Hare (2026): see AUTHORS.md */
+/* Blue Hare UI: the panel (Y_GRAPH .. Y_GRAPH + H_GRAPH) between the cards and the footer: a SURF area
+ * (rounded, on BG) holding the page graphs (ADSR, LFO, scale, FX, MOD, lists: presets, user presets, the
+ * song store), the HOME oscilloscope, the
+ * instrument diagrams; the MIXER page draws four SURF columns instead. Each graph is redrawn only when
+ * graph_signature() changes. The look:
+ * curves THEME (2 px), guides and empty marks RAISE, captions MID / DIM, the active thing ACCENT,
+ * bars rounded; a list's selected row is a THEME bar with INK text. */
+#define PANEL_X0 10                                  /* the graphs' inner area: x 10..230 */
+#define PANEL_W 220
+#define GOY 11                                       /* graphs drawn on a 100 px scale sit at y 11..111 */
+/* the height ADSR and LFO are drawn on: 100 px, or (MENU > LARGE's strip: draw_graph) the strip's ~ 56 */
+static int32_t graph_ht = 100;
+
+/* Matches voice.c: attack is linear, decay and release are exponential
+ * (env += (target - env) * k each tick, ~99 % after the set time). Time
+ * axis is the parameter value (the times themselves are exponential). */
+static void graph_adsr(const track_t *t, uint16_t c)
+{
+    const page_t *pg = cur_page();
+    int32_t a = 4 + t->p[pg->id[0]] * 50 / 127, d = 6 + t->p[pg->id[1]] * 50 / 127, r = 6 + t->p[pg->id[3]] * 60 / 127;
+    int32_t top = 6 * graph_ht / 100, bot = 88 * graph_ht / 100, sus = t->p[pg->id[2]] * 1000 / 127;   /* 0..1000 */
+    int32_t x0 = 12, x1 = x0 + a, x3 = 226 - r, i, px, py;
+    int32_t e = 32768;                                                  /* exp(-4.6 u), Q15 */
+#define EGY(lvl) (bot - (lvl) * (bot - top) / 1000)
+    cv_rect(PANEL_X0, bot + 2, PANEL_W, 1, T_RAISE);
+    cv_line_t(x0, bot, x1, top, c, 2);                                  /* attack: linear */
+    px = x1;
+    py = top;
+    for (i = 1; i <= d; i++) {                                          /* decay: exponential to SUS */
+        int32_t lvl;
+        e = (e * (32768 - 150733 / d)) >> 15;           /* k^d = exp(-4.6) */
+        lvl = sus + ((1000 - sus) * e >> 15);
+        cv_line_t(px, py, x1 + i, EGY(lvl), c, 2);
+        px = x1 + i;
+        py = EGY(lvl);
+    }
+    cv_line_t(px, py, x3, EGY(sus), c, 2);                               /* sustain */
+    px = x3;
+    py = EGY(sus);
+    e = 32768;
+    for (i = 1; i <= r; i++) {                                          /* release: exponential to 0 */
+        e = (e * (32768 - 150733 / r)) >> 15;
+        cv_line_t(px, py, x3 + i, EGY(sus * e >> 15), c, 2);
+        px = x3 + i;
+        py = EGY(sus * e >> 15);
+    }
+#undef EGY
+}
+
+static void graph_lfo(const track_t *t, uint16_t c)
+{
+    int32_t x, cy = graph_ht / 2, a = 38 * graph_ht / 100, py = cy, uni = t->p[P_LPOL] != 0;
+    uint32_t ph = (uint32_t)t->p[P_LPHASE] << 25;
+    int32_t z = uni ? cy + a : cy;                   /* the zero line: POL UNI (LFO 2) draws 0..+1 over it */
+    cv_rect(PANEL_X0, z, PANEL_W, 1, T_RAISE);
+    for (x = 0; x < PANEL_W; x++) {                  /* two cycles (lfo_wave only reads the track) */
+        int32_t w = lfo_wave((track_t *)t, ph + (uint32_t)x * (0xFFFFFFFFu / (PANEL_W / 2u))), y;
+        if (t->p[P_LWAVE] == 4)
+            w = (int32_t)((x / 20 * 2654435761u) >> 16) - 32768;
+        y = uni ? z - (w + 32768) * a / 32768 : cy - w * a / 32768;
+        if (x)
+            cv_line_t(PANEL_X0 + x - 1, py, PANEL_X0 + x, y, c, 2);
+        py = y;
+    }
+}
+
+
+/* SCL: the 12 keys as rounded bars (black keys high, white keys low): in the scale THEME, the root the
+ * accent, out of the scale RAISE */
+static void graph_scale(const track_t *t, uint16_t c)
+{
+    static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
+    uint32_t i, mask = scale_mask(t);
+    for (i = 0; i < 12u; i++) {
+        uint32_t deg = (i + 12u - (uint32_t)t->p[P_ROOT]) % 12u;
+        int32_t x = 13 + (int32_t)i * 18;
+        uint16_t col = (mask >> deg) & 1u ? (deg == 0u ? T_ACCENT : c) : T_RAISE;
+        cv_rrect(x + 3, BLACK[i] ? 6 : 38, 10, 52, 3, col, T_SURF);
+    }
+}
+/* CHORD (SCL 2): the chord's name ("Cm7": the last one the track played; before any, the one on its ROOT from
+ * C4) over the keys from the C below its lowest note (two octaves, three for a wide one): its notes THEME, its
+ * root's ACCENT, the others RAISE. OFF or a kit: what to do instead */
+#include "ui_strobe.c"                                /* (Blue Hare, 2026-10-18) the player's visuals (the ocean archived) */
+static void panel_note(const char *a, const char *b, const char *c);
+static void panel_alert(uint32_t id, const char *a);
+static void graph_chord(const track_t *t, uint16_t c)
+{
+    static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
+    uint8_t nn[CHORD_MAX];
+    uint32_t n, i, j, k = trk_index(t), lo, cnt, w;
+    int32_t r;
+    uint16_t mask;
+    char b[12];
+    const char *cap = "LAST";
+    if (!t->p[P_CHRD]) {
+        panel_note("CHORD KEYS OFF", "[K1] DIA3: IN-KEY CHORDS", 0);   /* (the title says what they are) */
+        return;
+    }
+    if (chord_kit(t)) {
+        panel_note("NO CHORDS ON KITS", 0, 0);
+        return;
+    }
+    if (chord_last[k].n) {
+        r = chord_last[k].root;
+        mask = chord_last[k].mask;
+        n = chord_last[k].n;
+        for (i = 0; i < n; i++)
+            nn[i] = chord_last[k].note[i];
+    } else {
+        n = chord_make(t, (uint32_t)(60 + t->p[P_ROOT]), nn, &r, &mask);
+        cap = "ON ROOT";
+    }
+    if (trk_vmode(t) != V_POLY)
+        cap = "ROOT ONLY";                              /* MONO / LEGATO / UNISON */
+    chord_name(b, (uint32_t)r, mask);
+    cv_text_on(14, 8, &AF_M, b, T_TEXT, T_SURF);
+    GFX_HOOK_ALIGN(0, 0, 0, 8 + AF_M.asc, AL_B, "chord caption on the name's baseline");
+    cv_text_r(226, 8 + AF_M.asc - AF_S.asc, &AF_S, cap, T_MID, T_SURF);   /* on the name's baseline */
+    lo = nn[0] - nn[0] % 12u;
+    cnt = nn[n - 1u] - lo < 24u ? 24u : 36u;
+    w = 216u / cnt;
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H | AL_CELLS | AL_N(cnt), "chord keys centred");
+    for (i = 0; i < cnt; i++) {
+        uint32_t note = lo + i, on = 0;
+        int32_t x = 13 + (int32_t)(i * w);              /* (216 px of keys and their gaps: x 13 .. 227) */
+        for (j = 0; j < n; j++)
+            on |= nn[j] == note;
+        cv_rrect(x, BLACK[note % 12u] ? 36 : 62, (int32_t)w - 2, 48, w > 6u ? 3 : 2,
+                 !on ? T_RAISE : note % 12u == (uint32_t)r % 12u ? T_ACCENT : c, T_SURF);
+    }
+}
+/* the four sends as faders under their cards: a RAISE slot, the THEME fill from the bottom, a cap */
+static void graph_fx(const track_t *t, uint16_t c)
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++) {
+        int32_t h = t->p[P_DIST + i] * 76 / 127, x = CARD_X(i) + 26;
+        cv_rrect(x, 6, 4, 82, 2, T_RAISE, T_SURF);
+        if (h > 3)
+            cv_rrect(x, 88 - h, 4, h, 2, c, T_RAISE);
+        cv_rrect(x - 4, 85 - h, 12, 6, 3, c, T_SURF);
+    }
+}
+/* MOD page: the four slots as rows "1 LFO > CUT +50%" (M, a list's rows: the source to x 78, the arrow 84..98, the
+ * destination of up to 5 characters 106..160, the amount from 172), the one KNOB 2..4 edit selected, slots that do
+ * nothing (SRC, DST or AMT at 0) dim */
+static void graph_mod(const track_t *t, uint16_t c)
+{
+    uint32_t k;
+    for (k = 0; k < NMSLOT; k++) {
+        const int16_t *p = &t->p[P_M1SRC + 3u * k];
+        int32_t y = 14 + (int32_t)k * 24, on = p[0] && p[1] && p[2], sel = k == mod_ui_slot, x;
+        uint16_t bg = sel ? T_THEME : T_SURF, col = sel ? T_INK : on ? c : T_DIM;
+        char b[8];
+        const char *unit;
+        if (sel)
+            cv_rrect(6, y, 228, 17, 4, T_THEME, T_SURF);
+        b[0] = (char)('1' + k);
+        b[1] = 0;
+        GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
+        cv_text_on(14, y + CAP_IN(M, 17), &AF_M, b, sel ? T_INK : T_MID, bg);
+        GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
+        cv_text_on(30, y + CAP_IN(M, 17), &AF_M, N_MSRC[clamp(p[0], 0, MS_N - 1)], col, bg);
+        cv_line(84, y + 8, 98, y + 8, col);              /* an arrow */
+        cv_line(94, y + 4, 98, y + 8, col);
+        cv_line(94, y + 12, 98, y + 8, col);
+        cv_text_on(106, y + CAP_IN(M, 17), &AF_M, mod_dst_name(t, p[1]), col, bg);
+        param_format(&TP[P_M1AMT], p[2], b, &unit);
+        GFX_HOOK_ALIGN(0, y, 0, y + 17, AL_V, "mod row text centred up/down");
+        x = cv_text_on(172, y + CAP_IN(M, 17), &AF_M, b, col, bg) + 2;
+        GFX_HOOK_ALIGN(0, 0, 0, y + CAP_IN(M, 17) + AF_M.asc, AL_B, "mod row unit on its amount's baseline");
+        cv_text_on(x, y + CAP_IN(M, 17) + AF_M.asc - AF_S.asc, &AF_S, unit, sel ? T_INK : T_DIM, bg);   /* (a unit: S) */
+    }
+}
+
+static uint32_t str_hash(uint32_t h, const char *s)
+{
+    while (*s)
+        h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+
+
+/* the stored song (project.c proj_good, kept up to date by its saves and loads): used, its name */
+static char graph_pname[13];
+static uint32_t graph_pname_sig;
+static int graph_project_used(uint32_t slot)
+{
+    int used = project_name(slot, graph_pname);
+    graph_pname_sig = fnv(2166136261u, graph_pname, sizeof graph_pname) + (uint32_t)used;
+    return used;
+}
+static const char *graph_project_name(uint32_t slot)  /* (after graph_project_used) */
+{
+    (void)slot;
+    return graph_pname;
+}
+
+/* MENU > LARGE's strip under the tall cards (ui.c LK_TALL): HOME's scope, ENV's ADSR, LFO's wave,
+ * MIXER's tracks drawn small; on the other pages the page's title and number (their charts need the whole panel) */
+enum { SK_NONE, SK_SCOPE, SK_ADSR, SK_LFO, SK_TRK, SK_TITLE };
+static uint32_t strip_kind(void)
+{
+    uint32_t g;
+    if (large_kind() != LK_TALL)
+        return SK_NONE;
+    if (ui.home)
+        return SK_SCOPE;
+    g = cur_page()->graph;
+    return g == GR_ADSR ? SK_ADSR : g == GR_LFO ? SK_LFO : g == GR_TRK ? SK_TRK : SK_TITLE;
+}
+/* the page's title and its number in its family ("ENV DEST 2/2", EDIT: the engine's "OSC 1/2"); ti holds 20 (the
+ * footer, the strip) */
+static void page_title(char *ti)
+{
+    const page_t *pg = cur_page();
+    const track_t *t = TSEL;
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    uint32_t i, n = 0, k = 0;
+    const char *pt = pg->scope != SC_ENGINE ? 0 : pg->id[0] >= PX_PLAIN ? (e->plain_title ? e->plain_title : 0)
+                   : e->page_title[pg->id[0] != P_E0];   /* EDIT: the engine's (the plain page: its, or SOUND) */
+    for (i = 0; i < NPAGES; i++)
+        if (PAGES[i].fam == pg->fam && page_visible(i)) {
+            n++;
+            if (i == ui.page)
+                k = n;
+        }
+    str_cpy(ti, pt ? pt : pg->title, 12);
+    if (n > 1) {
+        str_cpy(ti + str_len(ti), " ", 4);
+        fmt_int(ti + str_len(ti), (int32_t)k);
+        str_cpy(ti + str_len(ti), "/", 4);
+        fmt_int(ti + str_len(ti), (int32_t)n);
+    }
+}
+/* the strip's title: L centred (M when L lacks a glyph or is too wide) */
+static void graph_title(void)
+{
+    char ti[20];
+    const aafont_t *f = &AF_L;
+    int32_t y;
+    page_title(ti);
+    if (!large_face_has(ti) || text_w(f, ti) > 220)
+        f = &AF_M;
+    y = f == &AF_L ? CAP_IN(L, LG_H_GRAPH) : CAP_IN(M, LG_H_GRAPH);
+    GFX_HOOK_ALIGN(0, 0, 240, LG_H_GRAPH, AL_HV, "large strip title centred");
+    cv_text_in(0, y, 240, f, ti, T_THEME, T_SURF);
+}
+
+static uint32_t graph_signature(void)
+{
+    const page_t *pg = cur_page();
+    const track_t *t = TSEL;
+    uint32_t h = 2166136261u, i;
+    if (ui.home)
+        return h ^ (ui.frame / 2u);                  /* scope: redraw every other frame */
+    h ^= (uint32_t)pg->graph * 131u + TSEL->eng_req + song.sel * 7777u + ui.page * 1291u;
+    if (strip_kind() == SK_TITLE)                    /* MENU > LARGE: the page's title (its engine, its number) */
+        return h ^ 0x5A17u;
+    if (pg->graph == GR_NONE) h ^= ui.frame / 2u;
+    for (i = 0; i < P_COUNT; i++)
+        h = (h ^ (uint32_t)t->p[i]) * 16777619u;
+    h ^= (uint32_t)TSEL->preset * 7u + (uint32_t)song.g[G_SLOT] * 13u + TSEL->user * 257u + up_gen * 7919u + ui.uslot * 104729u;
+    if (pg->graph == GR_CHORD) {                     /* the last chord played */
+        h = (h ^ (chord_last[song.sel].root + 131u * chord_last[song.sel].mask)) * 16777619u;
+        for (i = 0; i < CHORD_MAX; i++)
+            h = (h ^ chord_last[song.sel].note[i]) * 16777619u;
+        h ^= (uint32_t)t->engine * 389u;             /* (MONO and kits follow the sounding engine) */
+    }
+    if (pg->graph == GR_MOD)
+        h ^= (mod_ui_slot + 1u) * 40503u;
+    if (pg->graph == GR_GEN)                         /* (Blue Hare) GEN: its chord and bar; playing, the ocean moves */
+    {                                                /* (the player's status lines; playing, every other frame) */
+        char a[8], b[8];
+        memset(a, 0, sizeof a);                     /* (the bytes after the strings: in the hash too) */
+        memset(b, 0, sizeof b);
+        if (player_playing())
+            player()->status(a, b);
+        h = (h ^ ((uint32_t)player_playing() + 7919u * (uint32_t)song.g[G_GROOT] +
+                  (player_playing() ? 104729u * (ui.frame / 2u) : 0u))) * 16777619u;
+        for (i = 0; i < 8u; i++)
+            h = (h ^ (uint8_t)a[i] ^ (uint32_t)(uint8_t)b[i] << 8) * 16777619u;
+    }
+    if (pg->graph == GR_LOOP) {                      /* (2026-10-23) the loops: their bars, REC, the playhead */
+        h = (h ^ (rec_state() * 31u + rec_take_bar() * 977u + (uint32_t)song.playing * 7u)) * 16777619u;
+        for (i = 0; i < NPART; i++)
+            h = (h ^ (rec_loop_bars(i) * 131u + (rec_loop_pos(i) >> 3) * 7919u)) * 16777619u;
+    }
+    if (pg->graph == GR_SLOTS) {                     /* (a checksum over each slot) */
+        for (i = 0; i < 4u; i++)
+            h ^= (uint32_t)graph_project_used(i) << (20u + i);
+        h += graph_pname_sig;
+    }
+    return h;
+}
+/* an engine's name in a column's value (6 letters at most: the longer names their short form) */
+static const char *eng_short(const char *name)
+{
+    static const char *const A[][2] = {{"DUBSIREN", "SIREN"}, {"DUBCHORD", "DCHORD"}, {"PARTICLE", "PARTCL"},
+                                       {"SCRATCH", "SCRTCH"}, {"KARPLUS", "KARPLS"},
+                                       {"SANDSTRM", "SANDST"}, {"CHIPKIT", "CHIPKT"}, {"VOCODER", "VOCODR"}};   /* (SIREN8 fits) */
+    uint32_t i;
+    for (i = 0; i < sizeof A / sizeof A[0]; i++)
+        if (str_eq(name, A[i][0]))
+            return A[i][1];
+    return name;
+}
+/* 4-letter engine tags of the preset list */
+static const char *eng_abbr(const char *name)
+{
+    static const char *const A[][2] = {{"HOOVER", "HOOV"}, {"SPEECH", "SPCH"},
+                                       {"FMPERC", "FMPC"}, {"KARPLUS", "KARP"}, {"VOSIM", "VOSM"}, {"PARTICLE", "PART"},
+                                       {"CHAOS", "CHAO"}, {"DUBSIREN", "DUB"}, {"SIREN8", "DUB8"}, {"DUBCHORD", "DCHD"}, {"BLISS", "BLIS"}, {"BREAKS", "BRKS"},
+                                       {"RISERS", "RISE"}, {"MODAL", "MODL"}, {"VECTOR", "VECT"}, {"ECHOES", "ECHO"}, {"GLITCH", "GLCH"},
+                                       {"RAZOR", "RAZR"}, {"VENOM", "VENM"}, {"HONKS", "HONK"},
+                                       {"CHOKE", "CHOK"}, {"DRILL", "DRIL"}, {"ANVIL", "ANVL"},
+                                       {"SCREAM", "SCRM"}, {"FLUIDS", "FLUD"}, {"SCRATCH", "SCRT"}, {"ABYSS", "ABYS"},
+                                       {"SHRED", "SHRD"}, {"LINNKIT", "LINN"}, {"STRINGS", "STRG"}, {"FLOOR", "FLOR"},
+                                       {"NEBULA", "NEBL"}, {"CANYON", "CANY"}, {"CHIPKIT", "CHPK"}, {"SANDSTRM", "SAND"}, {"VOCODER", "VOCD"}};
+    uint32_t i;
+    for (i = 0; i < sizeof A / sizeof A[0]; i++)
+        if (str_eq(name, A[i][0]))
+            return A[i][1];
+    return name;
+}
+
+/* a list row (17 px), in M as every list's (PRESETS, USER, PROJECT, MOD, the MENU): the selected
+ * one a THEME bar with INK text; tag at x 14 (the widest, DRUM, to x 57), free text from x LIST_NX to x1 */
+#define LIST_Y(k) (3 + 17 * (int32_t)(k))
+#define LIST_TY CAP_IN(M, 16)                           /* a row's text: its capitals rows 2 .. 12 of the row */
+#define LIST_NX 64
+static void list_row(int32_t y, int sel, const char *tag, uint16_t tc, const char *name, uint16_t nc, int32_t x1)
+{
+    uint16_t bg = sel ? T_THEME : T_SURF;
+    if (sel)
+        cv_rrect(6, y, 228, 16, 4, T_THEME, T_SURF);
+    GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
+    cv_text_on(14, y + LIST_TY, &AF_M, tag, sel ? T_INK : tc, bg);
+    if (name[0])
+        GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row text centred up/down");
+    cv_free_text(LIST_NX, y + LIST_TY, &AF_M, name, sel ? T_INK : nc, bg, x1 - LIST_NX);
+}
+/* an empty list: a title and a hint, centred */
+static void note_line(int32_t y, const char *s, uint16_t fg)   /* centred S; "[K2] ADD PATTERN": a key hint */
+{
+    uint32_t n;
+    int32_t id = kc_tag(s, &n);
+    if (id < 0) {
+        GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "panel note centred");
+        cv_text_in(0, y, 240, &AF_S, s, fg, T_SURF);
+        return;
+    }
+    s += n;
+    while (*s == ' ')
+        s++;
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H | AL_N(2), "panel note hint centred");
+    cv_text_on(cv_keycap(HALF_UP(240 - kh_ink((uint32_t)id, s)), y + 1, (uint32_t)id, T_KEY, T_INK, T_SURF) + KH_GAP, y,
+               &AF_S, s, fg, T_SURF);
+}
+static void panel_note(const char *a, const char *b, const char *c)
+{
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H, "panel note centred");
+    cv_text_in(0, 30, 240, &AF_M, a, T_TEXT, T_SURF);
+    if (b) note_line(60, b, T_MID);
+    if (c) note_line(82, c, T_DIM);
+}
+/* the same title led by an icon (16 px, the accent's: the header message's, ui_draw.c draw_head) in the middle of
+ * the panel: the title's capitals centred up and down in it, the icon's ink on them; across, the pair centred by
+ * its ink */
+#define PA_GAP 6                                        /* icon ink -> title ink (setup_title's) */
+static void panel_alert(uint32_t id, const char *a)
+{
+    int32_t bi[4], bt[4], x, y = CAP_IN(M, (int32_t)graph_h());
+    icon_ink(16, id, bi);
+    text_ink(&AF_M, a, bt);
+    x = HALF_UP(240 - (bi[2] - bi[0] + PA_GAP + bt[2] - bt[0])) - bi[0];
+    GFX_HOOK_ALIGN(0, 0, 240, 0, AL_H | AL_N(2), "panel alert centred");
+    GFX_HOOK_ALIGN(0, y + AF_M_CAP_Y, 0, y + AF_M_CAP_Y + AF_M_CAP_H, AL_V | AL_PASS, "panel alert icon on its title's line");
+    cv_icon_in(x, y + AF_M_CAP_Y, 0, AF_M_CAP_H, 16, id, T_ACCENT, T_SURF);
+    GFX_HOOK_ALIGN(0, 0, 0, (int32_t)graph_h(), AL_V | AL_PASS, "panel alert title in the panel's middle");
+    cv_text_on(x + bi[2] + PA_GAP - bt[0], y, &AF_M, a, T_TEXT, T_SURF);
+}
+
+/* preset browser: the global list (every engine), the current one selected; tag DIM, name TEXT,
+ * favourites starred (the accent) */
+static void graph_browse(void)
+{
+    uint32_t total, cur = preset_pos(&total), e, k;
+    int32_t row;
+    if (!total) {
+        char b[24];
+        if (list_mode() == 1u) {
+            panel_note("NO FAVORITES", "LIST ALL TO ADD SOUNDS", 0);
+            return;
+        }
+        str_cpy(b, "NO ", sizeof b);                    /* a category with no sound (OTHER: tag your own) */
+        str_cpy(b + 3, list_name(list_mode()), sizeof b - 3);
+        str_cpy(b + str_len(b), " SOUNDS", sizeof b - str_len(b));
+        panel_note(b, "[K4] ANOTHER LIST", "TAG YOURS WHEN SAVING");
+        return;
+    }
+    for (row = -3; row <= 3; row++) {
+        int32_t y = LIST_Y(row + 3), x1 = 212;
+        char tag[6], nm[13];
+        uint32_t index = preset_visible(cur, total, (uint32_t)(row + 3));
+        int sel = index == cur;
+        if (index >= total) continue;
+        e = preset_at(index, &k);
+        if (e == NENGINES) {                             /* user preset: "U07" and its name */
+            up_slot_label(tag, k);
+            up_name(k, nm);
+        } else {
+            str_cpy(tag, eng_abbr(ENGINES[e]->name), sizeof tag);
+            str_cpy(nm, ENGINES[e]->presets[k].name, sizeof nm);
+        }
+        list_row(y, sel, tag, T_DIM, nm, T_TEXT, x1);
+        if (favorite_has(fav_eng(e), k)) {
+            GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row star centred up/down");
+            cv_icon_in(214, y, 0, 16, 12, ICON_X_STAR, sel ? T_INK : T_ACCENT, sel ? T_THEME : T_SURF);
+        }
+    }
+}
+/* the EDIT layer (ui_layer.c): the sound loaded, as the browser's selected row: "03" (its place in KNOB 2's list,
+ * the engine's sounds) or "U07", the name, the star of a favourite */
+static void engine_sound_row(int32_t y)
+{
+    const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
+    uint32_t total, cur = eng_list_pos(&total), u = user_of(TSEL);
+    char tag[6], nm[13];
+    int fav = preset_favorite();
+    if (u < UP_SLOTS) {
+        up_slot_label(tag, u);
+        up_name(u, nm);
+    } else {
+        tag[0] = (char)('0' + (cur + 1u) / 10u % 10u);
+        tag[1] = (char)('0' + (cur + 1u) % 10u);
+        tag[2] = 0;
+        str_cpy(nm, e->npresets ? e->presets[TSEL->preset % e->npresets].name : "", sizeof nm);
+    }
+    list_row(y, 1, tag, T_DIM, nm, T_TEXT, fav ? 212 : 232);
+    if (fav) {
+        GFX_HOOK_ALIGN(0, y, 0, y + 16, AL_V, "list row star centred up/down");
+        cv_icon_in(214, y, 0, 16, 12, ICON_X_STAR, T_INK, T_THEME);
+    }
+    (void)total;
+}
+/* user preset slots around the selected one: "U07  NAME" / EMPTY */
+static void graph_user(void)
+{
+    int32_t row, first = clamp((int32_t)ui.uslot - 3, 0, UP_SLOTS - 7);
+    for (row = 0; row < 7; row++) {
+        uint32_t k = (uint32_t)(first + row);
+        char tag[4], nm[13];
+        int used = up_used(k);
+        up_slot_label(tag, k);
+        if (used)
+            up_name(k, nm);
+        else
+            str_cpy(nm, "--", sizeof nm);
+        list_row(LIST_Y(row), k == ui.uslot, tag, T_MID, nm, used ? T_TEXT : T_DIM, 232);
+    }
+}
+/* project slots: the name (none: USED) / EMPTY, the selected one filled */
+/* (2026-10-23) SEQ > LOOP: a row a track, its loop's bars and its playhead; under them REC's state */
+static void graph_loop(void)
+{
+    static const char *const TAG[8] = {"T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"};
+    uint32_t k, st = rec_state(), k0 = song.sel < 3u ? 0u : song.sel - 2u;   /* (three rows: more tracks, the selected's) */
+    char a[16], b[8];
+    for (k = k0; k < NPART && k < k0 + 3u; k++) {
+        int32_t y = 4 + (int32_t)(k - k0) * 20, bars = (int32_t)rec_loop_bars(k);
+        int rec = st == RC_REC && ((rl.taken >> k) & 1u);
+        if (rec)
+            str_cpy(a, "REC", sizeof a);
+        else if (bars) {
+            fmt_int(a, bars);
+            str_cpy(a + str_len(a), bars == 1 ? " BAR" : " BARS", sizeof a - str_len(a));
+        } else
+            str_cpy(a, "--", sizeof a);
+        list_row(y, k == song.sel, TAG[k], T_MID, a, rec ? T_REC : bars ? T_TEXT : T_DIM, 150);
+        cv_rect(156, y + 6, 72, 4, T_RAISE);
+        if (bars && song.playing)
+            cv_rect(156, y + 6, (int32_t)(rec_loop_pos(k) * 72u / 256u) + 1, 4, rec ? T_REC : T_THEME);
+    }
+    if (st == RC_REC) {
+        str_cpy(a, "REC BAR ", sizeof a);
+        fmt_int(a + 8, (int32_t)rec_take_bar());
+        str_cpy(b, "/", sizeof b);
+        fmt_int(b + 1, (int32_t)rec_take_bars());
+        str_cpy(a + str_len(a), b, sizeof a - str_len(a));
+        note_line(72, a, T_REC);
+    } else
+        note_line(72, st == RC_ARMED ? (song.playing ? "ARMED: NEXT BAR" : "ARMED: ON PLAY") : "[REC] ARM A TAKE",
+                  st == RC_ARMED ? T_REC : T_MID);
+}
+static void graph_slots(void)                         /* SAVE > PROJECT: the song store (one song, project.c) */
+{
+    uint32_t used = graph_project_used(0);
+    const char *n = graph_project_name(0);
+    list_row(12, 1, "SONG", T_MID, !used ? "--" : n[0] ? n : "SAVED", used ? T_TEXT : T_DIM, 232);
+}
+/* MIXER page: four SURF columns, one under each card: the track number on its cushion (in the accent:
+ * the selected track) with a MUTE badge (P_MUTE, KNOB 4), the sound's short name, the LEVEL knob (dB inside) with the output meter beside it, then the PAN and REV
+ * knobs with their values. Knobs: a 270 degree ring, the track RAISE, the value arc THEME (the knob just
+ * turned: ACCENT; muted: DIM); PAN from 12 o'clock. Each column is its own canvas with its own signature:
+ * while the transport runs only the meters move. */
+#define TS_MY 39                                     /* meter slot: column rows 39 .. 70 */
+#define TS_MH 32
+#define KB_X 4                                       /* LEVEL knob: box 4..37 x 37..70, centre (21, 54) */
+#define KB_Y 37
+#define KS_Y 86                                      /* PAN / REV knobs: boxes 86..105, centres x 15 and 42 */
+static struct {
+    uint32_t col[NTRK];
+    uint8_t meter[NTRK];
+} ts;
+
+static int32_t meter_px(int32_t a)                   /* |sample| (Q15) -> px: 60 dB over the slot */
+{
+    int32_t lg = 0, v;
+    if (a < 64)
+        return 0;
+    while ((a >> lg) > 1)
+        lg++;
+    v = lg * 8 + (((a << 3) >> lg) & 7);             /* 8 log2(a): 48 (-54 dB) .. 128 (+6 dB) */
+    return clamp((v - 48) * (TS_MH - 2) / 80, 0, TS_MH - 2);
+}
+
+/* a knob's ring: 270 degrees (7:30 .. 4:30 o'clock), 2 px, anti-aliased, from the quadrant mask of its size
+ * (tools/gen_aa_keycaps.py: coverage and angle; the other three quadrants mirror it, no trigonometry here).
+ * Box top-left (x, y), outer radius r. Angles: 1/1024 turn from 12 o'clock, clockwise, -384 .. 384; the value
+ * arc is lo .. hi (in vc), the rest of the ring the track (tr); bg lies under the ring */
+#define KA_END 384
+static void knob_arc(int32_t x, int32_t y, int32_t r, const uint8_t *cov, const uint8_t *ang, int32_t lo, int32_t hi,
+                     uint16_t tr, uint16_t vc, uint16_t bg)
+{
+    const uint16_t *rt = ramp(tr, bg), *rv = ramp(vc, bg);
+    int32_t i, j, m;
+    for (j = 0; j < r; j++)
+        for (i = 0; i < r; i++) {
+            uint32_t k = (uint32_t)(j * r + i), a = (cov[k >> 1] >> ((k & 1u) ? 0 : 4)) & 15u;
+            int32_t q = ang[k];
+            if (!a)
+                continue;
+            for (m = 0; m < 4; m++) {                /* top right, bottom right, bottom left, top left */
+                int32_t s = m == 0 ? q : m == 1 ? 512 - q : m == 2 ? q - 512 : -q;
+                int32_t px = m < 2 ? x + r + i : x + r - 1 - i, py = (m == 0 || m == 3 ? y + r - 1 - j : y + r + j) + cv_oy;
+                if (s < -KA_END || s > KA_END || (uint32_t)px >= cv_w || (uint32_t)py >= cv_h)
+                    continue;
+                cv_px[(uint32_t)py * cv_w + (uint32_t)px] = (s >= lo && s <= hi ? rv : rt)[a];
+            }
+        }
+}
+/* value v of lo..hi as an arc: from the start, or (bipolar, lo < 0) from 12 o'clock with a 1 px nub at 0 */
+static void knob(int32_t x, int32_t y, int32_t r, const uint8_t *cov, const uint8_t *ang, int32_t v, int32_t lo,
+                 int32_t hi, uint16_t vc)
+{
+    int32_t a0, a1;
+    if (lo < 0) {
+        int32_t s = v * KA_END / (v < 0 ? -lo : hi);
+        a0 = (s < 0 ? s : 0) - 8;
+        a1 = (s > 0 ? s : 0) + 8;
+    } else {
+        a0 = -KA_END;
+        a1 = v > lo ? -KA_END + (v - lo) * 2 * KA_END / (hi - lo) : -KA_END - 1;
+    }
+    knob_arc(x, y, r, cov, ang, a0, a1, T_RAISE, vc, T_SURF);
+}
+
+static uint32_t trk_level(uint32_t c) { return (uint32_t)trk[c].p[P_LEVEL] & 127u; }   /* LEVEL 0..127 */
+
+static void trk_short_name(uint32_t c, char *b)      /* the track's sound, b holds 13 */
+{
+    const track_t *t = &trk[c];
+    const engine_t *e = ENGINES[t->eng_req % NENGINES];
+    if (user_of(t) < UP_SLOTS)
+        up_name(user_of(t), b);
+    else if (e->npresets)
+        str_cpy(b, e->presets[t->preset % e->npresets].name, 13);
+    else
+        str_cpy(b, e->name, 13);
+}
+
+/* MENU > LARGE: the four tracks in the strip under the tall cards (57 x LG_H_GRAPH each): the cushion (the selected
+ * one the accent), MUTE as on the full mixer, the sound's name, LEVEL as a gauge (THEME: the cards'),
+ * the output meter under it (MID); a muted track DIM */
+#define TSS_GY 40                                    /* the LEVEL gauge, 3 px */
+#define TSS_MY 48                                    /* the meter, 3 px */
+static void track_strip(uint32_t c, uint32_t pos, uint32_t sel, uint32_t mute, uint32_t hot, uint32_t lvl, const char *b)
+{
+    int32_t gw = CARD_W - 10, m = ts.meter[c] * gw / (TS_MH - 2), fx = (int32_t)lvl * gw / 127;
+    uint16_t vc = mute ? T_DIM : T_THEME;
+    cv_begin(CARD_W, LG_H_GRAPH, T_BG);
+    cv_rrect(0, 0, CARD_W, LG_H_GRAPH, 5, T_SURF, T_BG);
+    cv_icon_on(4, 4, 16, trk_icon(c, sel), sel ? T_ACCENT : T_MID, T_SURF);
+    if (mute) {
+        GFX_HOOK_ALIGN(0, 4, 0, 20, AL_V, "mixer badge on the cushion's line");
+        cv_keycap(53 - kc_w(KC_MUTE), 5, KC_MUTE, hot == 4u ? T_ACCENT : T_KEY, T_INK, T_SURF);
+    }
+    cv_free_text(5, 22, &AF_S, b, mute ? T_DIM : sel ? T_TEXT : T_MID, T_SURF, CARD_W - 10);
+    cv_rrect(5, TSS_GY, gw, 3, 1, ux.style ? T_LINE : T_BG, T_SURF);
+    cv_rrect(5, TSS_GY, fx < 3 ? 3 : fx, 3, 1, hot == 1u ? T_ACCENT : vc, T_BG);
+    cv_rrect(5, TSS_MY, gw, 3, 1, T_RAISE, T_SURF);
+    if (m)
+        cv_rrect(5, TSS_MY, m < 3 ? 3 : m, 3, 1, T_MID, T_RAISE);
+    cv_blit((uint32_t)CARD_X(pos), LG_Y_GRAPH);     /* (pos: its place, the view's 0 .. 3) */
+}
+static void draw_tracks(void)
+{
+    uint32_t c, sk = strip_kind() == SK_TRK;
+    if (ui.force) {                                  /* the BG beside the columns only, they cover the rest (#181: */
+        draw_gaps(graph_y(), graph_h());             /* the whole panel cleared first flashed on every sound load and
+                                                      * track change); LINE: divided as the cards above */
+        for (c = 0; c < NTRK; c++)
+            ts.meter[c] = 0;
+    }
+    for (c = trk_view(); c < trk_view() + VIEW_N; c++) {   /* (8 tracks: the view's four) */
+        track_t *t = &trk[c];
+        uint32_t sel = c == song.sel, lvl = trk_level(c), mute = t->p[P_MUTE] != 0, pos = c - trk_view();
+        uint32_t sig;
+        uint32_t hot = sel && ui.hot_t ? ui.hot_col + 1u : 0u;   /* the knob just turned (hot_col + 1): 1 LEVEL, 2 PAN,
+                                                                * 3 REV, 4 MUTE (its badge) */
+        int32_t pk = t->peak, m, pan = clamp(t->p[P_PAN], -64, 63), rv = clamp(t->p[P_REV], 0, 127);
+        uint16_t vc = mute ? T_DIM : T_THEME;
+        char b[16];
+        t->peak = 0;
+        trk_short_name(c, b);
+        m = mute ? 0 : meter_px(pk);
+        if (m < ts.meter[c] - 1)
+            m = ts.meter[c] - 1;                     /* falls ~2 dB a frame */
+        ts.meter[c] = (uint8_t)(m < 0 ? 0 : m);
+        sig = str_hash(1u + sel + mute * 6u + hot * 32u, b) + lvl * 7919u +
+              ts.meter[c] * 131u + (uint32_t)(pan + 128) * 104729u + (uint32_t)rv * 1299709u + mute * 3u + sk * 0x9E37u;
+        if (!ui.force && sig == ts.col[pos])
+            continue;
+        ts.col[pos] = sig;
+        if (sk) {
+            track_strip(c, pos, sel, mute, hot, lvl, b);
+            continue;
+        }
+        cv_begin(CARD_W, H_GRAPH, T_BG);
+        cv_rrect(0, 0, CARD_W, H_GRAPH, 5, T_SURF, T_BG);
+        cv_icon_on(4, 5, 16, trk_icon(c, sel), sel ? T_ACCENT : T_MID, T_SURF);
+        if (mute) {                                  /* muted (K4 just turned: lit) */
+            GFX_HOOK_ALIGN(0, 5, 0, 21, AL_V, "mixer badge on the cushion's line");
+            cv_keycap(53 - kc_w(KC_MUTE), 6, KC_MUTE, hot == 4u ? T_ACCENT : T_KEY, T_INK, T_SURF);
+        }
+        cv_free_text(5, 21, &AF_S, b, mute ? T_DIM : sel ? T_TEXT : T_MID, T_SURF, CARD_W - 10);
+        {   /* LEVEL: the knob, its dB inside (OFF at 0), and the meter of the output */
+            char v[8];
+            knob(KB_X, KB_Y, KNOB_BIG_R, KNOB_BIG_COV, KNOB_BIG_ANG, (int32_t)lvl, 0, 127, hot == 1u ? T_ACCENT : vc);
+            if (lvl) {
+                int32_t d = LEVEL_DB_X10[lvl];
+                fmt_int(v, (d + (d < 0 ? -5 : 5)) / 10);
+                GFX_HOOK_ALIGN(KB_X, 0, KB_X + 2 * KNOB_BIG_R, 0, AL_H, "mixer level text centred across");
+                cv_text_in(KB_X, KB_Y + KNOB_BIG_R + 5, 2 * KNOB_BIG_R, &AF_S, "dB", T_DIM, T_SURF);
+            } else {
+                str_cpy(v, "OFF", sizeof v);
+            }
+            GFX_HOOK_ALIGN(KB_X, KB_Y, KB_X + 2 * KNOB_BIG_R, KB_Y + 2 * KNOB_BIG_R, AL_HV, "mixer level value in its knob");
+            cv_text_in(KB_X, KB_Y + CAP_IN(S, 2 * KNOB_BIG_R), 2 * KNOB_BIG_R, &AF_S, v, hot == 1u ? T_ACCENT : lvl ? vc : T_DIM, T_SURF);
+            cv_rrect(45, TS_MY, 4, TS_MH, 2, T_RAISE, T_SURF);
+            if (ts.meter[c])
+                cv_rrect(45, TS_MY + TS_MH - 1 - ts.meter[c], 4, ts.meter[c] + 1, ts.meter[c] >= 4 ? 2 : 0, T_MID, T_RAISE);
+        }
+        {   /* PAN (from the centre) and the REV send: captions, knobs, values */
+            char v[8];
+            uint16_t pc = hot == 2u ? T_ACCENT : vc, rc = hot == 3u ? T_ACCENT : vc;
+            GFX_HOOK_ALIGN(15 - KNOB_SMALL_R, 0, 15 + KNOB_SMALL_R, 0, AL_H, "mixer caption over its knob");
+            cv_text_in(15 - KNOB_SMALL_R, 72, 2 * KNOB_SMALL_R, &AF_S, "PAN", T_DIM, T_SURF);   /* (by their ink) */
+            GFX_HOOK_ALIGN(42 - KNOB_SMALL_R, 0, 42 + KNOB_SMALL_R, 0, AL_H, "mixer caption over its knob");
+            cv_text_in(42 - KNOB_SMALL_R, 72, 2 * KNOB_SMALL_R, &AF_S, "REV", T_DIM, T_SURF);
+            knob(15 - KNOB_SMALL_R, KS_Y, KNOB_SMALL_R, KNOB_SMALL_COV, KNOB_SMALL_ANG, pan, -64, 63, pc);
+            knob(42 - KNOB_SMALL_R, KS_Y, KNOB_SMALL_R, KNOB_SMALL_COV, KNOB_SMALL_ANG, rv, 0, 127, rc);
+            v[0] = '+';                              /* the cards' numbers, without the % */
+            fmt_int(pan > 0 ? v + 1 : v, pan * 100 / 64);
+            GFX_HOOK_ALIGN(15 - KNOB_SMALL_R, 0, 15 + KNOB_SMALL_R, 0, AL_H, "mixer value under its knob");
+            cv_text_in(15 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S, v, pc, T_SURF);
+            fmt_int(v, (rv * 100 + 63) / 127);
+            GFX_HOOK_ALIGN(42 - KNOB_SMALL_R, 0, 42 + KNOB_SMALL_R, 0, AL_H, "mixer value under its knob");
+            cv_text_in(42 - KNOB_SMALL_R, KS_Y + 17, 2 * KNOB_SMALL_R, &AF_S, v, rc, T_SURF);
+        }
+        cv_blit((uint32_t)CARD_X(pos), Y_GRAPH);
+    }
+}
+/* HOME > TRACKS (1.3, Discussions #112 / #134: MENU > DISPLAY > HOME TRACKS): the four tracks as rows in the panel, one
+ * under the other (29 px, 2 apart), in place of the scope; the cards above stay HOME's four (the selected track's). A row:
+ * the track's cushion at the left; on its first line the engine's icon and the sound's name (MENU > LARGE: the name in M,
+ * no icon), a MUTE badge at its right when muted. At the right the track's output meter. The selected track's row is the
+ * selection (THEME, its ink INK, as a list's selected row). Each row is its own canvas with its own signature
+ * (ts.col, the MIXER's: the two never show together); a meter that moved alone redraws its slot only. LINE: the rows on
+ * BG, 1 px rules between them */
+#define TR_H 29                                      /* a row; rows TR_PITCH apart from Y_GRAPH, 3 .. 237 across */
+#define TR_PITCH 31
+#define TR_W 234
+#define TR_NY(lg) ((lg) ? 2 : 4)                     /* the name line's capitals from row 4 (LARGE, M: 2) */
+#define TR_MX 226                                    /* the meter: 4 x 22 from row 4 */
+#define TR_MY 4
+#define TR_MH 22
+static void tr_meter(int32_t x, int32_t y, uint32_t c, uint16_t slot, uint16_t fill, uint16_t under)
+{
+    int32_t m = ts.meter[c] * TR_MH / (TS_MH - 2);
+    cv_rrect(x, y, 4, TR_MH, 2, slot, under);
+    if (m)
+        cv_rrect(x, y + TR_MH - m, 4, m, m >= 4 ? 2 : 0, fill, slot);
+}
+static void home_track_row(uint32_t c)
+{
+    track_t *t = &trk[c];
+    uint32_t sel = c == song.sel, mute = t->p[P_MUTE] != 0, large = (ui_prefs & PREF_LARGE) != 0u, sig;
+    int32_t y = Y_GRAPH + (int32_t)(c - trk_view()) * TR_PITCH, m, x, xr = 222, ch = large ? AF_M_CAP_H : AF_S_CAP_H;
+    uint16_t bg = sel ? T_THEME : T_SURF, cs = sel ? ux_mix(T_THEME, T_INK, 35) : T_RAISE;   /* the meter's slot */
+    char b[16];
+    trk_short_name(c, b);
+    m = mute ? 0 : meter_px(t->peak);
+    t->peak = 0;
+    if (m < ts.meter[c] - 1)
+        m = ts.meter[c] - 1;                         /* (falls as the MIXER's) */
+    sig = str_hash(1u + sel + mute * 2u + large * 4u + t->eng_req * 8u, b);
+    if (!ui.force && sig == ts.col[c]) {
+        if (m != ts.meter[c]) {                      /* the meter alone: its slot */
+            ts.meter[c] = (uint8_t)m;
+            cv_begin(4, TR_MH, bg);
+            tr_meter(0, 0, c, cs, sel ? T_INK : T_MID, bg);
+            cv_blit(3 + TR_MX, (uint32_t)(y + TR_MY));
+        }
+        return;
+    }
+    ts.col[c] = sig;
+    ts.meter[c] = (uint8_t)m;
+    cv_begin(TR_W, TR_H, T_BG);
+    cv_rrect(0, 0, TR_W, TR_H, 5, bg, T_BG);
+    cv_icon_mid(4, TR_H / 2, 16, trk_icon(c, 1), sel ? T_INK : mute ? T_DIM : T_MID, bg);
+    if (mute) {                                      /* MUTE: its badge at the name line's end */
+        xr -= kc_w(KC_MUTE);
+        GFX_HOOK_ALIGN(0, TR_NY(large), 0, TR_NY(large) + ch, AL_V, "tracks row badge on the name's line");
+        cv_keycap(xr, TR_NY(large) + (ch - KC_H) / 2, KC_MUTE, sel ? T_INK : T_KEY, sel ? T_THEME : T_INK, bg);
+        xr -= 6;
+    }
+    x = 24;
+    if (BLUEHARE_ICONS && !large) {                   /* the engine's icon on the name's capitals */
+        uint32_t ei = engine_icon(ENGINES[t->eng_req % NENGINES]->name);
+        if (ei != ICON_NONE)
+            GFX_HOOK_ALIGN(0, TR_NY(large), 0, TR_NY(large) + ch, AL_V, "tracks row icon on the name's line");
+        x += cv_icon_in(x, TR_NY(large), 0, ch, 12, ei, sel ? T_INK : T_MID, bg) + 5;
+    }
+    cv_free_text(x, TR_NY(large) - (large ? AF_M_CAP_Y : AF_S_CAP_Y), large ? &AF_M : &AF_S, b, sel ? T_INK : mute ? T_DIM : T_TEXT,
+                 bg, xr - x);
+    tr_meter(TR_MX, TR_MY, c, cs, sel ? T_INK : T_MID, bg);
+    cv_blit(3, (uint32_t)y);
+}
+static void draw_home_tracks(void)
+{
+    uint32_t c;
+    if (ui.force) {                                  /* the BG round the rows only, they cover the rest (#181) */
+        lcd_fill(0, Y_GRAPH, 3, H_GRAPH, T_BG);
+        lcd_fill(3 + TR_W, Y_GRAPH, 240 - 3 - TR_W, H_GRAPH, T_BG);
+        for (c = 0; c < NTRK; c++)
+            ts.meter[c] = 0;
+        for (c = 1; c < VIEW_N; c++) {               /* the 2 rows between two rows; LINE: a rule on the first */
+            uint32_t y = (uint32_t)(Y_GRAPH + (int32_t)c * TR_PITCH - 2);
+            if (ux.style) {
+                lcd_fill(3, y, TR_W, 1, T_RULE);
+                GFX_HOOK_RULE(3, y, TR_W, 1);
+            }
+            lcd_fill(3, ux.style ? y + 1u : y, TR_W, ux.style ? 1u : 2u, T_BG);
+        }
+    }
+    for (c = trk_view(); c < trk_view() + VIEW_N; c++)   /* (8 tracks: the view's four) */
+        home_track_row(c);
+}
+/* oscilloscope of the output, triggered on a rising zero crossing: a RAISE centre line, the trace 2 px (in silence
+ * a flat line on it; MENU > SCREEN OFF keeps it from staying on the panel for hours) */
+static void graph_scope(uint16_t c)
+{
+    static int16_t snap[SCOPE_N];
+    uint32_t w = scope_w, i, trig = 0;
+    int32_t cy = (int32_t)cv_h / 2, py = cy, x, peak = 1500, a = cv_h == H_GRAPH ? 46 : cy - 6;   /* (LARGE: the strip) */
+    for (i = 0; i < SCOPE_N; i++) {
+        snap[i] = scope_buf[(w + i) & (SCOPE_N - 1u)];
+        if (snap[i] > peak)
+            peak = snap[i];
+        else if (-snap[i] > peak)
+            peak = -snap[i];
+    }
+    for (i = 1; i < SCOPE_N - 240u; i++)
+        if (snap[i - 1] < 0 && snap[i] >= 0) {
+            trig = i;
+            break;
+        }
+    cv_rect(PANEL_X0, cy, PANEL_W, 1, T_RAISE);
+    for (x = 0; x < PANEL_W; x++) {
+        int32_t y = cy - snap[trig + (uint32_t)x] * a / peak;    /* auto-scaled */
+        if (x)
+            cv_line_t(PANEL_X0 - 1 + x, py, PANEL_X0 + x, y, c, 2);
+        py = y;
+    }
+}
+
+/* SONG is a playing order of the four stored project patterns. Letters match
+ * PROJECT A..D; loading a project still restores its sound, SONG borrows steps. */
+static void draw_graph(void)
+{
+    const page_t *pg = cur_page();
+    const track_t *t = TSEL;
+    uint16_t c = ACC;
+    uint32_t sig;
+    if (!ui.home && pg->graph == GR_TRK) {
+        draw_tracks();
+        return;
+    }
+    if (ui.home && home_tracks()) {                  /* MENU > HOME TRACKS (1.3) */
+        draw_home_tracks();
+        return;
+    }
+    sig = graph_signature();
+    if (!ui.force && sig == ui.graph_sig)
+        return;
+    ui.graph_sig = sig;
+    cv_begin(240, graph_h(), T_BG);
+    cv_rrect(3, 0, 234, graph_h(), 5, T_SURF, T_BG);   /* the panel (MENU > LARGE: the strip) */
+    cv_bg = T_SURF;                                  /* (text drawn with cv_text lands on it) */
+    cv_oy = GOY;                                     /* graphs on a 100 px scale */
+    if (strip_kind() != SK_NONE) {                   /* MENU > LARGE: the strip */
+        uint32_t k = strip_kind();
+        cv_oy = k == SK_ADSR || k == SK_LFO ? 3 : 0;
+        graph_ht = LG_H_GRAPH - 6;
+        if (k == SK_SCOPE) graph_scope(c);
+        else if (k == SK_ADSR) graph_adsr(t, c);
+        else if (k == SK_LFO) graph_lfo(t, c);
+        else graph_title();
+        graph_ht = 100;
+    } else if (ui.home) {
+        cv_oy = 0;
+        graph_scope(c);
+    } else {
+        switch (pg->graph) {
+        case GR_ADSR:
+            graph_adsr(t, c);
+            break;
+        case GR_LFO:
+            graph_lfo(t, c);
+            break;
+        case GR_SCALE:
+            graph_scale(t, c);
+            break;
+        case GR_CHORD:
+            cv_oy = 0;
+            graph_chord(t, c);
+            break;
+        case GR_FX:
+            graph_fx(t, c);
+            break;
+        case GR_MOD:
+            cv_oy = 0;
+            graph_mod(t, c);
+            break;
+        case GR_BROWSE:
+            cv_oy = 0;
+            graph_browse();
+            break;
+        case GR_SLOTS:
+            cv_oy = 0;
+            graph_slots();
+            break;
+        case GR_USER:
+            cv_oy = 0;
+            graph_user();
+            break;
+        case GR_LOOP:
+            cv_oy = 0;
+            graph_loop();
+            break;
+        case GR_TOOLS:
+            cv_oy = 0;
+            panel_note("TURN TO PICK", "[OCT+] CONFIRM", 0);
+            break;
+        case GR_GEN:                                    /* (Blue Hare) the player (GEN): stopped, or the ocean */
+            cv_oy = 0;
+            panel_note("ARP", "[ARP] PLAY", 0);         /* (2026-10-18: ui_play.c draws these pages, the whole screen) */
+            break;
+        default:
+            cv_oy = 0;
+            graph_scope(c);
+            break;
+        }
+    }
+    cv_oy = 0;
+    cv_blit(0, graph_y());
+}
+

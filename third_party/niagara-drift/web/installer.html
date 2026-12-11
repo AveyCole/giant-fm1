@@ -1,0 +1,576 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     Niagara Drift's web installer: Felucca's installer page (web/index_pkg.html, by way of X0X and FoMni), in
+     Niagara Drift's look, in English and Japanese (ja/install/). tools/make_pages.py inlines fm1pkg.js and fm1ota.js and the package's
+     metadata, and puts in the site's banner and menu (make_manual.py's, styled by ../manual/manual.css); it is served at
+     install/, beside the emulator page. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Niagara Drift</title>
+<meta name="description" content="Install Niagara Drift on an M-VAVE FM-1 from Chrome or Edge, over USB; or put M-VAVE's firmware back.">
+<link rel="stylesheet" href="../manual/manual.css">
+<style>
+/* the install page in the site's look: the manual's banner, menu and colors (manual.css, the banner put in by
+ * tools/make_pages.py at the TOP mark), its cards on the near-black; the Install card first and marked */
+main { max-width: 680px; margin: 0 auto; padding: 32px 16px 64px; }
+.card { background: var(--card); border-radius: 20px; padding: 22px 24px; margin: 0 0 16px; }
+.card.first { border: 2px solid var(--pale); padding: 26px 28px; }
+.card.first h2 { font-size: 1.9rem; }
+h2 { font: 600 1.35rem/1.2 "Inter Tight", sans-serif; letter-spacing: -.01em; margin: 0 0 .8rem; color: var(--pale); }
+p { margin: 0 0 .8rem; }
+ol { margin: 0 0 1rem; padding-left: 1.3rem; } li { margin: 0 0 .35rem; }
+.small { color: var(--muted); font-size: .92rem; }
+.risk { border-left: 4px solid var(--lfo); padding: 2px 0 2px 12px; margin: 0 0 1.1rem; font-size: .95rem; }
+button { font: 600 1rem "Inter Tight", sans-serif; background: var(--pale); color: var(--black); border: 0; border-radius: 999px;
+         padding: .6em 1.6em; cursor: pointer; }
+button.big { font-size: 1.15rem; padding: .75em 2.2em; }
+button:disabled { opacity: .35; cursor: default; }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--pale); outline-offset: 3px; }
+#status { margin: 1rem 0 0; min-height: 1.6em; font-weight: 600; }
+progress { width: 100%; height: 6px; margin-top: 1rem; accent-color: var(--pale); }
+pre { color: var(--muted); font: 500 .75rem/1.5 var(--mono); white-space: pre-wrap; margin: 1rem 0 0; max-height: 12rem; overflow: auto; }
+pre:empty { display: none; }
+/* a file to choose: a label over it, its button a pale outline as the site's other buttons */
+.pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 .9rem; color: var(--ink); font-size: .95rem; }   /* the file picker shrinks to a phone (its own width is 284 px) */
+input[type=file] { font: 400 .9rem "Inter Tight", sans-serif; color: var(--muted); max-width: 100%; }
+input[type=file]::file-selector-button { font: 600 .95rem "Inter Tight", sans-serif; color: var(--pale); background: transparent;
+  border: 1.5px solid var(--pale); border-radius: 999px; padding: .4em 1.1em; margin-right: .8em; cursor: pointer; }
+input[type=file]::file-selector-button:hover { background: var(--black); }
+/* a failed install: what happened, sent to the developer (Formspree) */
+#report { border-top: 1px solid var(--rule); margin-top: 1.2rem; padding-top: 1.2rem; }
+#report label { display: grid; gap: 4px; margin: 0 0 .8rem; font-weight: 600; color: var(--pale); }
+#report label small { font-weight: 400; color: var(--muted); }
+#report textarea, #report input { font: 400 1rem "Inter Tight", sans-serif; color: var(--ink); background: var(--black);
+  border: 1px solid var(--muted); border-radius: 12px; padding: .55em .8em; }
+#report textarea:focus-visible { outline: 3px solid var(--pale); outline-offset: 3px; }
+#report summary { cursor: pointer; color: var(--muted); font-size: .92rem; margin: 0 0 .8rem; }
+#report pre { margin: 0 0 .8rem; }
+#reportstatus { min-height: 1.6em; margin: .6rem 0 0; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<!--TOP-->
+<main id="main" tabindex="-1">
+  <div class="card first">
+    <h2 data-t="installh"></h2>
+    <ol>
+      <li data-t="step1"></li>
+      <li data-t="step2"></li>
+      <li data-t="step3"></li>
+    </ol>
+    <p class="small" data-t="savefirst"></p>
+    <p class="risk"><span data-t="riskline"></span> <a href="#risks" data-t="risklink"></a></p>
+    <p><button id="go" class="big" disabled data-t="install"></button></p>
+    <progress id="bar" max="100" value="0"></progress>
+    <p id="status" role="status"></p>
+    <p id="next" hidden><span data-t="next1"></span> <a href="../cheatsheet/niagara-drift-cheatsheet.pdf" data-t="nextlink"></a></p>
+    <p class="small" id="saved" hidden></p>
+    <p id="putback" hidden><button id="putbackgo" data-t="putback"></button></p>
+    <p class="small"><span data-t="leaving"></span> <a href="#backup" data-t="leavinglink"></a></p>
+    <pre id="log"></pre>
+    <div id="report" hidden>
+      <h2 data-t="reporth"></h2>
+      <p class="small" data-t="reportwhy"></p>
+      <label><span data-t="reportnote"></span><textarea id="reportnote" rows="3"></textarea></label>
+      <label><span data-t="reportmail"></span> <small data-t="reportmailwhy"></small><input id="reportmail" type="email" autocomplete="email"></label>
+      <details><summary data-t="reportwhat"></summary><pre id="reportpreview"></pre></details>
+      <p><button id="reportgo" data-t="reportsend"></button></p>
+      <p class="small" id="reportstatus" role="status"></p>
+    </div>
+  </div>
+  <div class="card" id="backup">
+    <h2 data-t="soundsh"></h2>
+    <p class="small" data-t="soundswhy"></p>
+    <ol class="small">
+      <li data-t="back1"></li>
+      <li data-t="back2"></li>
+      <li data-t="back3"></li>
+    </ol>
+    <p><button id="backupgo" disabled data-t="backupnow"></button></p>
+    <label class="pick"><span data-t="restore1"></span><input type="file" id="restorefile" accept=".json,application/json"></label>
+    <p><button id="restorego" disabled data-t="restorenow"></button></p>
+    <p class="small" data-t="soundsmore"></p>
+  </div>
+  <div class="card" id="risks">
+    <h2 data-t="riskh"></h2>
+    <p class="small" data-t="beta"></p>
+    <p class="small" data-t="safe"></p>
+    <p class="small"><span data-t="brick"></span>
+      <a href="../manual/help/#an-fm-1-that-won-t-start" data-t="bricklink"></a></p>
+    <p class="small"><span data-t="helpline"></span> <a href="../manual/help/" data-t="helplink"></a></p>
+  </div>
+  <div class="card">
+    <h2 data-t="stockh"></h2>
+    <p class="small" data-t="stockwhy"></p>
+    <ol class="small">
+      <li><span data-t="stock1"></span> <a id="stocklink" href="https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc">V16 (FM-1.fwsc)</a>,
+        <span data-t="stockalt"></span> <a href="https://www.m-vave.com/download" target="_blank" rel="noopener">m-vave.com/download</a>.<br>
+        <span data-t="stock1b"></span> <a id="stocklink15" href="https://web.archive.org/web/20261009203224id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc">V15 (FM-1.fwsc)</a></li>
+      <li><label class="pick"><span data-t="stock2"></span><input type="file" id="stockfile" accept=".fwsc"></label></li>
+      <li data-t="stock3"></li>
+    </ol>
+    <p><button id="stockgo" disabled data-t="stockinstall"></button></p>
+  </div>
+  <div class="card" id="trouble">
+    <h2 data-t="trubh"></h2>
+    <p class="small" data-t="trubwhy"></p>
+    <ol class="small">
+      <li><span data-t="trub1"></span> <a href="https://github.com/jvitkauskas/m-flasher/releases/latest" target="_blank" rel="noopener">M-Flasher</a>
+        <span data-t="trub1b"></span></li>
+      <li data-t="trub2"></li>
+      <li data-t="trub3"></li>
+      <li><span data-t="trub4"></span> <a href="https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc">V16 (FM-1.fwsc)</a>
+        <span data-t="trub4b"></span></li>
+      <li data-t="trub5"></li>
+      <li data-t="trub6"></li>
+    </ol>
+    <p class="small"><span data-t="trubmore"></span>
+      <a href="https://github.com/jvitkauskas/m-flasher/blob/main/docs/usage.md" target="_blank" rel="noopener" data-t="trubmorelink"></a></p>
+    <p class="small"><span data-t="trubdark"></span>
+      <a href="https://quixotic7.github.io/MvaveFM1Unbricker/" target="_blank" rel="noopener" data-t="trubdarklink"></a></p>
+  </div>
+</main>
+<p class="foot">Niagara Drift is free, open-source firmware (GPL-3.0, no warranty), not made or endorsed by M-VAVE. This installer
+  is Felucca's, by Leo Kuroshita (<a href="https://hugelton.com" target="_blank" rel="noopener">Hügelton Instruments</a>), by way of
+  X0X and FoMni by Charles Vestal. M-VAVE and FM-1 are trademarks of their owners.
+  <a href="https://github.com/evanyerburgh/niagara-drift">Source</a></p>
+<script src="../manual/manual.js"></script>
+<script type="module">
+/*LIB*/
+const $ = (id) => document.getElementById(id);
+const TEXT = {
+  en: {
+    installh: "In three steps",
+    savefirst: "Already on Niagara Drift? Your sounds and scenes are saved to your downloads first.",
+    step1: "Open this page in Chrome or Edge (they can talk to the FM-1 over USB; Safari and Firefox can't).",
+    step2: "Connect the FM-1 straight to the computer with a USB data cable (no hub) and switch it on. Close any other app that uses MIDI.",
+    step3: "Press Install and allow MIDI when the browser asks. It takes about two minutes: don't unplug or touch the FM-1 until it says Done.",
+    install: "Install",
+    riskh: "Before you start",
+    riskline: "At your own risk. If anything goes wrong, this page can put M-VAVE's firmware back.",
+    risklink: "Before you start",
+    leaving: "Leaving Niagara Drift for another firmware?",
+    leavinglink: "Back up your sounds first",
+    helpline: "Questions, or something not right:",
+    helplink: "Help",
+    beta: "Installing is at your own risk: no one involved can be responsible if your FM-1 is damaged or misbehaves.",
+    safe: "If it ever fails to start twice in a row, it comes up in safe mode (no sound, USB on), where this page can install again or put the stock firmware back.",
+    brick: "If an FM-1 won't start at all, it can almost always be brought back:",
+    bricklink: "an FM-1 that won't start",
+    stockh: "Back to M-VAVE's firmware",
+    stockwhy: "This writes M-VAVE's own FM-1 firmware (V16 or V15) back, over the same cable, from Niagara Drift or its safe mode. Your Niagara Drift sounds and scenes are saved to a file first, then replaced.",
+    stock1: "Download M-VAVE's FM-1 firmware:",
+    stockalt: "also on",
+    stock1b: "If the FM-1 doesn't take it, from the Internet Archive:",
+    stock2: "Choose the file you downloaded:",
+    stock3: "Connect the FM-1 by USB and press the button below.",
+    stockinstall: "Install M-VAVE's firmware",
+    stockok: "That is M-VAVE's FM-1 {V}. Press the button to install it.",
+    stockbad: "That isn't M-VAVE's FM-1 V16 or V15 file. Choose a file from the links above.",
+    stockhead: "Nothing was written. The FM-1 takes back only the version whose bootloader it already has: choose the other file (V16 or V15) and press the button again.",
+    stockdone: "Done. The FM-1 has restarted with M-VAVE's firmware.",
+    stockfirst: "First, Niagara Drift is updated to {ND}, which takes back either M-VAVE version. Then M-VAVE's firmware: ",
+    trubh: "Trouble installing?",
+    trubwhy: "If nothing here reaches the FM-1 (a newer FM-1 running Niagara Drift 0.2 ignores every install), M-Flasher, a free app by Julius Vitkauskas, puts M-VAVE's firmware back from outside. It takes about ten minutes, once; then this page works again.",
+    trub1: "Download",
+    trub1b: "for your computer: on a Mac the .dmg, on Windows the .zip.",
+    trub2: "Open it. It isn't signed, so the first time your computer warns you. On Windows: \"More info\", then \"Run anyway\". On a Mac: System Settings → Privacy & Security → \"Open Anyway\". It asks for your password: it needs it to reach the FM-1.",
+    trub3: "Connect the FM-1 with a USB data cable, straight into the computer. M-Flasher finds it: press DOWNLOAD MODE.",
+    trub4: "Choose M-VAVE's",
+    trub4b: "and press REVIEW & FLASH. It backs up the whole FM-1 before it writes anything.",
+    trub5: "When it's done, unplug the FM-1 and switch it off and on: it starts with M-VAVE's firmware.",
+    trub6: "Come back to this page and press Install.",
+    trubmore: "More on each step:",
+    trubmorelink: "M-Flasher's guide",
+    trubdark: "An FM-1 that won't start, its screen dark: a free guide asks what it shows and gives you the steps:",
+    trubdarklink: "Unbrick my FM-1",
+    nomidi: "This browser can't do it. Open the page in Chrome or Edge.", loadfail: "Couldn't load the firmware: ",
+    start: "Starting", verify: "Checking", loader: "Switching to update mode", write: "Writing",
+    reboot: "Restarting", done: "Done: the FM-1 runs Niagara Drift. Press PLAY.",
+    next1: "New to Niagara Drift?", nextlink: "The cheat sheet, one page to print and keep by the FM-1", stopped: "Stopped. Replug the USB cable and press Install again. If it stops again, see \"Trouble installing?\" below.",
+    error: "Error: ",
+    denied: "MIDI access wasn't allowed. Allow MIDI in the site settings (the address bar) and press Install again.",
+    notfound: "No FM-1 found. Check the cable is a data cable, straight into the computer, close other apps that use MIDI, and press Install again.",
+    notfound_busy: "The FM-1 is connected, but another app is using it. Close any music or MIDI apps (and any other tab with this page), then press Install again.",
+    notfound_silent: "The FM-1 is connected but didn't answer. Switch it off and on, then press Install again.",
+    notfound_none: "The browser sees no FM-1. Check the FM-1 is on and the cable is a data cable, straight into the computer, then reload the page and press Install again. On Linux, a browser installed as a Snap or Flatpak may need MIDI access turned on.",
+    model: "The connected device isn't an FM-1.",
+    lost: "The USB connection was lost. Replug it and press Install again.",
+    replug: "No FM-1 answered yet. Unplug the FM-1's USB cable and plug it back in: this page looks for it for 30 seconds.",
+    noloader: "The FM-1 in update mode wasn't found. Replug the USB cable and press Install again (it stays in update mode until it's finished).",
+    noreturn: "The FM-1 didn't come back. Switch it off and on.",
+    mismatch: "Written, but the FM-1 reports another version: ",
+    badpkg: "The firmware file is damaged. Reload the page.",
+    leave: "Writing. Don't close the page.",
+    backingup: "Saving your sounds and scenes first",
+    savedto: "Your sounds and scenes were saved first, to ",
+    savedhint: " (in your downloads). If any are missing afterwards, put them back:",
+    putback: "Put the backup back",
+    soundsh: "Back up your sounds",
+    soundswhy: "Before you try another firmware, save your sounds, scenes and settings to a file here. Other firmwares' tools can't save them.",
+    back1: "Connect the FM-1 while it runs Niagara Drift, as for an install.",
+    back2: "Press Save to a file. A file named backup-(date).json goes into your downloads: keep it.",
+    back3: "Coming back: install Niagara Drift above, then choose that file below and press Put this backup back. On the FM-1, press SEL.",
+    backupnow: "Save to a file",
+    restore1: "Coming back? Choose your backup file:",
+    soundsmore: "Every install over Niagara Drift saves one first too. A backup leaves out the knobs' calibration, which belongs to each FM-1, so it can go onto another FM-1. The terminal installer makes and reads the same files.",
+    restorenow: "Put this backup back",
+    restoring: "Putting the backup back",
+    restored: "Done: the FM-1 restarts with the backup's sound and scenes.",
+    restoreask: "On the FM-1, press SEL to put the backup back (HOME keeps what it has).",
+    restorecancel: "Not put back: the FM-1 kept its sound and scenes.",
+    nobackup: "This FM-1 isn't running Niagara Drift (0.2 or later), so there's nothing to save or put back.",
+    backupdone: "Saved to ",
+    badbackup: "That isn't a Niagara Drift backup file.",
+    damaged: "That backup file is damaged (its checksums don't match), so nothing was written. Choose another.",
+    changed: "The FM-1 changed while it was being saved. Stop it (PLAY) and try again.",
+    reporth: "Send this to the developer",
+    reportwhy: "It didn't work. Sending what happened helps fix it for everyone. No account needed.",
+    reportnote: "Anything to add? (optional)",
+    reportmail: "Your email",
+    reportmailwhy: "optional, only if you'd like an answer",
+    reportwhat: "What's sent: the message above, this page's version, your browser's name and the install's log",
+    reportsend: "Send",
+    reportsending: "Sending",
+    reportsent: "Sent. Thank you: it will be looked at.",
+    reportfail: "Not sent: ",
+    ready: "Niagara Drift {ND}: ready",
+  },
+  ja: {
+    installh: "3つの手順で",
+    savefirst: "すでにNiagara Driftをお使いですか？　サウンドとシーンは、まずダウンロード・フォルダーに保存されます。",
+    step1: "このページをChromeまたはEdgeで開きます（USBでFM-1と通信できます。SafariとFirefoxではできません）。",
+    step2: "USBデータ・ケーブルでFM-1をパソコンに直接つなぎ（ハブは使わない）、電源を入れます。MIDIを使う他のアプリは閉じてください。",
+    step3: "インストールを押し、ブラウザーにたずねられたらMIDIを許可します。約2分かかります。「完了」と表示されるまで、ケーブルを抜いたりFM-1に触れたりしないでください。",
+    install: "インストール",
+    riskh: "始める前に",
+    riskline: "自己責任で行ってください。問題が起きても、このページでM-VAVEのファームウェアに戻せます。",
+    risklink: "始める前に",
+    leaving: "Niagara Driftから他のファームウェアに移りますか？",
+    leavinglink: "先にサウンドをバックアップ",
+    helpline: "質問や、おかしなことがあれば：",
+    helplink: "ヘルプ",
+    beta: "インストールは自己責任です。FM-1が壊れたり、おかしな動作をしたりしても、関係者は責任を負えません。",
+    safe: "2回続けて起動に失敗すると、セーフ・モード（音は出ず、USBは使える）で立ち上がります。そこから、このページでもう一度インストールするか、元のファームウェアに戻せます。",
+    brick: "FM-1がまったく起動しなくても、ほとんどの場合は元に戻せます：",
+    bricklink: "FM-1が起動しない",
+    stockh: "M-VAVEのファームウェアに戻す",
+    stockwhy: "M-VAVE純正のFM-1ファームウェア（V16またはV15）を、同じケーブルで、Niagara Driftまたはそのセーフ・モードから書き戻します。サウンドとシーンは先にファイルに保存され、その後置き換えられます。",
+    stock1: "M-VAVEのFM-1ファームウェアをダウンロード：",
+    stockalt: "こちらにもあります：",
+    stock1b: "FM-1が受け付けない場合は、Internet Archiveから：",
+    stock2: "ダウンロードしたファイルを選びます：",
+    stock3: "FM-1をUSBでつなぎ、下のボタンを押します。",
+    stockinstall: "M-VAVEのファームウェアをインストール",
+    stockok: "M-VAVEのFM-1 {V}です。ボタンを押してインストールします。",
+    stockbad: "M-VAVEのFM-1 V16またはV15のファイルではありません。上のリンクからファイルを選んでください。",
+    stockhead: "何も書き込まれませんでした。FM-1が受け付けるのは、すでに入っているブートローダーに合うバージョンだけです。もう一方のファイル（V16またはV15）を選び、もう一度ボタンを押してください。",
+    stockdone: "完了しました。FM-1はM-VAVEのファームウェアで再起動しました。",
+    stockfirst: "まず、Niagara Driftを{ND}にアップデートします（どちらのM-VAVEバージョンも受け付けます）。次にM-VAVEのファームウェア：",
+    trubh: "インストールがうまくいかない？",
+    trubwhy: "ここから何もFM-1に届かない場合（Niagara Drift 0.2を使っている新しいFM-1は、すべてのインストールを受け付けません）、Julius Vitkauskasによる無料アプリM-Flasherが、外側からM-VAVEのファームウェアに戻します。一度だけ、約10分かかります。その後はこのページがまた使えます。",
+    trub1: "ダウンロード：",
+    trub1b: "（Macは.dmg、Windowsは.zip）。",
+    trub2: "開きます。署名されていないため、初回はパソコンが警告します。Windowsでは「詳細情報」→「実行」。Macでは「システム設定」→「プライバシーとセキュリティ」→「このまま開く」。パスワードをたずねられます：FM-1にアクセスするために必要です。",
+    trub3: "USBデータ・ケーブルでFM-1をパソコンに直接つなぎます。M-Flasherが見つけたら、DOWNLOAD MODEを押します。",
+    trub4: "M-VAVEの",
+    trub4b: "を選び、REVIEW & FLASHを押します。書き込む前にFM-1全体をバックアップします。",
+    trub5: "終わったらケーブルを抜き、FM-1の電源を切って入れ直します：M-VAVEのファームウェアで起動します。",
+    trub6: "このページに戻り、インストールを押します。",
+    trubmore: "各手順の詳細：",
+    trubmorelink: "M-Flasherのガイド（英語）",
+    trubdark: "FM-1が起動せず、画面が暗いまま：無料のガイドが、画面に何が出ているかをたずね、手順を示します：",
+    trubdarklink: "Unbrick my FM-1（英語）",
+    nomidi: "このブラウザーではできません。ChromeまたはEdgeで開いてください。", loadfail: "ファームウェアを読み込めませんでした：",
+    start: "開始中", verify: "確認中", loader: "アップデート・モードに切り替え中", write: "書き込み中",
+    reboot: "再起動中", done: "完了：FM-1はNiagara Driftで動いています。PLAYを押してください。",
+    next1: "Niagara Driftは初めてですか？", nextlink: "チートシート（印刷してFM-1のそばに置く1ページ、英語）", stopped: "止まりました。USBケーブルを差し直し、もう一度インストールを押してください。また止まる場合は、下の「インストールがうまくいかない？」を見てください。",
+    error: "エラー：",
+    denied: "MIDIへのアクセスが許可されませんでした。サイトの設定（アドレス・バー）でMIDIを許可し、もう一度インストールを押してください。",
+    notfound: "FM-1が見つかりません。データ・ケーブルでパソコンに直接つながっているか確かめ、MIDIを使う他のアプリを閉じて、もう一度インストールを押してください。",
+    notfound_busy: "FM-1はつながっていますが、他のアプリが使っています。音楽やMIDIのアプリ（このページを開いている他のタブも）を閉じて、もう一度インストールを押してください。",
+    notfound_silent: "FM-1はつながっていますが、応答がありません。電源を切って入れ直し、もう一度インストールを押してください。",
+    notfound_none: "ブラウザーからFM-1が見えません。FM-1の電源が入っていて、データ・ケーブルでパソコンに直接つながっているか確かめ、ページを再読み込みしてもう一度インストールを押してください。Linuxでは、SnapやFlatpakで入れたブラウザーはMIDIへのアクセスを有効にする必要がある場合があります。",
+    model: "つながっている機器はFM-1ではありません。",
+    lost: "USBの接続が切れました。差し直して、もう一度インストールを押してください。",
+    replug: "まだFM-1が応答しません。FM-1のUSBケーブルを一度抜いて差し直してください。このページが30秒間探します。",
+    noloader: "アップデート・モードのFM-1が見つかりません。USBケーブルを差し直し、もう一度インストールを押してください（終わるまでアップデート・モードのままです）。",
+    noreturn: "FM-1が戻ってきませんでした。電源を切って入れ直してください。",
+    mismatch: "書き込みましたが、FM-1は別のバージョンを報告しています：",
+    badpkg: "ファームウェアのファイルが壊れています。ページを再読み込みしてください。",
+    leave: "書き込み中です。ページを閉じないでください。",
+    backingup: "まずサウンドとシーンを保存しています",
+    savedto: "サウンドとシーンは先に保存されました：",
+    savedhint: "（ダウンロード・フォルダー）。後で足りないものがあれば、元に戻せます：",
+    putback: "バックアップを元に戻す",
+    soundsh: "サウンドをバックアップする",
+    soundswhy: "他のファームウェアを試す前に、ここでサウンド、シーン、設定をファイルに保存します。他のファームウェアのツールでは保存できません。",
+    back1: "Niagara Driftが動いている状態で、インストールと同じようにFM-1をつなぎます。",
+    back2: "「ファイルに保存」を押します。backup-（日付）.jsonというファイルがダウンロード・フォルダーに入ります。大切に保管してください。",
+    back3: "戻ってきたら：上でNiagara Driftをインストールし、下でそのファイルを選んで「このバックアップを戻す」を押します。FM-1でSELを押します。",
+    backupnow: "ファイルに保存",
+    restore1: "戻ってきたら、バックアップ・ファイルを選びます：",
+    soundsmore: "Niagara Driftの上にインストールするときも、毎回先に保存されます。バックアップにはノブのキャリブレーション（FM-1ごとのもの）は含まれないので、別のFM-1にも戻せます。ターミナル版インストーラーも同じファイルを作り、読めます。",
+    restorenow: "このバックアップを戻す",
+    restoring: "バックアップを戻しています",
+    restored: "完了：FM-1はバックアップのサウンドとシーンで再起動します。",
+    restoreask: "FM-1でSELを押すとバックアップを戻します（HOMEで今のまま）。",
+    restorecancel: "戻しませんでした：FM-1は今のサウンドとシーンのままです。",
+    nobackup: "このFM-1ではNiagara Drift（0.2以降）が動いていないので、保存したり戻したりするものはありません。",
+    backupdone: "保存しました：",
+    badbackup: "Niagara Driftのバックアップ・ファイルではありません。",
+    damaged: "このバックアップ・ファイルは壊れています（チェックサムが合いません）。何も書き込んでいません。別のファイルを選んでください。",
+    changed: "保存中にFM-1の状態が変わりました。止めて（PLAY）からもう一度試してください。",
+    reporth: "開発者に送る",
+    reportwhy: "うまくいきませんでした。何が起きたかを送ると、みんなのために直す助けになります。アカウントは不要です。日本語で大丈夫です。",
+    reportnote: "ほかに伝えたいこと（任意）",
+    reportmail: "メール・アドレス",
+    reportmailwhy: "任意。返事がほしい場合のみ",
+    reportwhat: "送られるもの：上のメッセージ、このページのバージョン、ブラウザーの名前、インストールのログ",
+    reportsend: "送信",
+    reportsending: "送信中",
+    reportsent: "送信しました。ありがとうございます。確認します。",
+    reportfail: "送信できませんでした：",
+    ready: "Niagara Drift {ND}：準備ができました",
+  },
+};
+const lang = "en";                                 /* tools/make_pages.py makes ja/install/ with "ja" */
+let stockV = "", ndV = "";                         /* the stock version chosen, this page's Niagara Drift: {V}, {ND} */
+const t = (k) => (TEXT[lang][k] || "").replace("{V}", stockV).replace("{ND}", ndV);
+let lastKey = null, lastArg = "";
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  if (lastKey) $("status").textContent = t(lastKey) + lastArg;
+}
+applyLang();
+const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
+const say = (txt) => { lastKey = null; $("status").textContent = txt; };
+const log = (t) => { $("log").textContent += t + "\n"; };
+let image = null;
+const meta = /*META*/;
+ndV = meta.version;
+
+let writing = false;
+/* a failed install, a restore or a backup: offer to send it (the developer's Formspree form) */
+const REPORT_TO = "https://formspree.io/f/xppdwkel";
+function report() {
+  return { "What happened": $("status").textContent, "Note": $("reportnote").value.trim(), email: $("reportmail").value.trim(),
+           "Niagara Drift (this page)": ndV, "Browser": navigator.userAgent, "Log": $("log").textContent.trim() };
+}
+function showReport() {
+  const r = report();
+  $("reportpreview").textContent = ["What happened", "Niagara Drift (this page)", "Browser", "Log"].map((k) => k + ": " + r[k]).join("\n");
+  $("reportstatus").textContent = "";
+  $("report").hidden = false;
+}
+$("reportgo").addEventListener("click", async () => {
+  const d = new FormData();
+  for (const [k, v] of Object.entries(report())) if (v) d.append(k, v);
+  d.append("_subject", "Niagara Drift: an install that didn't work");
+  $("reportgo").disabled = true;
+  $("reportstatus").textContent = t("reportsending");
+  try {
+    const r = await fetch(REPORT_TO, { method: "POST", body: d, headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    $("reportstatus").textContent = t("reportsent");
+  } catch (e) {
+    $("reportstatus").textContent = t("reportfail") + e.message;
+    $("reportgo").disabled = false;
+  }
+});
+let lastBackup = null, chosen = null;
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function saveBackup(up) {               /* Niagara Drift running: its objects to a file, kept for putting back */
+  const b = await up.backup();
+  if (!b) return null;
+  const name = ndBackupName();
+  download(name, ndBackupFile(b.objs, b.identity));
+  lastBackup = { objs: b.objs, name };
+  log(`backup: ${name}`);
+  return lastBackup;
+}
+function buttons() {
+  $("go").disabled = writing || !image;
+  $("stockgo").disabled = writing || !stock;
+  $("backupgo").disabled = writing || !navigator.requestMIDIAccess;
+  $("restorego").disabled = writing || !chosen;
+  $("putbackgo").disabled = writing;
+}
+/* an updater that, when no FM-1 answers, asks for a replug and looks for the port that comes back (a computer may
+   call the FM-1 by another firmware's name: web/fm1ota.js) */
+function updater(midi) {
+  const up = new Updater(midi, log);
+  up.onReplug = () => { log("replug"); sayK("replug"); };
+  return up;
+}
+async function midiAccess() {
+  try { return await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { sayK("denied"); return null; }
+}
+window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+
+(async () => {
+  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }
+  try {
+    const r = await fetch(meta.pkg);
+    if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
+    const pkg = new Uint8Array(await r.arrayBuffer());
+    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    image = logicalImage(pkg);
+    sayK("ready");
+    $("go").disabled = false;
+  } catch (e) { sayK("loadfail", e.message); }
+})();
+
+/* stock firmware: M-VAVE's FM-1 V16 or V15, chosen by the user (M-VAVE's server allows no cross-site
+   download) and checked against its SHA-256 before anything is written. The FM-1 takes back only the one whose
+   flash head it has (firmware/src/ota.c: M-VAVE's loader rewrites the head; M-UPGRADE gives V16 its own) */
+const STOCK = {
+  "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a": "V15",
+  "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5": "V16",
+};
+let stock = null;
+$("stockfile").addEventListener("change", async (e) => {
+  stock = null;
+  $("stockgo").disabled = true;
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const raw = new Uint8Array(await f.arrayBuffer());
+    const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", raw))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (!STOCK[hex]) { sayK("stockbad"); return; }
+    stock = { image: logicalImage(raw), product: productOf(raw) };
+    stockV = STOCK[hex];
+    $("stockgo").disabled = writing;
+    sayK("stockok");
+  } catch (err) { sayK("error", err && err.message); }
+});
+
+async function run(img, product, isStock) {
+  const midi = await midiAccess();
+  if (!midi) return;
+  writing = true;
+  buttons();
+  $("saved").hidden = $("putback").hidden = $("report").hidden = $("next").hidden = true;
+  try {
+    const up = updater(midi);
+    const total = 74 + 1167;
+    const step = (k, a) => {
+      log(`${k} ${a ?? ""}`);
+      if (k === "start") sayK("start");
+      if (k === "verify") { sayK("verify"); $("bar").value = (a / total) * 100; }
+      if (k === "loader") sayK("loader");
+      if (k === "write") { sayK("write"); $("bar").value = ((74 + a) / total) * 100; }
+      if (k === "reboot") sayK("reboot");
+      if (k === "done") { $("bar").value = 100; sayK(isStock ? "stockdone" : "done"); $("next").hidden = isStock; }
+    };
+    const first = await up.device(null);     /* any FM-1: running, or already in update mode (a replug if none) */
+    if (!first) throw up.notFound("notfound", "FM-1 not found (USB cable, and no other app using it?)");
+    first.link.close();
+    if (/^ota-/i.test(first.id.model)) {
+      const ok = await up.resume(img, step);
+      sayK(ok ? (isStock ? "stockdone" : "done") : "stopped");
+      $("next").hidden = !ok || isStock;
+      if (!ok) showReport();
+    } else {
+      sayK("backingup");
+      const b = await saveBackup(up);      /* first: the sound and scenes, to a file (Niagara Drift running) */
+      if (b) {
+        $("saved").textContent = t("savedto") + b.name + (isStock ? "." : t("savedhint"));
+        $("saved").hidden = false;
+      }
+      if (isStock && image) {
+        /* Niagara Drift before 0.2.1 takes back only the M-VAVE version whose bootloader the FM-1 has: update it
+           first (its sound kept), then write M-VAVE's. A release's identity is FM-1_8XXYYZZ; dev builds are left be */
+        const dev = await up.find((id) => !/^ota-/i.test(id.model));
+        const v = dev ? dev.id.version : 0;
+        if (dev) dev.link.close();
+        if (dev && dev.id.model === "FM-1" && v >= 8000000 && v < 8000201) {
+          const first = (k, a) => { log(`first ${k} ${a ?? ""}`); $("status").textContent = t("stockfirst") + (k === "done" ? "" : t(k)); };
+          await up.install(image, meta.product, first);
+          await new Promise((r) => setTimeout(r, 3000));   /* the new firmware starting */
+        }
+      }
+      await up.install(img, product, step);
+      if (b && !isStock)
+        $("putback").hidden = false;
+    }
+  } catch (e) {
+    if (isStock && e && e.code === "mismatch") { $("bar").value = 100; sayK("stockdone"); }   /* stock names itself its own way */
+    else if (isStock && e && e.code === "stopped" && e.step === 1) sayK("stockhead");          /* the other version's head */
+    else if (e && e.code === "notfound" && e.why) sayK("notfound_" + e.why);   /* why, in words: busy, silent, none */
+    else if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+    if (!(isStock && e && e.code === "mismatch"))   /* (a stock install that worked) */
+      showReport();
+  }
+  writing = false;
+  buttons();
+}
+
+async function restore(objs) {               /* a backup back onto a Niagara Drift FM-1: it restarts */
+  const midi = await midiAccess();
+  if (!midi) return;
+  writing = true;
+  buttons();
+  try {
+    sayK("restoring");
+    const r = await updater(midi).restore(objs, () => sayK("restoreask"));
+    sayK(r === "restored" ? "restored" : r === "cancelled" ? "restorecancel" : "nobackup");
+  } catch (e) {
+    if (e && e.code === "notfound" && e.why) sayK("notfound_" + e.why);
+    else if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+    showReport();
+  }
+  writing = false;
+  buttons();
+}
+$("backupgo").addEventListener("click", async () => {
+  const midi = await midiAccess();
+  if (!midi) return;
+  writing = true;
+  buttons();
+  try {
+    const b = await saveBackup(updater(midi));
+    if (b) sayK("backupdone", b.name);
+    else sayK("nobackup");
+  } catch (e) {
+    if (e && e.code === "notfound" && e.why) sayK("notfound_" + e.why);
+    else if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+  }
+  writing = false;
+  buttons();
+});
+$("restorefile").addEventListener("change", async (e) => {
+  chosen = null;
+  const f = e.target.files && e.target.files[0];
+  if (f) {
+    try { chosen = ndReadBackup(await f.text()); } catch (err) { sayK(err && err.code === "damaged" ? "damaged" : "badbackup"); }
+  }
+  buttons();
+});
+$("restorego").addEventListener("click", () => { if (chosen) restore(chosen); });
+$("putbackgo").addEventListener("click", () => { if (lastBackup) restore(lastBackup.objs); });
+buttons();
+
+$("go").addEventListener("click", () => run(image, meta.product, false));
+$("stockgo").addEventListener("click", () => { if (stock) run(stock.image, stock.product, true); });
+</script>
+</body>
+</html>

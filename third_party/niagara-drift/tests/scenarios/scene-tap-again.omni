@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A tap on the scene the sound already is (0.4, Evan 2026-11-26: the header glided "like you're going to a new scene",
+# going nowhere, and Undo lost the sound before): no glide, Undo kept, the key's quick flashes answer it. Both ways a
+# scene key is read: with pressure (1.1, w0) and without (1.2, w1). Drone I's cutoff (par7) shows where the sound
+# is: the scenes at 700 and 600, the sound before them at 300. Scene time 24 (~1.1 s)
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 24
+set 74 0
+press SEL
+tapkey w8
+release SEL
+pressure w0 0
+tap PLAY
+wait 1500
+set 7 700
+wait 100
+press SAVE
+tapkey w0
+release SAVE
+wait 300
+set 7 600
+wait 100
+press SAVE
+tapkey w1
+release SAVE
+wait 300
+spin K2 -30
+wait 300
+expect par7 300
+expect scene_at -1
+# with pressure: to 1.1, then 1.1 again: still 700, at 1.1; Undo goes back to 300 (the sound before 1.1)
+tapkey w0
+wait 1500
+expect par7 700
+expect scene_at 0
+tapkey w0
+wait 50
+expect par7 700
+expect scene_at 0
+press SEL
+tap SAVE
+release SEL
+wait 1500
+expect par7 300
+# without pressure: to 1.2, then 1.2 again; Undo goes back to 300
+tapkey w1
+wait 1500
+expect par7 600
+expect scene_at 1
+tapkey w1
+wait 50
+expect scene_at 1
+press SEL
+tap SAVE
+release SEL
+wait 1500
+expect par7 300

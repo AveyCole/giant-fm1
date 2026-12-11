@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): FX LFO (0.4, ledger 30; Evan 2026-11-28: a page of its own, a depth
+# each): LFO's third page, the LFO on the delay's time (Mods' KNOB 3 before), the reverb's mix and tone, the delay's
+# repeats. P10 Cistern, its Swell and filter LFOs held, a 10 s triangle on LFO I; each depth turned to full in turn and
+# played 12 s (the others at 0), then all four together. LFO pressed three times reaches the page
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 71 0
+set 74 0
+tap PLAY
+wait 500
+press SEL
+tapkey w15
+release SEL
+tapkey w1
+wait 1500
+set 55 0
+set 17 0
+set 38 0
+set 47 90
+set 48 1
+set 49 0
+set 65 1
+set 66 0
+tap LFO
+wait 200
+tap LFO
+page 7
+wait 200
+tap LFO
+page 18
+wait 2000
+expect view 18
+shot fxlfo-none.png
+wav fx-lfo.wav
+set 66 100
+wait 1000
+shot fxlfo-time.png
+wait 11000
+set 66 0
+set 140 100
+wait 1000
+shot fxlfo-revmix.png
+wait 11000
+set 140 0
+set 141 100
+wait 12000
+set 141 0
+set 142 100
+wait 12000
+set 66 100
+set 140 100
+set 141 100
+wait 1000
+shot fxlfo-all.png
+wait 11000
+wavstop
+expect par142 100

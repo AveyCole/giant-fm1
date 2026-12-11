@@ -1,0 +1,12 @@
+{
+  "$schema": "https://raw.githubusercontent.com/Quixotic7/RemoteFM1FW/main/docs/RemoteFM1Metadata.schema.json",
+  "schema": 1,
+  "card": {
+    "tag": "Drone synth",
+    "what": "Two drones you play by shaping them, from a glowing hum to harsh, self-oscillating sound: virtual-analog waves or six Mutable Instruments Plaits engines, with Rings strings ringing in sympathy. Presets for instant textures, macros to play over them, and an LFO, Swell and Drift that keep them moving.",
+    "category": "Synth",
+    "site": "https://evanyerburgh.github.io/niagara-drift/",
+    "port": "Niagara Drift FM-1",
+    "image": "docs/img/screen-play.png"
+  }
+}

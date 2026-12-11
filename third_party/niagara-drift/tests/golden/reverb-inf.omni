@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the reverb at Inf, fully wet, on a heavy sound (P14 Thrum, from its
+# key): Chorus hall, then Shimmer, then Length 67 (8 s: the fader back as the old freeze falls), Inf again on the Hall
+# (its ceiling 3 dB higher), then PLAY off (the freeze lets go). A freeze too loud is turned down at its type's ceiling
+# (#123: on main it sat against the output's clip); a stop's fade only goes down. Not a test of its own (no
+# expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+pressure w2 0
+pressure w3 0
+pressure w4 0
+pressure w5 0
+pressure w6 0
+pressure w7 0
+pressure w8 0
+pressure w9 0
+pressure w10 0
+pressure w11 0
+notips
+phones 1
+set 74 0
+set 71 0
+tap PLAY
+wait 1500
+press SEL
+tapkey w15
+release SEL
+tapkey w5
+wait 3000
+set 63 100
+set 95 100
+set 64 3
+wav reverb-inf.wav
+wait 10000
+set 64 4
+wait 8000
+set 95 67
+wait 6000
+set 95 100
+set 64 1
+wait 8000
+tap PLAY
+wait 5000
+wavstop

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): a knob of choices waits for the hand and shows its list (0.4, Evan
+# 2026-11-27: "for the sound, wait until the hand stops"; the list in the popup). On Details the reverb's Type turned
+# three clicks from Room: the popup names Chorus hall at once, the sound keeps the Room until the hand has rested 0.6 s
+# (no Hall or Cathedral heard on the way), the popup gone 1.5 s after the last turn. Then Shimmer turned and Preset 1
+# tapped before it starts: the Preset's Cathedral stands. Then the logical orders: Scale before minor pentatonic is
+# 5ths + 8ves, the sub wave after Square is Sine; and two OCT- taps: the LFO's wave starts once the taps rest
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 71 0
+tap PLAY
+wait 1500
+page 14
+set 64 0
+wav knob-lists.wav
+wait 1000
+spin K4 1
+wait 150
+spin K4 1
+wait 150
+spin K4 1
+wait 200
+shot list-scroll.png
+expect par64 0
+wait 600
+expect par64 3
+shot list-landed.png
+wait 1500
+shot list-gone.png
+wait 1500
+spin K4 1
+wait 100
+press SEL
+tapkey w14
+release SEL
+tapkey w0
+wait 1500
+expect par64 2
+page 9
+set 81 0
+spin K4 -1
+wait 200
+shot list-scale.png
+wait 500
+expect par81 2
+page 5
+set 108 0
+press SEL
+spin K1 1
+release SEL
+wait 700
+expect par108 1
+page 0
+set 48 0
+tap OCT-
+wait 100
+tap OCT-
+wait 200
+shot list-lfo.png
+expect par48 0
+wait 600
+expect par48 2
+wait 1000
+wavstop

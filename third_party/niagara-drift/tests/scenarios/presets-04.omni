@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the Presets' 0.4 parts (Evan, 2026-11-30 / 12-01, the 0.4 Presets pass): each Preset tapped from its key, its new
+# values checked by number (the parameters' numbers from drone.omni's list, not drone.h's names: a value on the wrong
+# parameter fails here). P13 Enigma and P16 Bare unchanged. Scene time 0, so a Preset lands at once.
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+pressure w2 0
+pressure w3 0
+pressure w4 0
+pressure w5 0
+pressure w6 0
+pressure w7 0
+pressure w8 0
+pressure w9 0
+pressure w10 0
+pressure w11 0
+notips
+set 71 0
+set 74 0
+tap PLAY
+wait 500
+# P1
+tapkey w0
+wait 300
+expect par112 75
+expect par113 45
+expect par114 55
+expect par115 90
+expect par11 74
+expect par32 60
+expect par19 60
+expect par40 60
+expect par121 1
+expect par122 1
+expect par123 80
+expect par124 80
+expect par127 3
+expect par128 3
+# P2
+tapkey w1
+wait 300
+expect par19 17
+expect par40 17
+expect par121 1
+expect par122 1
+# P3
+tapkey w2
+wait 300
+expect par117 6
+expect par118 6
+expect par11 77
+expect par32 77
+expect par112 70
+expect par113 45
+# P4
+tapkey w3
+wait 300
+expect par117 1
+expect par13 1
+expect par15 1
+expect par14 50
+expect par1 35
+expect par119 30
+# P5
+tapkey w4
+wait 300
+expect par108 3
+# P6
+tapkey w5
+wait 300
+expect par122 2
+expect par40 60
+expect par126 25
+expect par134 70
+expect par128 2
+# P7
+tapkey w6
+wait 300
+expect par112 60
+# P8
+tapkey w7
+wait 300
+expect par117 5
+expect par118 5
+expect par119 25
+expect par120 25
+press SEL
+tapkey w15
+release SEL
+wait 100
+# P9
+tapkey w0
+wait 300
+expect par117 4
+expect par118 4
+# P10
+tapkey w1
+wait 300
+expect par117 2
+expect par118 2
+expect par119 0
+expect par120 0
+expect par7 680
+expect par28 760
+# P11
+tapkey w2
+wait 300
+expect par121 1
+expect par19 40
+expect par123 60
+# P12
+tapkey w3
+wait 300
+expect par112 70
+expect par115 80
+expect par114 45
+expect par11 64
+expect par32 64
+expect par140 60
+expect par141 50
+# P13
+tapkey w4
+wait 300
+# P14
+tapkey w5
+wait 300
+expect par117 3
+expect par118 3
+# P15
+tapkey w6
+wait 300
+expect par121 1
+expect par122 1
+expect par19 40
+expect par40 40
+expect par123 60
+expect par124 60
+expect par127 2
+expect par128 2
+# P16
+tapkey w7
+wait 300

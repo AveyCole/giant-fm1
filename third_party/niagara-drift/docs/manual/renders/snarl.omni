@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A recipe's render (tools/make_manual.py --renders): from P2, headphones, Pitch lock off, Scene time 0.
+# "# @" marks the listening times (tools/make_manual.py --times).
+plainstart   # a new FM-1 on the sound before 0.4 started on P1: the render as picked
+notips
+phones 1
+set 74 0
+set 71 0
+tapkey w1
+tap PLAY
+wait 2500
+tap FX
+turn K1 20 60
+turn K2 25 60
+wait 500
+wav snarl.wav
+# @ P2 Embers, more echoes: steady triangles blooming toward saws
+wait 1500
+# @ F#5 to Snarl: Snarl, the finished sound, echoes and all, starting to bend both drones
+set 42 1   # tapkey b10 at its moment (a list key waits for its taps since 0.4)
+wait 89
+set 42 2   # tapkey b10 at its moment (a list key waits for its taps since 0.4)
+wait 89
+set 42 3   # tapkey b10 at its moment (a list key waits for its taps since 0.4)
+wait 89
+tap LFO
+tap LFO
+page 7
+wait 3000
+shot snarl-0.png
+# @ X-mod up: the snarl grows, the pitch dragged and torn, the echoes bending with it
+turn K4 45 80
+wait 8000
+shot snarl-1.png
+wavstop

@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Niagara Drift: drone synth firmware for the M-VAVE FM-1</title>
+<meta name="description" content="Drone synth firmware for the M-VAVE FM-1: two drones you play by shaping them, from a glowing hum to harsh, self-oscillating sound. Play it in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Niagara Drift">
+<meta property="og:description" content="Drone synth firmware for the M-VAVE FM-1: two drones you play by shaping them, from a glowing hum to harsh, self-oscillating sound. Play it in your browser.">
+<meta property="og:url" content="https://evanyerburgh.github.io/niagara-drift/">
+<meta property="og:image" content="https://evanyerburgh.github.io/niagara-drift/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Niagara Drift: the title on a red poster with two violet bands, beside the FM-1 as the emulator draws it, its screen showing two drones">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><clipPath id='a'><path d='M-2 9 34 21v7L-2 16z'/></clipPath><rect width='32' height='32' rx='6' fill='%23fe0000'/><path d='M-2 9 34 21v7L-2 16z' fill='%23760595'/><path d='M-2 22 34 6v7L-2 29z' fill='%23760595'/><path d='M-2 22 34 6v7L-2 29z' fill='%23ffd6f0' clip-path='url(%23a)'/></svg>">
+<link rel="preload" href="fonts/inter-tight-var.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* the fonts, served with the page (no third party sees the visitor); all SIL OFL 1.1, licenses in fonts/ */
+@font-face { font-family: "Inter Tight"; src: url("fonts/inter-tight-var.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; src: url("fonts/ibm-plex-mono-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Semi Condensed"; src: url("fonts/barlow-semi-condensed-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Barlow Semi Condensed"; src: url("fonts/barlow-semi-condensed-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+:root { --key-lit: var(--pale); --key-lit-text: var(--black); --key-glow: #b04fd0; --key-glow-soft: #c070ff; --legend: #a6a6ad; --red: #fe0000; --violet: #760595; --shade: #3a0254; --black: #14000f; --pale: #ffd6f0; --d1: #ffb04a; --d2: #45e3d3; --lfo: #dcbcff;
+        --ground: #ffffff14; --ink: #fbe9f2; --muted: #d3b3c4; --rule: #ffffff2e; --accent: #ffd6f0; --card: #3a1235;
+        --card-violet: #601690; --card-dark: #060007; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; color-scheme: dark; }
+body { background: var(--red); color: var(--black); margin: 0; padding-inline: 16px; padding-block: 0; position: relative; overflow-x: hidden;
+       font: 400 16px/1.55 "Inter Tight", "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; position: relative; z-index: 2; }
+/* the page: a red field, two slow bands (violet, and one that darkens what it crosses: black on red, black-violet
+ * on the violet) curving down it, a fine grain; the name in near-black (5:1 on the red), pale pink where a band
+ * crosses it (7:1 and more) */
+.bands { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 0; }
+.bands path { fill: var(--violet); }
+.bands path.dark { fill: var(--shade); mix-blend-mode: multiply; }
+.grain { position: absolute; inset: 0; pointer-events: none; z-index: 1; opacity: .35; mix-blend-mode: multiply;
+         -webkit-mask-image: linear-gradient(#0000 0 var(--clear, 60vh), #000 calc(var(--clear, 60vh) + 200px));
+         mask-image: linear-gradient(#0000 0 var(--clear, 60vh), #000 calc(var(--clear, 60vh) + 200px));
+         background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>"); }
+header { position: relative; padding: 5vh 0 1.2rem; --h1: clamp(3.2rem, 11vw, 9.5rem); --tag: clamp(1.1rem, 2vw, 1.55rem); }
+.words { color: var(--black); }
+.over { position: absolute; inset: 0; padding-top: 5vh; color: var(--pale); pointer-events: none; clip-path: url(#bandclip); }
+h1, .over .h1 { font: 500 var(--h1)/.92 "Inter Tight", sans-serif; letter-spacing: -.035em; margin: 0; }
+header p { font: 500 clamp(1.1rem, 2vw, 1.55rem)/1.3 "Inter Tight", sans-serif; margin: 1.1rem 0 0; max-width: 32ch; }
+/* the tagline on one line, its first letter's edge under the title's (Inter Tight's side bearing, 0.0586 em,
+ * is wider at the title's size) */
+header p.tag { font-size: var(--tag); max-width: none; padding-left: calc(0.0586 * (var(--h1) - var(--tag))); }
+@media (min-width: 700px) { header p.tag { white-space: nowrap; } }
+/* the intro on the tagline's left edge (one edge for the words under the title: the 2026-11-13 review) */
+header p.spec { font: 500 clamp(1.05rem, 1.7vw, 1.35rem)/1.4 "Inter Tight", sans-serif; max-width: 62ch; margin: .7rem 0 0;
+                padding-left: calc(0.0586 * (var(--h1) - var(--tag))); text-wrap: pretty; }
+header p.play { max-width: none; text-align: right; margin-top: .7em; }
+/* a sign, not a button: plain mono caps, as the side caption, pointing down at the emulator (a black pill read as a
+ * button that did nothing: the 0.4 QA review, 2026-12-01) */
+header p.play .here { display: inline-block; font: 500 .85rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+                      color: var(--black); }
+header nav { position: absolute; top: 5vh; right: 0; z-index: 1; display: flex; gap: .5rem; font: 500 .95rem var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+header nav a, header nav summary { color: var(--pale); background: var(--black); padding: .35em .9em; border-radius: 999px; text-decoration: none; }
+header nav a:hover, header nav a:focus-visible { text-decoration: underline; }
+header nav { align-items: start; }
+header nav a.ver { background: var(--pale); color: var(--black); text-transform: none; letter-spacing: .02em; }   /* the release, put in by tools/make_pages.py */
+/* a phone: the pills (Install, Source) above the title, not beside it */
+@media (max-width: 560px) { header, .over { padding-top: 3.8rem; } header nav { top: 1rem; } }
+/* a phone: the pills on one row (Source as GitHub's mark alone; its name stays for screen readers) */
+@media (max-width: 480px) { header nav { gap: .35rem; font-size: .8rem; letter-spacing: .05em; }
+  header nav a, header nav summary { padding: .4em .75em; white-space: nowrap; }
+  header nav a.ver .wn { display: none; }   /* the version alone: "What's new" is behind it */
+  header nav a[aria-label^="Source"], header nav a[aria-label^="GitHub"] { font-size: 0; line-height: 0; padding: .32rem .6rem; }
+  header nav a[aria-label^="Source"] .gh, header nav a[aria-label^="GitHub"] .gh { width: 1.2rem; height: 1.2rem; margin: 0; vertical-align: 0; } }
+/* Japanese's wider labels: tighter pills; a narrow phone: Feedback left to the menu's Help (its form is there) */
+@media (max-width: 480px) { html[lang="ja"] header nav { gap: .25rem; }
+  html[lang="ja"] header nav a, html[lang="ja"] header nav summary { letter-spacing: 0; padding: .4em .6em; }
+  html[lang="ja"] header nav a[aria-label^="GitHub"] { padding: .32rem .6rem; } }   /* its mark alone (font-size 0: em is 0) */
+@media (max-width: 400px) { header nav a[href$="#send-feedback"] { display: none; } }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--pale); outline-offset: 3px; }
+.vcap { position: absolute; right: .2rem; top: calc(5vh + 3.6rem); writing-mode: vertical-rl; font: 500 .95rem var(--mono);
+        letter-spacing: .14em; text-transform: uppercase; }
+@media (max-width: 700px) { .vcap { display: none; } text.legend { display: none; } }   /* the printed names: ~4 px on a phone */
+a { color: var(--accent); }
+.device { position: relative; width: 100%; filter: drop-shadow(0 28px 36px #14000f59); aspect-ratio: 1000 / 640; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.device svg { pointer-events: none; }
+.hit { position: absolute; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 12px; }
+.hit.knob { cursor: ns-resize; border-radius: 50%; }
+.hit:focus-visible { outline: 3px solid var(--pale); outline-offset: 2px; }
+.device svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.device canvas { position: absolute; left: 31.8%; top: 9.6875%; width: 20%; height: 31.25%; image-rendering: pixelated; background: #000; border-radius: 2px; }
+.ctl { cursor: pointer; }
+.ctl.knob { cursor: ns-resize; }
+.btnface { transition: fill .06s; }
+.lit .btnface { fill: var(--pale); }
+.lit text.btn, .lit text.job { fill: var(--black) !important; }   /* over the labels' own colors */
+.held .btnface { stroke: var(--pale); stroke-width: 3; }
+.held .keyface { stroke: var(--violet); stroke-width: 3; }
+.latched .btnface { stroke: var(--lfo); stroke-width: 3; }
+.keyface { transition: fill .06s; }
+.lit .keyface.white { fill: var(--key-lit); }
+.lit .keyface.black { fill: var(--key-lit); }
+.lit .keyface { stroke: var(--key-glow); stroke-width: 3; filter: drop-shadow(0 0 6px var(--key-glow-soft)); }   /* lit: a light behind the key */
+.dim .keyface { stroke: var(--key-glow); stroke-width: 2; stroke-opacity: .55; }   /* dim: a first choice, a gesture's glow */
+.lit text.job.on-key { fill: var(--key-lit-text) !important; }
+.start { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; background: rgba(20, 0, 15, .45); border-radius: 4.4% / 6.9%; }
+.start button { font: 500 1.05rem "IBM Plex Mono", monospace; letter-spacing: .14em; text-transform: uppercase; padding: .9em 1.8em;
+                border: 0; border-radius: 999px; background: var(--black); color: var(--pale); cursor: pointer; }
+.start button:focus-visible { outline: 3px solid var(--pale); outline-offset: 3px; }
+.start[hidden] { display: none; }
+@media (max-width: 700px) { .start { place-items: end center; padding-bottom: 5%; } }   /* over the keys, not the buttons */
+.turn { display: none; font-size: .95rem; }   /* a phone held upright: its keys are under 20 px wide */
+@media (orientation: portrait) and (max-width: 700px) { .turn { display: block; } }
+.start button:disabled { opacity: .6; cursor: progress; }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1.1rem 0 0; font-size: .95rem; }
+.bar .state, .turn { background: var(--black); color: var(--ink); padding: .4em 1em; border-radius: 999px; font: 500 .85rem/1.4 var(--mono); }   /* a band may pass behind */
+.bar button { font: 600 .95rem "Inter Tight", sans-serif; color: var(--black); background: var(--pale); border: 0; padding: .45em 1.1em; border-radius: 999px; cursor: pointer; }
+.bar .cpu { font-variant-numeric: tabular-nums; }
+/* after Switch on, until PLAY is first pressed: what to do next (first-time visitors stalled at "stopped") */
+.playhint { background: var(--pale); color: var(--black); padding: .4em 1em; border-radius: 999px; font: 600 .9rem/1.4 "Inter Tight", sans-serif; }
+.playhint kbd { font: 500 .85em var(--mono); background: transparent; color: var(--black); border: 1.5px solid var(--black); border-radius: 5px; padding: 0 .35em; }
+.playhint[hidden] { display: none; }
+.guide { --muted: #e2c8d5; --d1: #ffb04a; --d2: #45e3d3; --lfo: #dcbcff; --fx: var(--ink); --pulse: var(--ink); --setup: var(--ink);
+         display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2.4rem; margin: 3.2rem 0 0; }
+/* the cards drift: one to a row, left then right; two to a row, the wider one swapping sides */
+.one-l { grid-column: 1 / span 9; } .one-r { grid-column: 4 / span 9; }
+.wide-l { grid-column: 1 / span 7; } .narrow-r { grid-column: 8 / span 5; }
+.narrow-l { grid-column: 1 / span 5; } .wide-r { grid-column: 6 / span 7; }
+@media (max-width: 900px) { .guide { grid-template-columns: minmax(0, 1fr); } .guide .g-card { grid-column: 1; } }
+.g-card { container-type: inline-size; position: relative; background: var(--card); color: var(--ink); padding: 1.6rem 1.7rem 1.7rem; min-width: 0; border-radius: 32px; }
+.g-wide { grid-column: 1 / -1; }
+/* the published site's row of ways in (tools/make_pages.py puts it in at the ACTIONS mark): four black pills */
+.actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 1.6rem 0 .6rem; position: relative; z-index: 2; }
+.actions a { display: block; background: var(--card); color: var(--pale); border-radius: 18px; padding: 14px 18px; text-decoration: none; }
+.actions a:hover b, .actions a:focus-visible b { text-decoration: underline; }
+.actions a.main, body.drawn .actions a.main { background: var(--pale); color: var(--black); }   /* Install: the one filled card */
+.actions a.main span { color: var(--shade, #3a0254); }
+.actions-note a { color: var(--pale); }
+.actions b { display: block; font: 600 1.2rem "Inter Tight", sans-serif; }
+.actions span { display: block; font: 500 .8rem/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.actions-note { position: relative; z-index: 2;   /* solid, not tinted by the bands: its small words keep 4.5:1 on the red */
+                margin: 0 0 1rem; display: inline-block; background: var(--card); color: var(--ink);
+                padding: .4em 1em; border-radius: 14px; font: 500 .85rem/1.5 var(--mono); }
+@media (max-width: 760px) { .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } .actions a.main { grid-column: 1 / -1; } }
+.foot { position: relative; z-index: 2; margin: 5rem -16px 0; padding: 2.4rem max(16px, calc(50vw - 520px)) 2.8rem; background: var(--card);
+        color: var(--ink); border-radius: 48px 48px 0 0; font-size: .95rem; }
+.foot p { margin: 0 0 .6rem; max-width: 70ch; } .foot a { color: var(--pale); }
+.foot p { font-size: .95rem; line-height: 1.55; }
+.foot-nod { font: 500 .8rem/1.6 var(--mono) !important; letter-spacing: .03em; color: var(--muted); }
+body.drawn .g-card, body.drawn .start-col, body.drawn .doors a, body.drawn .try-row a, body.drawn .foot, body.drawn .actions a:not(.main) { background: transparent; }   /* the bands tint them */
+.bands .ground { fill: var(--card); }
+.bands .on-card { fill: var(--card-violet); }
+.bands .on-card.dark { fill: var(--card-dark); }
+/* a phone: the bands cross more of each card's words, so their violet there is darker (small gray words 7.9:1, as on the
+ * card itself; 5.5:1 before) */
+@media (max-width: 760px) { :root { --card-violet: #3c0c5c; } }
+.guide h3 { font: 600 1.45rem/1.15 "Inter Tight", sans-serif; letter-spacing: -.015em; margin: 0 0 .9rem; color: var(--ink); }
+/* a section's title on the red: large, on a black label (a band may pass behind) */
+.full { grid-column: 1 / -1; }
+.mid { grid-column: 4 / span 6; }
+/* a tap sequence: each tap's button, what it does under it, arrows between */
+/* a short card's words to its right, so a band can cross the card without crossing them */
+.push-r > .inner { width: fit-content; margin-left: auto; } .push-l > .inner { width: fit-content; margin-right: auto; }
+@media (max-width: 900px) { .push-r > .inner { margin-left: 0; } }
+.float-card { grid-column: 1 / span 7; }          /* placed where the bands pass at its height (the bands' script) */
+.seq { list-style: none; display: flex; align-items: flex-start; gap: 1.6rem; margin: 1.1rem 0 .3rem; padding: 0; }
+.seq li { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; position: relative; }
+.seq li + li::before { content: "→"; position: absolute; left: -1.25rem; top: .1rem; color: var(--muted); }
+.seq li > span:last-child { font-size: .95rem; }
+.mid .acts > div { grid-template-columns: 13rem 1fr; }
+.mid .acts.two > div { grid-template-columns: 1fr; }
+@media (hover: none) and (pointer: coarse) { .keys-card, .keys-link { display: none; } }
+.keys-link { margin-left: .6rem; font: 500 .6em var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--pale);
+             background: var(--black); padding: .3em .8em; border-radius: 999px; text-decoration: none; white-space: nowrap; }
+a.keys-link:hover, a.keys-link:focus-visible { text-decoration: underline; }
+.bar #reset { margin-left: auto; }   /* the reset apart, at the right: it forgets your sounds */
+.bar .keys-link { margin-left: 0; font-size: .85rem; padding: .45em 1em; }   /* just under the emulator */
+html { scroll-behavior: smooth; } @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.keys-card { scroll-margin-top: 2rem; }   /* no computer keyboard on a phone */
+.acts .note { font-size: .85rem; color: var(--muted); margin-left: .3rem; }
+.krow small.w { color: var(--lfo); }
+.krow .g-grp span.d1 { box-shadow: inset 0 3px 0 var(--d1); } .krow .g-grp span.d2 { box-shadow: inset 0 3px 0 var(--d2); }
+.k.both { border-left-color: transparent; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* the page maps: each button, its page, its second page under it; drone I and II named above the columns */
+.pmap { margin-top: 1rem; }
+/* over each map, the four knobs (and on the drones' pages, which drone): each column reads down to its knob */
+.khdr { display: grid; grid-template-columns: 4.6rem 1fr; gap: .6rem; margin-bottom: .5rem; }
+.kcols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem .5rem; align-items: end; }
+.kcols .two { grid-column: span 2; text-align: center; font: 600 .95rem "Inter Tight", sans-serif; }
+.kcols .d1 { color: var(--d1); } .kcols .d2 { color: var(--d2); }
+.kcols .cap { justify-self: center; }
+.pblock { display: grid; grid-template-columns: 4.6rem 1fr; gap: .6rem; padding: 1.1rem 0; border-top: 1px solid var(--rule); }
+.pblock .g-btn { align-self: start; min-height: 4rem; }
+.pstack { display: grid; gap: .9rem; }
+.pstack .g-page { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: .5rem; }
+.pstack .g-page i { grid-column: 1 / -1; font-style: normal; font-weight: 600; font-size: .9rem; color: var(--muted); margin-bottom: -.1rem; }
+.pstack .k { display: flex; flex-direction: column; justify-content: center; gap: .15rem; min-height: 3.6rem; }
+.k small { font: 500 .8rem/1.2 var(--mono); color: var(--muted); letter-spacing: .02em; }
+.pnote { margin: 0; font-size: .9rem; color: var(--muted); }
+@container (max-width: 440px) {   /* two knobs a row: each tile names its knob */
+  .pstack .k { min-height: 4.8rem; }
+  .pstack .g-page { grid-template-columns: repeat(2, minmax(0, 1fr)); } .khdr { display: none; }
+  .pstack .g-page.drones .dl, .pstack .g-page.drones .k { grid-row: auto; }
+  .pstack .g-page.drones .dl, .pstack .g-page.drones .dl.d2 { grid-column: 1 / -1; }   /* d2's own 3 / 5 made two thin extra columns */
+  .pstack .k::before { font: 700 .76rem "Barlow Semi Condensed", sans-serif; letter-spacing: .05em; opacity: .8; }
+  .pstack .k:nth-of-type(1)::before { content: "KNOB 1"; } .pstack .k:nth-of-type(2)::before { content: "KNOB 2"; }
+  .pstack .k:nth-of-type(3)::before { content: "KNOB 3"; } .pstack .k:nth-of-type(4)::before { content: "KNOB 4"; } }
+/* the black keys: a row each, its title above */
+.kmap h4 { font: 600 1rem "Inter Tight", sans-serif; margin: 1rem 0 .5rem; color: var(--ink); }
+.kmap h4.lfo { color: var(--lfo); }
+.kmap .h4note { font-weight: 400; font-size: .9rem; }
+.g-grp[data-label] { position: relative; margin-top: 1.5rem; }
+.g-grp[data-label]::before { content: attr(data-label); position: absolute; left: .2rem; top: -1.55rem; font: 600 .95rem "Inter Tight", sans-serif; }
+.krow { display: grid; grid-template-columns: 3fr 2fr 3fr 2fr 1fr; gap: .6rem; align-items: end; }
+.krow .g-grp span { display: flex; flex-direction: column; justify-content: center; gap: .2rem; min-height: 4.2rem; padding: .5rem .3rem;
+                    font-size: .9rem; font-weight: 600; line-height: 1.15; }
+.krow .g-grp span small { font: 500 .78rem/1.2 var(--mono); color: var(--muted); }
+@container (max-width: 760px) { .krow { grid-template-columns: 3fr 2fr; } .krow .g-grp.both:last-child { grid-column: 1 / -1; } }
+.sec { grid-column: 1 / -1; margin: 2.4rem 0 -.6rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; }
+.sec span { font: 500 clamp(2rem, 5vw, 3.4rem)/1 "Inter Tight", sans-serif; letter-spacing: -.03em; color: var(--ink);
+            background: var(--black); padding: .18em .5em .24em; border-radius: 999px; }
+.sec small { font: 500 .85rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink);
+             background: var(--black); padding: .35em .9em; border-radius: 999px; }
+/* the controls, left; what they do, right */
+.acts { margin: .9rem 0 0; border-bottom: 1px solid var(--rule); }
+.acts > div { display: grid; grid-template-columns: minmax(8.5rem, 34%) 1fr; gap: .2rem 1rem; padding: .55rem 0; border-top: 1px solid var(--rule); }
+.acts dt { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: .3rem; font-weight: 600; }
+.acts dd { margin: 0; line-height: 1.45; }
+@container (max-width: 420px) { .acts > div { grid-template-columns: 1fr; } }
+.acts.two { columns: 2; column-gap: 1.4rem; border-bottom: 0; }
+.acts.two > div { grid-template-columns: 1fr; break-inside: avoid; }
+.pnote .cap { margin-right: .2rem; }
+.pnote.combos { display: flex; flex-wrap: wrap; gap: .7rem 2.4rem; color: var(--ink); }
+.pnote.lead { margin-bottom: .2rem; }
+.cap { display: inline-block; font: 700 .8rem/1 "Barlow Semi Condensed", sans-serif; letter-spacing: .05em; padding: .32rem .6rem;
+       border-radius: 8px; background: #2e3135; color: #e8e8ea; box-shadow: inset 0 0 0 1px #44474c, 0 0 0 1px #9a9da4; white-space: nowrap; }
+/* a knob, drawn as the emulator draws it (dark, its edge, a short white pointer, in its recess); its name beside it,
+ * or above it in a map's header, as printed on the FM-1, in its drone's color */
+.cap.knob { display: inline-flex; align-items: center; gap: .4rem; padding: 0; background: transparent; box-shadow: none; color: var(--ink); }
+.cap.knob::before { content: ""; flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%;   /* as the emulator's: */
+                    background: linear-gradient(#e8e8ea, #e8e8ea) 50% 14% / 2.5px 23% no-repeat, #1f2124;   /* knob r, its pointer r-5 .. r-15 */
+                    box-shadow: 0 0 0 1px #44474c, 0 0 0 4px #26282c, 0 0 0 5px #9a9da4; margin: 5px; }                  /* its edge, the recess r+5; a fine light rim so it shows on the dark card (5.8:1) */
+.kcols .cap.knob { flex-direction: column-reverse; gap: .3rem; }
+.cap.knob.d1 { color: var(--d1); } .cap.knob.d2 { color: var(--d2); }
+.cap.key { background: #c9cacd; color: var(--black); border-radius: 999px; box-shadow: none; font-weight: 600; letter-spacing: .02em; }
+.cap.white { background: #d9dadc; color: var(--black); border-radius: 999px; box-shadow: none; }
+.cap.pale { background: var(--pale); font-family: "Inter Tight", sans-serif; font-weight: 600; letter-spacing: 0; }
+.how { font: 500 .78rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* Start here: numbered, the controls first */
+.steps { list-style: none; counter-reset: st; margin: 1rem 0 0; padding: 0; }
+.steps li { counter-increment: st; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .4rem; padding: .7rem 0 .7rem 2.8rem;
+            position: relative; border-top: 1px solid var(--rule); }
+.steps li::before { content: counter(st); position: absolute; left: 0; top: .55rem; width: 2rem; height: 2rem; border-radius: 50%;
+                    display: grid; place-items: center; font: 600 1rem "Inter Tight", sans-serif; background: var(--pale); color: var(--black); }
+.steps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.steps .dir { font-weight: 600; }
+.steps .ctls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .35rem; }
+@container (max-width: 440px) {   /* a phone: each step's controls on their own line, under its words */
+  .steps li { grid-template-columns: minmax(0, 1fr); } .steps .ctls { justify-content: flex-start; } }
+
+.g-sub { display: block; font: 500 .78rem/1.4 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: .45rem 0 0; }
+.g-note { color: var(--muted); font-size: .92rem; margin: .7rem 0 0; }
+.g-chips { margin-top: .9rem; border-bottom: 1px solid var(--rule); }
+.chip { display: block; border-top: 1px solid var(--rule); padding: .55rem 0; font-size: .95rem; line-height: 1.45; }
+.chip b { font-weight: 600; }
+.g-knobrow { display: flex; flex-wrap: wrap; gap: 1rem; }
+.g-knobs { display: flex; align-items: center; gap: .5rem; border-radius: 999px; padding: .5rem .9rem; border: 2px solid currentColor; }
+.g-knobs.d1 { color: var(--d1); } .g-knobs.d2 { color: var(--d2); }
+.g-knobs .dot { width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; font-weight: 600;
+                color: var(--card); }
+.g-knobs.d1 .dot { background: var(--d1); } .g-knobs.d2 .dot { background: var(--d2); }
+.g-knobs b { margin-left: .3rem; font: 600 1.05rem "Barlow Semi Condensed", sans-serif; }
+.g-pages { display: grid; grid-template-columns: 4.2rem minmax(0, 1fr) minmax(0, 1fr); gap: .4rem .6rem; align-items: stretch; }
+.g-btn { display: grid; place-items: center; font: 700 .95rem "Barlow Semi Condensed", sans-serif; border-radius: 14px;
+         background: #2e3135; color: #e8e8ea; box-shadow: inset 0 0 0 1px #44474c, 0 0 0 1px #9a9da4; letter-spacing: .03em; }
+.g-page { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; align-items: center; }
+.g-page i { grid-column: 1 / -1; font-style: normal; font-weight: 600; font-size: .85rem; color: var(--muted); }
+.g-again i::before { content: "again → "; font-weight: 400; }
+.g-page .k { font-size: .85rem; font-weight: 500; line-height: 1.15; padding: .35rem .35rem; border-radius: 6px; text-align: center; min-height: 2.1rem; box-shadow: inset 0 0 0 1px #ffffff1f;
+             display: grid; place-items: center; border-left: 3px solid currentColor; background: var(--ground); border-radius: 10px; }
+.k.d1 { color: var(--d1); } .k.d2 { color: var(--d2); }
+.g-page .k.none { color: var(--muted); box-shadow: none; background: transparent; border-color: transparent; }
+/* LFO sends: per drone, so its row says whose (the waves are I and II too: these are the drones) */
+.g-page.drones .dl { grid-row: 2; grid-column: 1 / 3; text-align: center; font: 600 .85rem "Inter Tight", sans-serif; margin-bottom: -.15rem; }
+.g-page.drones .dl.d2 { grid-column: 3 / 5; } .g-page.drones .k { grid-row: 3; }
+.dl.d1 { color: var(--d1); } .dl.d2 { color: var(--d2); } .k.lfo { color: var(--lfo); } .k.fx { color: var(--fx); }
+.k.pulse { color: var(--pulse); } .k.setup { color: var(--setup); } .k.both { color: var(--ink); }
+.k.off { border-left-color: transparent; background: transparent; outline: 1px dashed var(--rule); outline-offset: -1px; }
+.g-tapnote { display: block; font-size: .9rem; align-self: center; color: var(--ink); }
+.g-tapnote small { color: var(--muted); }
+.g-empty { }
+@container (max-width: 640px) {
+  .g-pages { grid-template-columns: 3.6rem minmax(0, 1fr); }
+  .g-pages .g-again, .g-pages .g-tapnote { grid-column: 2; }
+  .g-pages .g-empty { display: none; }
+}
+.minimap { display: block; width: 100%; max-width: 360px; height: auto; margin: .2rem 0 .9rem; }
+.g-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.g-trio div { border-radius: 18px; border: 1px solid var(--rule); padding: .5rem; text-align: center; background: var(--ground); }
+.g-trio b { display: block; font: 600 .78rem "Barlow Semi Condensed", sans-serif; color: var(--muted); letter-spacing: .04em; }
+.g-trio span { display: block; font: 600 1.15rem "Barlow Semi Condensed", sans-serif; color: var(--lfo); }
+.g-trio small { color: var(--muted); }
+.g-steps { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.g-steps b { background: var(--ink); color: var(--ground); border-radius: 999px; padding: .25rem .7rem; font-family: "Barlow Semi Condensed", sans-serif; }
+.g-steps span { font-size: .95rem; }
+.g-keys { display: grid; grid-template-columns: 7.5rem 3fr 2fr 3fr 2fr 1fr; gap: .35rem; align-items: stretch; }
+.g-layer { font: 600 .85rem "Barlow Semi Condensed", sans-serif; color: var(--muted); align-self: center; }
+.g-layer.lfo { color: var(--lfo); }
+.g-grp { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .2rem; padding: .3rem; border-radius: 16px;
+         border: 2px solid currentColor; }
+.g-grp.d1 { color: var(--d1); } .g-grp.d2 { color: var(--d2); } .g-grp.both { color: var(--muted); }
+.g-grp span { background: var(--ground); color: var(--ink); border-radius: 11px; font-size: .8rem; line-height: 1.15; text-align: center;
+              padding: .45rem .15rem; display: grid; place-items: center; min-height: 2.6rem; }
+.g-grp span.lfo { box-shadow: inset 0 -3px 0 var(--lfo); } .g-grp span.fx { box-shadow: inset 0 -3px 0 var(--fx); }
+.g-grp span.off { color: var(--muted); }
+@container (max-width: 620px) {
+  .g-keys { grid-template-columns: 3fr 2fr; }
+  .g-layer { grid-column: 1 / -1; margin-top: .3rem; }
+  .g-grp.both { grid-column: 1 / -1; }
+}
+.sw { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; margin-right: .35rem; vertical-align: -.05rem; }
+.sw.lfo { background: var(--lfo); }
+.g-scenes { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+.g-scenes span { background: var(--ground); border: 1px solid var(--rule); border-radius: 0 0 12px 12px; height: 3.2rem;
+                 display: grid; align-items: end; justify-items: center; font-size: .75rem; color: var(--muted); padding-bottom: .2rem; }
+.g-scenes span.on { background: var(--pale); color: var(--black); border-color: var(--pale); }
+.g-scenes span.bank { border-style: dashed; color: var(--muted, inherit); }
+.g-scenes span.at { animation: scene-at 1.2s step-end infinite; }   /* as the key: 0.72 s lit, 0.48 s dark */
+@keyframes scene-at { 60% { background: var(--ground); color: inherit; border-color: var(--rule); } }
+@media (prefers-reduced-motion: reduce) { .g-scenes span.at { animation: none; outline: 2px solid #f6b48e; outline-offset: 2px; } }
+@media (max-width: 760px) { .g-scenes { grid-template-columns: repeat(8, minmax(0, 1fr)); } .g-scenes span { height: 2.6rem; } }
+.g-kbd { border-collapse: collapse; width: 100%; font-size: .92rem; }
+.g-kbd td { padding: .28rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.g-kbd td:first-child { color: var(--muted); padding-right: .8rem; }
+kbd { font: 500 .85em var(--mono); background: var(--card); border: 1px solid var(--rule); border-radius: 4px; padding: 0 .3em; color: var(--ink); }
+
+.starthere h2 { font: 600 1.6rem "Inter Tight", sans-serif; margin: 0 0 .8rem; color: var(--black); }
+.start-col { background: var(--black); color: var(--ink); border-radius: 20px; padding: 18px 22px; margin-bottom: 1.6rem; }
+.start-col ol { columns: 2 22rem; column-gap: 2.4rem; }   /* short steps, in two columns where there's room */
+.start-col li { break-inside: avoid; }
+.start-callout { margin: 1rem 0 0; padding: 10px 14px; border-left: 4px solid var(--lfo); border-radius: 0 12px 12px 0;
+                 background: #ffffff0f; font-size: .95rem; }
+.start-callout b { color: var(--lfo); font-weight: 600; } .start-callout a { color: var(--pale); white-space: nowrap; }
+.start-print { margin: .8rem 0 0; } .start-print a { color: var(--pale); }
+.start-lead { margin: 0 0 .8rem; color: var(--pale); line-height: 1.45; }
+.start-col h3 { font: 600 1.25rem "Inter Tight", sans-serif; color: var(--pale); margin: 0 0 .5rem; }
+.start-col ol { margin: 0; padding-left: 1.3rem; } .start-col li { margin: .3rem 0; line-height: 1.45; }
+.start-col kbd { font: 500 .8em var(--mono); background: transparent; border: 1.5px solid var(--ink); border-radius: 5px; padding: 0 .35em; color: var(--ink); }
+.start-note { font-size: .88rem; color: var(--muted); margin: .7rem 0 0; }
+.doors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.doors a, .try-row a { display: block; background: var(--black); color: var(--ink); border-radius: 20px; padding: 16px 18px 18px; text-decoration: none; }
+.doors .ic { width: 28px; height: 28px; display: block; margin-bottom: .5rem; color: var(--pale); }
+.doors small { display: block; font: 500 .72rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.doors b { display: block; font: 600 1.35rem/1.2 "Inter Tight", sans-serif; margin: .3rem 0 .35rem; color: var(--pale); }
+.doors span, .try-row span { display: block; font-size: .9rem; line-height: 1.4; color: var(--muted); }
+.doors a:hover b, .try-row a:hover b { text-decoration: underline; }
+.try h2 { font: 600 1.6rem "Inter Tight", sans-serif; margin: 0 0 .8rem; color: var(--black); }
+.try-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.try-row img { width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 10px; display: block; margin-bottom: .7rem; }
+.try-row b { display: block; font: 600 1.1rem "Inter Tight", sans-serif; color: var(--pale); }
+.try-row a.soon { background: #14000fb0; } .try-row a.soon::before { content: "coming"; display: block; font: 500 .72rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: .5rem; }
+@media (max-width: 900px) { .doors { grid-template-columns: repeat(2, minmax(0, 1fr)); } .try-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* the header: Install and Source on GitHub, and a menu with the rest */
+.menubtn { position: relative; }
+.menubtn summary { list-style: none; cursor: pointer; }
+.menubtn summary::-webkit-details-marker { display: none; }
+.menubtn summary::before { content: ""; display: inline-block; width: .95em; height: .7em; margin-right: .5em; vertical-align: -.02em;
+  background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 50% / 100% 2px no-repeat,
+              linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }
+.menubtn[open] summary::before { background: linear-gradient(45deg, #0000 45%, currentColor 45% 55%, #0000 55%), linear-gradient(-45deg, #0000 45%, currentColor 45% 55%, #0000 55%); height: .95em; }
+.menubtn .panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; min-width: 15rem; display: grid; gap: 2px;
+  background: var(--black); border-radius: 18px; padding: 8px; box-shadow: 0 18px 40px #14000f80; text-transform: none; letter-spacing: 0; }
+.menubtn .panel a { display: flex; gap: .7rem; align-items: flex-start; background: transparent; border-radius: 12px; padding: .6em .9em; font: 600 1.02rem "Inter Tight", sans-serif; color: var(--pale); }
+.menubtn .panel a small { display: block; font: 500 .78rem/1.3 "Inter Tight", sans-serif; color: #d3b3c4; }
+.menubtn .panel a:hover, .menubtn .panel a[aria-current] { background: #3a1235; text-decoration: none; }
+.menubtn .panel a.langitem { display: none; }   /* the other language: in the menu on a phone, where the row has no room */
+@media (max-width: 480px) { header nav a.lang { display: none; } .menubtn .panel a.langitem { display: flex; }
+  .menubtn .panel { position: fixed; top: auto; left: .75rem; right: .75rem; min-width: 0; white-space: normal; }
+  .menubtn .panel a { white-space: normal; } .menubtn .panel a > span { min-width: 0; overflow-wrap: anywhere; }
+  .menubtn .panel { grid-template-columns: minmax(0, 1fr); } }   /* within the screen: the
+  button isn't at its right edge here, so a panel hung from it ran off the left (the 0.4.1 QA, 320 px) */
+
+.gh { width: 1.05em; height: 1.05em; vertical-align: -.17em; margin-left: .45em; }
+.menubtn summary { font-size: 0; padding: .5rem .8rem !important; line-height: 0; display: block; border-radius: 999px; background: var(--black); color: var(--pale); }
+.menubtn summary::before { font-size: .95rem; margin: 0 !important; width: 1.15rem !important; height: .85rem !important; vertical-align: middle; }
+.menubtn[open] summary::before { height: 1.15rem !important; }
+@media (min-width: 701px) { header nav { right: 2rem; } }   /* clear of the side caption, open or shut */
+.vcap { z-index: 0; }
+header nav { z-index: 6; }
+.mi { width: 22px; height: 22px; flex: none; margin-top: .1rem; color: var(--pale); }
+/* a skip link past the poster and the menu, to the emulator (the 0.4.1 QA) */
+.skip { position: absolute; left: 12px; top: -60px; z-index: 50; background: var(--pale); color: var(--black); padding: .6em 1em;
+        border-radius: 10px; font: 600 1rem "Inter Tight", sans-serif; }
+.skip:focus { top: 12px; }
+</style>
+</head>
+<body>
+<a class="skip" href="#device">Skip to the emulator</a>
+<svg class="bands" id="bands" aria-hidden="true"><defs><clipPath id="bandclip" clipPathUnits="userSpaceOnUse"></clipPath></defs></svg>
+<div class="grain" aria-hidden="true"></div>
+<main>
+<header>
+  <div class="words"><h1>Niagara<br>Drift</h1>
+  <p class="tag">Drone synthesizer firmware for the M-VAVE FM-1</p>
+  <p class="spec">Two drones you play by shaping them, each with an optional partner and sub, on a virtual-analog wave or one of six
+    Mutable Instruments Plaits engines. An LFO with two waves keeps them unfolding, Swell breathes them, and Drift never
+    lets them sit still. Around them, a delay, a reverb and strings that ring in sympathy, after Mutable Instruments
+    Rings.</p>
+  <p class="play"><span class="here">Play it here ↓</span></p>
+  <span class="vcap" aria-hidden="true">Niagara Drift · FM-1</span></div>
+  <div class="over" aria-hidden="true"><div class="h1">Niagara<br>Drift</div>
+  <p class="tag">Drone synthesizer firmware for the M-VAVE FM-1</p>
+  <p class="spec">Two drones you play by shaping them, each with an optional partner and sub, on a virtual-analog wave or one of six
+    Mutable Instruments Plaits engines. An LFO with two waves keeps them unfolding, Swell breathes them, and Drift never
+    lets them sit still. Around them, a delay, a reverb and strings that ring in sympathy, after Mutable Instruments
+    Rings.</p>
+  <p class="play"><span class="here">Play it here ↓</span></p>
+  <span class="vcap">Niagara Drift · FM-1</span></div>
+  <nav><!--NAV--><a href="install/">Install</a><a href="manual/help/#send-feedback">Feedback</a><a href="https://github.com/evanyerburgh/niagara-drift" aria-label="Source on GitHub">Source<svg class="gh" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg></a><a class="lang" href="ja/" lang="ja" hreflang="ja">日本語</a><details class="menubtn"><summary aria-label="Menu" title="Menu">Menu</summary><div class="panel"><a href="./" aria-current="page"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M231.36,116.19,87.28,28.06a14,14,0,0,0-14.18-.27A13.69,13.69,0,0,0,66,39.87V216.13a13.69,13.69,0,0,0,7.1,12.08,14,14,0,0,0,14.18-.27l144.08-88.13a13.82,13.82,0,0,0,0-23.62Zm-6.26,13.38L81,217.7a2,2,0,0,1-2.06,0,1.78,1.78,0,0,1-1-1.61V39.87a1.78,1.78,0,0,1,1-1.61A2.06,2.06,0,0,1,80,38a2,2,0,0,1,1,.31L225.1,126.43a1.82,1.82,0,0,1,0,3.14Z"/></svg><span>Play it<small>the emulator, and the first steps under it</small></span></a><a href="manual/recipes/sounds/"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M90,48V16a6,6,0,0,1,12,0V48a6,6,0,0,1-12,0Zm38,6a6,6,0,0,0,6-6V16a6,6,0,0,0-12,0V48A6,6,0,0,0,128,54Zm32,0a6,6,0,0,0,6-6V16a6,6,0,0,0-12,0V48A6,6,0,0,0,160,54Zm91.6,46.8L222,123v61a30,30,0,0,1-30,30H64a30,30,0,0,1-30-30V123L4.4,100.8a6,6,0,0,1,7.2-9.6L34,108V80a6,6,0,0,1,6-6H216a6,6,0,0,1,6,6v28l22.4-16.8a6,6,0,0,1,7.2,9.6ZM210,86H46v98a18,18,0,0,0,18,18H192a18,18,0,0,0,18-18Z"/></svg><span>Recipes<small>how to get a sound or a move</small></span></a><a href="manual/reference/"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M232,50H160a38,38,0,0,0-32,17.55A38,38,0,0,0,96,50H24a6,6,0,0,0-6,6V200a6,6,0,0,0,6,6H96a26,26,0,0,1,26,26,6,6,0,0,0,12,0,26,26,0,0,1,26-26h72a6,6,0,0,0,6-6V56A6,6,0,0,0,232,50ZM96,194H30V62H96a26,26,0,0,1,26,26V204.31A37.86,37.86,0,0,0,96,194Zm130,0H160a37.87,37.87,0,0,0-26,10.32V88a26,26,0,0,1,26-26h66Z"/></svg><span>Reference<small>every page, knob and key</small></span></a><a href="manual/reference/shortcuts/"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M224,50H32A14,14,0,0,0,18,64V192a14,14,0,0,0,14,14H224a14,14,0,0,0,14-14V64A14,14,0,0,0,224,50Zm2,142a2,2,0,0,1-2,2H32a2,2,0,0,1-2-2V64a2,2,0,0,1,2-2H224a2,2,0,0,1,2,2Zm-20-64a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,128Zm0-32a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,96ZM70,160a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12h8A6,6,0,0,1,70,160Zm96,0a6,6,0,0,1-6,6H96a6,6,0,0,1,0-12h64A6,6,0,0,1,166,160Zm40,0a6,6,0,0,1-6,6h-8a6,6,0,0,1,0-12h8A6,6,0,0,1,206,160Z"/></svg><span>Shortcuts<small>every combination, hold and tap</small></span></a><a href="cheatsheet/niagara-drift-cheatsheet.pdf"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M98,136a6,6,0,0,1,6-6h64a6,6,0,0,1,0,12H104A6,6,0,0,1,98,136Zm6-26h64a6,6,0,0,0,0-12H104a6,6,0,0,0,0,12Zm126,82a30,30,0,0,1-30,30H88a30,30,0,0,1-30-30V64a18,18,0,0,0-36,0c0,6.76,5.58,11.19,5.64,11.23A6,6,0,1,1,20.4,84.8C20,84.48,10,76.85,10,64A30,30,0,0,1,40,34H176a30,30,0,0,1,30,30V170h10a6,6,0,0,1,3.6,1.2C220,171.52,230,179.15,230,192Zm-124,0c0-6.76-5.59-11.19-5.64-11.23A6,6,0,0,1,104,170h90V64a18,18,0,0,0-18-18H64a29.82,29.82,0,0,1,6,18V192a18,18,0,0,0,36,0Zm112,0a14.94,14.94,0,0,0-4.34-10H115.88A24.83,24.83,0,0,1,118,192a29.87,29.87,0,0,1-6,18h88A18,18,0,0,0,218,192Z"/></svg><span>Cheat sheet<small>one page to print and keep by the FM-1</small></span></a><a href="manual/help/"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm36.47,130a45.87,45.87,0,0,0,0-56l31.24-31.23a89.81,89.81,0,0,1,0,118.44ZM94,128a34,34,0,1,1,34,34A34,34,0,0,1,94,128Zm93.22-67.71L156,91.53a45.87,45.87,0,0,0-56,0L68.78,60.29a89.81,89.81,0,0,1,118.44,0ZM60.29,68.78,91.53,100a45.87,45.87,0,0,0,0,56L60.29,187.22a89.81,89.81,0,0,1,0-118.44Zm8.49,126.93L100,164.47a45.87,45.87,0,0,0,56,0l31.23,31.24a89.81,89.81,0,0,1-118.44,0Z"/></svg><span>Help<small>installing, going back, problems, feedback</small></span></a><a href="manual/about/"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M142,176a6,6,0,0,1-6,6,14,14,0,0,1-14-14V128a2,2,0,0,0-2-2,6,6,0,0,1,0-12,14,14,0,0,1,14,14v40a2,2,0,0,0,2,2A6,6,0,0,1,142,176ZM124,94a10,10,0,1,0-10-10A10,10,0,0,0,124,94Zm106,34A102,102,0,1,1,128,26,102.12,102.12,0,0,1,230,128Zm-12,0a90,90,0,1,0-90,90A90.1,90.1,0,0,0,218,128Z"/></svg><span>About<small>what it does, the details, where it came from</small></span></a><a class="langitem" href="ja/" hreflang="ja"><svg class="mi" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M212.24,171.76a6,6,0,0,1,0,8.48l-32,32a6,6,0,0,1-8.48-8.48L193.51,182H48a6,6,0,0,1,0-12H193.51l-21.75-21.76a6,6,0,0,1,8.48-8.48ZM75.76,116.24a6,6,0,0,0,8.48-8.48L62.49,86H208a6,6,0,0,0,0-12H62.49L84.24,52.24a6,6,0,0,0-8.48-8.48l-32,32a6,6,0,0,0,0,8.48Z"/></svg><span><span lang="ja">日本語</span><small>in Japanese</small></span></a></div></details></nav>
+</header>
+
+<div class="device" id="device">
+  <div class="start" id="start"><button id="go">Switch on</button></div>
+  <svg id="panel" viewBox="0 0 1000 640" role="application" aria-label="The FM-1: knobs, buttons, screen and keys"></svg>
+  <canvas id="screen" width="240" height="240" aria-label="The FM-1 screen"></canvas>
+</div>
+
+<div class="bar">
+  <span class="state"><span id="status">Off</span> <span class="cpu" id="cpu"></span></span>
+  <span class="playhint" id="playhint" role="status" hidden>Press <kbd>PLAY</kbd> to start the drones</span>
+  <span class="turn">Turn your phone sideways for bigger keys</span>
+  <a class="keys-link" href="#keys">Computer keys ↓</a>
+  <button id="reset" type="button" aria-label="Factory reset" title="Factory reset: forget your sound and scenes, and start again from the factory settings">Reset</button>
+</div>
+<!--ACTIONS-->
+
+<section class="guide" aria-label="The manual">
+  <div class="starthere g-wide" id="start-here">
+    <h2 data-recolor>Start here</h2>
+    <div class="start-col">
+      <p class="start-lead">The drones wait for <kbd>PLAY</kbd>, and the white keys hold sounds, not notes.</p>
+      <ol>
+        <li>Tap <kbd>PLAY</kbd> and the drones fade in</li>
+        <li>Tap white keys 1–8. There's a preset on each</li>
+        <li>Hold a gesture key (the top eight white keys), then let go</li>
+        <li>Turn KNOB 1–4 to change each drone's level and cutoff</li>
+        <li>To keep your sound, hold <kbd>SEL</kbd> and tap one of your banks (Tick to Shift), then hold <kbd>SAVE</kbd> and tap a white key 1–8 to save it there</li>
+      </ol>
+      <p class="start-callout"><b>Or build it up yourself:</b> start from one drone with everything off, and add a control
+        at a time. <a href="manual/recipes/scratch/">Build a sound from scratch →</a></p>
+      <p class="start-print">To keep by the FM-1: <a href="cheatsheet/niagara-drift-cheatsheet.pdf">the cheat sheet</a>, one page to print (PDF, or <a href="cheatsheet/niagara-drift-cheatsheet.png">PNG</a>)</p>
+    </div>
+  </div>
+  <nav class="doors g-wide" aria-label="The manual">
+    <a href="manual/recipes/sounds/"><svg class="ic" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M90,48V16a6,6,0,0,1,12,0V48a6,6,0,0,1-12,0Zm38,6a6,6,0,0,0,6-6V16a6,6,0,0,0-12,0V48A6,6,0,0,0,128,54Zm32,0a6,6,0,0,0,6-6V16a6,6,0,0,0-12,0V48A6,6,0,0,0,160,54Zm91.6,46.8L222,123v61a30,30,0,0,1-30,30H64a30,30,0,0,1-30-30V123L4.4,100.8a6,6,0,0,1,7.2-9.6L34,108V80a6,6,0,0,1,6-6H216a6,6,0,0,1,6,6v28l22.4-16.8a6,6,0,0,1,7.2,9.6ZM210,86H46v98a18,18,0,0,0,18,18H192a18,18,0,0,0,18-18Z"/></svg><small>I want a sound</small><b>Recipes</b><span>Ticks, metallic bells, warbling echoes, gestures, scenes, transitions</span></a>
+    <a href="manual/reference/"><svg class="ic" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M232,50H160a38,38,0,0,0-32,17.55A38,38,0,0,0,96,50H24a6,6,0,0,0-6,6V200a6,6,0,0,0,6,6H96a26,26,0,0,1,26,26,6,6,0,0,0,12,0,26,26,0,0,1,26-26h72a6,6,0,0,0,6-6V56A6,6,0,0,0,232,50ZM96,194H30V62H96a26,26,0,0,1,26,26V204.31A37.86,37.86,0,0,0,96,194Zm130,0H160a37.87,37.87,0,0,0-26,10.32V88a26,26,0,0,1,26-26h66Z"/></svg><small>What does this do</small><b>Reference</b><span>Every page, knob and key, in the order of the buttons</span></a>
+    <a href="manual/reference/shortcuts/"><svg class="ic" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M224,50H32A14,14,0,0,0,18,64V192a14,14,0,0,0,14,14H224a14,14,0,0,0,14-14V64A14,14,0,0,0,224,50Zm2,142a2,2,0,0,1-2,2H32a2,2,0,0,1-2-2V64a2,2,0,0,1,2-2H224a2,2,0,0,1,2,2Zm-20-64a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,128Zm0-32a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12H200A6,6,0,0,1,206,96ZM70,160a6,6,0,0,1-6,6H56a6,6,0,0,1,0-12h8A6,6,0,0,1,70,160Zm96,0a6,6,0,0,1-6,6H96a6,6,0,0,1,0-12h64A6,6,0,0,1,166,160Zm40,0a6,6,0,0,1-6,6h-8a6,6,0,0,1,0-12h8A6,6,0,0,1,206,160Z"/></svg><small>Quick lookup</small><b>Shortcuts</b><span>Every key combination, hold and tap</span></a>
+    <a href="manual/help/"><svg class="ic" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M128,26A102,102,0,1,0,230,128,102.12,102.12,0,0,0,128,26Zm36.47,130a45.87,45.87,0,0,0,0-56l31.24-31.23a89.81,89.81,0,0,1,0,118.44ZM94,128a34,34,0,1,1,34,34A34,34,0,0,1,94,128Zm93.22-67.71L156,91.53a45.87,45.87,0,0,0-56,0L68.78,60.29a89.81,89.81,0,0,1,118.44,0ZM60.29,68.78,91.53,100a45.87,45.87,0,0,0,0,56L60.29,187.22a89.81,89.81,0,0,1,0-118.44Zm8.49,126.93L100,164.47a45.87,45.87,0,0,0,56,0l31.23,31.24a89.81,89.81,0,0,1-118.44,0Z"/></svg><small>Stuck</small><b>Help</b><span>Installing, going back, problems, feedback</span></a>
+  </nav>
+  <div class="try g-wide">
+    <h2 data-recolor>Recipes to try</h2>
+    <div class="try-row">
+      <a href="manual/recipes/sounds/#ticks"><img src="manual/media/ticks-1.png" alt="The Sub · Drive page, drone I's sub at -4 oct"><b>Ticks and clicks</b><span>a sub under 20 Hz turns into a pulse</span></a>
+      <a href="manual/recipes/sounds/#bells"><img src="manual/media/bells-1.png" alt="The Mods page, cross-mod bend each other, X-mod 85"><b>Metallic bells</b><span>cross-FM: two high drones ringing into bells</span></a>
+      <a href="manual/recipes/sounds/#warble"><img src="manual/media/warble-0.png" alt="The FX LFO page, the LFO moving the delay's time"><b>Echoes that warble</b><span>the LFO bending every echo</span></a>
+      <a href="manual/recipes/sounds/#freeze"><img src="manual/media/freeze-0.png" alt="The Space page, reverb Length Inf, freeze"><b>Freeze a chord, play over it</b><span>reverb at Inf, new notes on top</span></a>
+    </div>
+  </div>
+  <div class="g-card one-l keys-card" id="keys">
+    <h3>Computer keys <span class="g-sub">in this browser</span></h3>
+    <dl class="acts two">
+      <div><dt>Turn a knob</dt><dd>drag or scroll</dd></div>
+      <div><dt>Hold a button</dt><dd><kbd>Shift</kbd>-click or right-click; click again to let go</dd></div>
+      <div><dt>Start or stop</dt><dd><kbd>Space</kbd></dd></div>
+      <div><dt>Black keys</dt><dd><kbd>1</kbd>…<kbd>0</kbd> <kbd>-</kbd></dd></div>
+      <div><dt>White keys</dt><dd><kbd>Q</kbd>…<kbd>I</kbd> <kbd>A</kbd>…<kbd>K</kbd></dd></div>
+      <div><dt>SAVE · SEL (hold)</dt><dd><kbd>Return</kbd> · <kbd>C</kbd></dd></div>
+      <div><dt>HOME · EDIT</dt><dd><kbd>Esc</kbd> · <kbd>V</kbd></dd></div>
+      <div><dt>OCT− · OCT+</dt><dd><kbd>Z</kbd> · <kbd>X</kbd></dd></div>
+      <div><dt>LFO rate · Movement</dt><dd><kbd>↑</kbd><kbd>↓</kbd> · <kbd>←</kbd><kbd>→</kbd></dd></div>
+      <div><dt>Any knob</dt><dd><kbd>Tab</kbd> to it, then <kbd>↑</kbd><kbd>↓</kbd></dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <p><b>Niagara Drift</b> is free, open-source firmware (GPL‑3.0) for the M-VAVE FM‑1, made by Evan Yerburgh; not made or endorsed by M-VAVE.
+    <a href="manual/about/">About</a> · <a href="https://github.com/evanyerburgh/niagara-drift" aria-label="Source on GitHub">Source on GitHub</a></p>
+  <p class="foot-nod">Also found on <a href="https://thefirmwarehub.com/">The Firmware Hub</a> · <a href="https://fm1-editor.com/firmware/">fm1-editor.com</a> · <a href="https://joakimeriksson.github.io/fm1-emu/?fw=niagara&amp;mhz=100">fm1-emu</a></p>
+</footer>
+
+<script>
+"use strict";
+document.addEventListener("click", (e) => document.querySelectorAll("details.menubtn[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("details.menubtn[open]").forEach((d) => d.open = false); });
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";   // a refresh starts at the top
+if (location.hash === "#device") history.replaceState(null, "", location.pathname + location.search);
+// a link to a part of the page (#start-here from the manual's menu): there now, on load, and once the bands have drawn
+// (the page grows as they do), unless the reader has scrolled meanwhile
+(() => {
+  const e = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (!e) return;
+  let moved = false;
+  const stop = () => { moved = true; };
+  ["wheel", "touchmove", "keydown"].forEach((k) => addEventListener(k, stop, { once: true, passive: true }));
+  const go = () => { if (!moved) e.scrollIntoView({ behavior: "instant" }); };   // not smooth: the bands' redraws cut a glide short
+  go();
+  addEventListener("load", () => { go(); setTimeout(go, 300); setTimeout(go, 1000); });
+})();
+
+const NS = "http://www.w3.org/2000/svg";
+const BTN = { FX: 0, SEL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
+const ENC = { SELECT: 0, ALGORITHM: 1, PRESETS: 2, KNOB1: 3, KNOB2: 4, KNOB3: 5, KNOB4: 6 };
+const WHITE_K = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
+const BLACK_K = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
+const BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];
+// the FM-1 in black with light keys (after M-VAVE's charcoal one with mint keys); a lit key pale pink with a violet glow
+const BODY = "#1d1d20", TRAY = "#0e0e10", KEY_W = "#d9dadc", KEY_B = "#c9cacd", KNOB = "#0a0a0b", BTNC = "#2a2a2e", LABEL = "#e8e8ea";
+const STORE_KEY = "fm1-drone-emu-store";
+
+const svg = document.getElementById("panel");
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+}
+function text(parent, x, y, s, size, fill = LABEL, weight = 600, cls = "btn", track = 0) {
+  const t = el("text", { x, y, "text-anchor": "middle", "font-family": "'Barlow Semi Condensed', 'Arial Narrow', Arial, sans-serif",
+                         "font-size": size, "font-weight": weight, style: `fill: ${fill}`, "letter-spacing": track ? `${track}em` : 0, class: cls,
+                         "pointer-events": "none" }, parent);
+  t.textContent = s;
+  return t;
+}
+
+// the labels, in three roles (a designer's review, 2026-10-21): the printed M-VAVE name small and gray (a legend), what
+// the control does in Niagara Drift under it in color (a job: amber drone I, teal drone II, lilac the LFO, else pale),
+// and on the keys one size in ink (violet: what a key does instead on the LFO pages). No size depends on a word's length.
+const AMBER = "var(--d1)", TEAL = "var(--d2)", LILAC = "var(--lfo)", PALE = "var(--pale)", LEGEND = "var(--legend)";
+const ON_KEY = "var(--black)", ON_KEY_LFO = "var(--violet)", MUTED_KEY = "#55555b";
+const legend = (g, x, y, s) => text(g, x, y, s, 11, LEGEND, 600, "btn legend", .08);
+const job = (g, x, y, s, col) => text(g, x, y, s, 14, col, 600, "job");
+const brackets = [];
+function bracket(x1, x2, y, s, col, size, tick) {   // a caption between two rules that span x1..x2, ticks at the ends
+  const g = el("g", { "aria-hidden": "true" }), t = text(g, (x1 + x2) / 2, y + size * .35, s, size, col, 600, "brk");
+  const path = el("path", { style: `stroke: ${col}`, "stroke-width": 1.2, fill: "none", "stroke-linecap": "round" }, g);
+  brackets.push({ t, path, x1, x2, y, tick });
+}
+function fitBrackets() {                            // the rules stop 8 units short of the words, once the font is in
+  for (const b of brackets) {
+    const w = b.t.getBBox().width / 2, m = (b.x1 + b.x2) / 2;
+    b.path.setAttribute("d", `M${b.x1},${b.y + b.tick}V${b.y}H${m - w - 8}M${m + w + 8},${b.y}H${b.x2}V${b.y + b.tick}`);
+  }
+}
+
+// ---------------------------------------------------------------- the panel
+el("rect", { x: 4, y: 4, width: 992, height: 632, rx: 44, fill: BODY });
+const knobs = {};
+function knob(x, y, r, label, role, what, col) {
+  const g = el("g", { class: "ctl knob", tabindex: 0, role: "slider", "aria-label": label });
+  el("circle", { cx: x, cy: y, r: r + 5, fill: TRAY }, g);
+  el("circle", { cx: x, cy: y, r, fill: KNOB, stroke: "#3a3a40", "stroke-width": 2 }, g);
+  const ind = el("line", { x1: x, y1: y - r + 5, x2: x, y2: y - r + 15, stroke: LABEL, "stroke-width": 3, "stroke-linecap": "round" }, g);
+  legend(g, x, y - r - 10, label);
+  if (what) job(g, x, y + r + 20, what, col);
+  el("circle", { cx: x, cy: y, r: r + 14, fill: "transparent" }, g);
+  knobs[label] = { g, ind, x, y, angle: 0, role };
+  return knobs[label];
+}
+knob(105, 100, 24, "MASTER", "master", "Volume", PALE);
+knob(215, 100, 24, "SELECT", ENC.SELECT, "LFO rate", LILAC);
+knob(105, 210, 24, "PRESETS", ENC.PRESETS, "Gesture time", PALE);
+knob(215, 210, 24, "ALGORITHM", ENC.ALGORITHM, "Movement", LILAC);
+for (let i = 0; i < 4; i++) knob(610 + i * 104, 100, 22, `KNOB${i + 1}`, ENC[`KNOB${i + 1}`]);
+bracket(580, 744, 143, "Drone I", AMBER, 14, -4);   // KNOB1-2 are drone I's, KNOB3-4 drone II's (on the drone pages)
+bracket(788, 952, 143, "Drone II", TEAL, 14, -4);
+
+const buttons = {};
+function button(x, y, w, h, label, what, col = PALE) {   // the printed name, and under it the page it opens
+  const g = el("g", { class: "ctl", role: "button", "aria-label": label });
+  el("rect", { x, y, width: w, height: h, rx: 9, fill: BTNC, stroke: "#46464c", "stroke-width": 1.5, class: "btnface" }, g);
+  const top = h < 44 ? 15 : 17;
+  legend(g, x + w / 2, y + top, label.replace("-", "−"));
+  job(g, x + w / 2, y + top + (h < 44 ? 16 : 19), what, col);
+  buttons[label] = { g, bit: BTN[label] };
+}
+el("rect", { x: 58, y: 262, width: 210, height: 58, rx: 14, fill: TRAY });
+button(72, 272, 82, 38, "OCT-", "LFO I", LILAC); button(170, 272, 82, 38, "OCT+", "LFO II", LILAC);
+el("rect", { x: 300, y: 44, width: 236, height: 236, rx: 26, fill: "#0a0a0b" });
+el("rect", { x: 568, y: 160, width: 400, height: 140, rx: 18, fill: TRAY });
+const ROW1 = [["FX", "Space"], ["SEL", "Fine"], ["ENV", "Noise"], ["LFO", "Sends"], ["EDIT", "Osc"], ["GLO", "Setup"]],
+      ROW2 = [["HOME", "Drones"], ["SAVE", "Store"], ["ARP", "Swell"], ["SEQ", "Partner"], ["PLAY", "On/off"], ["REC", "Loop"]];
+for (let i = 0; i < 6; i++) {
+  button(582 + i * 63, 174, 54, 48, ...ROW1[i]);
+  button(582 + i * 63, 236, 54, 48, ...ROW2[i]);
+}
+
+const keys = [], GESTURES = ["Tick", "Chord", "Snarl", "Stutter", "Weight", "Shift", "Clean", "Wash"], BANKS = ["1", "2", "3", "4", "5", "6", "P1–8", "P9–16"];
+const BLACK_JOB = [[["Partner"], AMBER], [["Sub"], AMBER], [["Filter"], AMBER], [["Pitch", "lock"]], [["LFO", "reset"]],
+  [["Partner"], TEAL], [["Sub"], TEAL], [["Filter"], TEAL], [["Pitch", "link"]], [["Hard", "sync"]], [["X-mod"]]];
+const BLACK_LFO = [["Pitch", "LFO"], ["Pitch to", "Wave"], ["Cutoff", "LFO"], ["Cutoff", "to reso"], null,  // on the LFO pages: what the
+  ["Pitch", "LFO"], ["Pitch to", "Wave"], ["Cutoff", "LFO"], ["Cutoff", "to reso"], ["FX", "LFO"], null];   // key switches to (null: as ever; ui.c SW_LFO)
+const blackNames = [];                                // each changing key's two names: [normal, LFO pages]
+(function keybed(x0, y0, w, h) {
+  el("rect", { x: x0, y: y0, width: w, height: h, rx: 18, fill: TRAY });
+  const pitch = (w - 24) / 16, kw = pitch * 0.78, wy = y0 + h * 0.46, wh = h * 0.49, by = y0 + h * 0.05, bh = h * 0.31;
+  const left = (i) => x0 + 12 + i * pitch + (pitch - kw) / 2;
+  for (let i = 0; i < 16; i++) {
+    const g = el("g", { class: "ctl", role: "button", "aria-label": `white key ${i + 1}` });
+    el("rect", { x: left(i), y: wy, width: kw, height: wh, rx: kw / 2, fill: KEY_W, class: "keyface white" }, g);
+    const kx = left(i) + kw / 2;                    // one label line along the bottom: scene numbers, gesture names
+    text(g, kx, wy + wh - 14, i < 8 ? String(i + 1) : GESTURES[i - 8], i < 8 ? 14 : 12.5, ON_KEY, 700, "job on-key");
+    if (i >= 8) text(g, kx, wy + 22, BANKS[i - 8], 10.5, MUTED_KEY, 600, "job on-key");   // with SEL: this bank
+    keys[WHITE_K[i]] = { g };
+  }
+  BLACK_AFTER.forEach((a, k) => {
+    const g = el("g", { class: "ctl", role: "button", "aria-label": `black key ${k + 1}` });
+    el("rect", { x: x0 + 12 + (a + 1) * pitch - kw / 2, y: by, width: kw, height: bh, rx: kw / 2, fill: KEY_B, class: "keyface black" }, g);
+    const [words, col] = BLACK_JOB[k], cx = x0 + 12 + (a + 1) * pitch;
+    if (col) el("rect", { x: cx - 9, y: by + 9, width: 18, height: 5, rx: 2.5, style: `fill: ${col}` }, g);
+    const name = (ws, col, attrs) => {              // at most two lines, around one center on every key
+      const n = el("g", attrs, g);
+      ws.forEach((wd, j) => text(n, cx, by + 52 + (j - (ws.length - 1) / 2) * 14 + 4.5, wd, 12.5, col, 700, "job on-key"));
+      return n;
+    };
+    const normal = name(words, ON_KEY, {});
+    if (BLACK_LFO[k]) blackNames.push([normal, name(BLACK_LFO[k], ON_KEY_LFO, { class: "lfo", display: "none" })]);
+    keys[BLACK_K[k]] = { g };
+  });
+  const capY = 451;                                 // the captions, in the strip between the rows
+  bracket(left(0), left(7) + kw, capY, "Presets & scenes · tap: go · SAVE + tap: store", LEGEND, 11.5, 4);
+  bracket(left(8), left(11) + kw, capY, "Gestures · press · with SEL: bank", LEGEND, 11.5, 4);
+  bracket(left(12), left(15) + kw, capY, "Gestures · with SEL: bank", LEGEND, 11.5, 4);
+})(36, 340, 928, 270);
+fitBrackets();
+document.fonts.ready.then(fitBrackets);
+
+// ---------------------------------------------------------------- touch targets
+// The drawing is only a picture (pointer-events: none). Each control gets an invisible HTML target
+// over it: browsers (iOS Safari above all) honor touch-action and touchstart on HTML elements but
+// not on SVG ones, so the controls keep their touches while a finger anywhere else on the device
+// scrolls the page natively.
+const device = document.getElementById("device");
+function hit(c, cls) {
+  const b = c.g.getBBox(), d = document.createElement("div");
+  d.className = "hit" + (cls ? " " + cls : "");
+  Object.assign(d.style, { left: `${b.x / 10}%`, top: `${b.y / 6.4}%`, width: `${b.width / 10}%`, height: `${b.height / 6.4}%` });
+  for (const a of ["role", "aria-label", "tabindex"]) if (c.g.hasAttribute(a)) { d.setAttribute(a, c.g.getAttribute(a)); c.g.removeAttribute(a); }
+  if (c.g.hasAttribute("aria-description")) { d.title = c.g.getAttribute("aria-description"); d.setAttribute("aria-description", d.title); }
+  c.g.setAttribute("aria-hidden", "true");
+  d.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+  device.appendChild(d);
+  c.hit = d;
+}
+// what each control does, on hover (the Buttons list below says the same)
+const TIP = { FX: "Space: the delay's repeats and mix, the reverb's length (to Inf) and mix (again: Details: drive, time, damp, reverb type; SEL + KNOB 2: the delay type; SEL + KNOB 4: what goes into the reverb; a third time: Strings, their mix, chord, tone and length, SEL + KNOB 3 hollow)", SEL: "Hold while turning: fine (pitch in cents, cutoff and resonance in tenths); with a gesture key: a bank (1 to 6, the presets, P9–P16); with PLAY: drone II alone",
+  ENV: "Noise: each drone's noise and its source's main setting (again: Noise setup: each source's other settings; again: Life: feedback, drift, character, age); hold to peek", LFO: "LFO sends: each drone's pitch and cutoff sends; the keys pick the routing (again: FX LFO: the LFO on the delay's time and repeats, the reverb's mix and damp; again: Mods: speed mod, source, cross-mod)",
+  EDIT: "Osc: Wave, pulse width; SEL + KNOB 1 / 3: the engine (Wave or one of six Plaits engines), SEL + KNOB 2 / 4 its Harmonics (again: Sub · Drive: osc mix, with SEL the sub's wave; drive); hold to peek", GLO: "Setup 1: fade, morph, scene time, sync (again: Setup 2: tuning, tune, stereo width, pressure)",
+  HOME: "Drones: levels, cutoffs (again: Pitch: pitches, resonance)", SAVE: "Save; hold it first, then tap a white key: store a scene (in banks 1 to 6)", ARP: "Swell: tap for its page, tap again there: on / off; hold to peek", SEQ: "Partner: interval, detune (again: Pitch moves: Shift's move, pitch glide, Wander, its scale)",
+  PLAY: "Drones in / out (with SEL: drone II alone)", REC: "Motion loop: tap to record knob moves, gestures and scenes, again to loop, again to stop", "OCT-": "LFO I: tap for the next shape (with SEL: the one before)", "OCT+": "LFO II: tap for the next shape (with SEL: the one before)",
+  SELECT: "LFO rate", PRESETS: "Gesture time: how long every gesture takes, left slower, right faster", ALGORITHM: "Movement: every LFO depth together",
+  KNOB1: "Drone I", KNOB2: "Drone I", KNOB3: "Drone II", KNOB4: "Drone II", MASTER: "Volume" };
+for (const [n, c] of [...Object.entries(buttons), ...Object.entries(knobs)]) if (TIP[n]) c.g.setAttribute("aria-description", TIP[n]);
+// the keys: the black ones as switches (and what they do on the LFO pages), the white ones as scenes
+const BLACK_TIP = [["drone I's partner on / off", "which LFO moves drone I's pitch: I, II, both"],
+  ["drone I's sub: −1 oct, −2 oct, ⅓, ⅕, −3 oct, −4 oct (these two click under a low drone)", "drone I's pitch send moves the wave instead (on an engine, its first control)"],
+  ["drone I's filter: LP, BP, HP", "which LFO moves drone I's cutoff: I, II, both"],
+  ["pitch lock: scenes and presets keep the drones' pitch (on at start); the pitch knobs still tune", "drone I's cutoff send moves resonance instead"],
+  ["LFO reset (hold: lock the LFO to the Swell)", "LFO reset (hold: lock the LFO to the Swell)"],
+  ["drone II's partner on / off", "which LFO moves drone II's pitch: I, II, both"],
+  ["drone II's sub: −1 oct, −2 oct, ⅓, ⅕, −3 oct, −4 oct (these two click under a low drone)", "drone II's pitch send moves the wave instead (on an engine, its first control)"],
+  ["drone II's filter: LP, BP, HP", "which LFO moves drone II's cutoff: I, II, both"],
+  ["pitch link: drone II follows drone I (KNOB 3 sets the gap)", "drone II's cutoff send moves resonance instead"],
+  ["hard sync: drone II to drone I", "which LFO moves the effects on FX LFO: I, II, both"],
+  ["Cross-mod, round: off, drone I's sound moves drone II's filter (lit), each drone bends the other's pitch (winking), Snarl: the finished sound bends both (winking)", "Cross-mod, round: off, drone I's sound moves drone II's filter (lit), each drone bends the other's pitch (winking), Snarl: the finished sound bends both (winking)"]];
+BLACK_K.forEach((n, k) => keys[n].g.setAttribute("aria-description", `Key ${k + 1} (${"1234567890-"[k]}): ${BLACK_TIP[k][0]}` +
+  (BLACK_TIP[k][1] !== BLACK_TIP[k][0] ? `; on the LFO pages: ${BLACK_TIP[k][1]}` : "")));
+WHITE_K.forEach((n, k) => keys[n].g.setAttribute("aria-description", k < 8
+  ? `Scene ${k + 1} (${"QWERTYUIASDFGHJK"[k]}): tap to go there, hold to visit and let go to come back (on the FM-1, press harder to blend in); ` +
+    `in banks 1 to 6, hold SAVE first, then this key, to store (the presets are fixed); blinks while it's the sound`
+  : k < 12 ? `${GESTURES[k - 8]} (${"QWERTYUIASDFGHJK"[k]}): a gesture: hold to bring it in (on the FM-1, as deep as you press), let go and it goes; ` +
+    `tap: all the way, to stay; SEL tapped while holding: it stays where it got to. With SEL: bank ${BANKS[k - 8]}`
+  : `${GESTURES[k - 8]} (${"QWERTYUIASDFGHJK"[k]}): a gesture: hold to bring it in, let go and it leaves as slowly as you held it; ` +
+    `tap: all the way, to stay. With SEL: bank ${BANKS[k - 8]}`));
+for (const k of Object.values(knobs)) hit(k, "knob");
+for (const b of Object.values(buttons)) hit(b);
+keys.forEach((k) => hit(k));
+
+// ---------------------------------------------------------------- state and input
+let node = null, btnMask = 0, keyMask = 0, latched = 0, masterPos = 0.74;
+// MASTER's turn (0..1) to the engine's level, as the device maps its pot (main_fm1.c): a square law over the
+// first 4/5 up to the clean top (3277), then the drive in a straight line to 4096
+const masterQ = t => Math.round(t < 0.8 ? 3277 * (t / 0.8) ** 2 : 3277 + (t - 0.8) / 0.2 * 819);
+const btnHeldBy = new Map(), keyHeldBy = new Map();      // pointer / key id -> bit
+function send(m) { if (node) node.port.postMessage(m); }
+function syncButtons() {
+  let m = latched;
+  for (const b of btnHeldBy.values()) m |= 1 << b;
+  if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
+  if (m & (1 << BTN.PLAY)) document.getElementById("playhint").hidden = true;   // PLAY found: the hint has done its job
+  for (const b of Object.values(buttons)) {
+    b.g.classList.toggle("held", !!(m & (1 << b.bit)));
+    b.g.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    b.hit.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    b.hit.setAttribute("aria-pressed", m & (1 << b.bit) ? "true" : "false");
+  }
+}
+function syncKeys() {
+  let m = 0;
+  for (const k of keyHeldBy.values()) m |= 1 << k;
+  if (m !== keyMask) { keyMask = m; send({ type: "keys", mask: m }); }
+  keys.forEach((k, i) => k.g.classList.toggle("held", !!(m & (1 << i))));
+}
+
+for (const b of Object.values(buttons)) {
+  b.hit.addEventListener("contextmenu", (e) => e.preventDefault());
+  b.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { latched ^= 1 << b.bit; syncButtons(); return; }
+    if (latched & (1 << b.bit)) { latched &= ~(1 << b.bit); syncButtons(); return; }
+    b.hit.setPointerCapture(e.pointerId);
+    btnHeldBy.set("p" + e.pointerId, b.bit);
+    syncButtons();
+  });
+}
+keys.forEach((k, i) => {
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    keyHeldBy.set("p" + e.pointerId, i);
+    syncKeys();
+  });
+  // the strum plate: a finger that went down on a white key moves the held key as it slides
+  if (WHITE_K.includes(i)) k.hit.addEventListener("pointermove", (e) => {
+    const id = "p" + e.pointerId;
+    if (!keyHeldBy.has(id)) return;
+    for (const w of WHITE_K) {
+      const r = keys[w].hit.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top - 40 && e.clientY < r.bottom + 40) {
+        if (keyHeldBy.get(id) !== w) { keyHeldBy.set(id, w); syncKeys(); }
+        return;
+      }
+    }
+  });
+});
+function pointerUp(e) {
+  const id = "p" + e.pointerId;
+  if (btnHeldBy.delete(id)) syncButtons();
+  if (keyHeldBy.delete(id)) syncKeys();
+}
+device.addEventListener("pointerup", pointerUp);
+device.addEventListener("pointercancel", pointerUp);
+device.addEventListener("lostpointercapture", pointerUp);
+
+function drawKnob(k) {
+  k.ind.setAttribute("transform", `rotate(${k.angle} ${k.x} ${k.y})`);
+}
+function turn(k, n) {
+  if (!n) return;
+  if (k.role === "master") {
+    masterPos = Math.max(0, Math.min(1, masterPos + n / 64));
+    k.angle = -135 + 270 * masterPos;
+    send({ type: "master", value: masterQ(masterPos) });
+  } else {
+    k.angle = (k.angle + n * 18) % 360;
+    send({ type: "enc", role: k.role, n });
+  }
+  drawKnob(k);
+}
+for (const k of Object.values(knobs)) {
+  if (k.role === "master") { k.angle = -135 + 270 * masterPos; drawKnob(k); }
+  let drag = null, wheel = 0;
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    drag = { y: e.clientY, acc: 0 };
+  });
+  k.hit.addEventListener("pointermove", (e) => {
+    if (drag && !(e.buttons & 1)) drag = null;   // a press whose release never reached us: a hover never turns a knob
+    if (!drag) return;
+    drag.acc += drag.y - e.clientY;
+    drag.y = e.clientY;
+    const step = k.role === "master" ? 3 : 7;
+    const n = Math.trunc(drag.acc / step);
+    if (n) { drag.acc -= n * step; turn(k, n); }
+  });
+  const end = () => { drag = null; };
+  k.hit.addEventListener("pointerup", end);
+  k.hit.addEventListener("pointercancel", end);
+  k.hit.addEventListener("lostpointercapture", end);
+  k.hit.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.abs(dy) >= 50) { turn(k, dy < 0 ? 1 : -1); wheel = 0; return; }   // a mouse wheel notch: one detent
+    wheel -= dy;                                                                   // a trackpad: by distance
+    const n = Math.trunc(wheel / 25);
+    if (n) { wheel -= n * 25; turn(k, n); }
+  }, { passive: false });
+  k.hit.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") { turn(k, 1); e.preventDefault(); e.stopPropagation(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowLeft") { turn(k, -1); e.preventDefault(); e.stopPropagation(); }
+  });
+}
+
+const KEYMAP = {};   // the black keys are the switches, the white keys the scenes
+"qwertyui".split("").forEach((c, i) => KEYMAP["Key" + c.toUpperCase()] = { key: WHITE_K[i] });
+"asdfghjk".split("").forEach((c, i) => KEYMAP["Key" + c.toUpperCase()] = { key: WHITE_K[8 + i] });
+"1234567890".split("").forEach((c, i) => KEYMAP["Digit" + c] = { key: BLACK_K[i] });
+KEYMAP.Minus = { key: BLACK_K[10] };
+Object.assign(KEYMAP, { Space: { btn: BTN.PLAY }, Enter: { btn: BTN.SAVE }, KeyC: { btn: BTN.SEL }, KeyV: { btn: BTN.EDIT },
+                        Escape: { btn: BTN.HOME }, KeyZ: { btn: BTN["OCT-"] }, KeyX: { btn: BTN["OCT+"] } });
+addEventListener("keydown", (e) => {
+  if (!node || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "ArrowUp" || e.code === "ArrowDown") { turn(knobs.SELECT, e.code === "ArrowUp" ? 1 : -1); e.preventDefault(); return; }
+  if (e.code === "ArrowLeft" || e.code === "ArrowRight") { turn(knobs.ALGORITHM, e.code === "ArrowRight" ? 1 : -1); e.preventDefault(); return; }
+  const m = KEYMAP[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (m.key !== undefined) { keyHeldBy.set("k" + e.code, m.key); syncKeys(); }
+  else { btnHeldBy.set("k" + e.code, m.btn); syncButtons(); }
+});
+addEventListener("keyup", (e) => {
+  const id = "k" + e.code;
+  if (keyHeldBy.delete(id)) syncKeys();
+  if (btnHeldBy.delete(id)) syncButtons();
+});
+addEventListener("blur", () => {
+  for (const id of [...btnHeldBy.keys()]) if (id[0] === "k") btnHeldBy.delete(id);
+  for (const id of [...keyHeldBy.keys()]) if (id[0] === "k") keyHeldBy.delete(id);
+  syncButtons(); syncKeys();
+});
+
+// ---------------------------------------------------------------- screen and lights
+const ctx = document.getElementById("screen").getContext("2d");
+const img = ctx.createImageData(240, 240);
+function drawScreen(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31;
+    d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63;
+    d[i * 4 + 2] = (p & 31) * 255 / 31;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function drawLights(b, k, lv, kl) {
+  for (const x of Object.values(buttons)) {
+    const l = lv ? lv[x.bit] : (b & (1 << x.bit) ? 255 : 0), face = x.face || (x.face = x.g.querySelector(".btnface"));
+    x.g.classList.toggle("lit", l >= 128);
+    if (face) face.style.fill = l > 0 && l < 255 ? `color-mix(in srgb, var(--pale) ${Math.round(100 * (l / 255) ** 2)}%, ${BTNC})` : "";
+  }
+  keys.forEach((x, i) => {                         // lit; or dim, under half (a first choice, a gesture coming in)
+    const l = kl ? kl[i] : (k & (1 << i) ? 255 : 0);
+    x.g.classList.toggle("lit", l >= 128);
+    x.g.classList.toggle("dim", l > 0 && l < 128);
+    const kf = x.kf || (x.kf = x.g.querySelector(".keyface"));   // dim as bright as the light (a gesture from 0)
+    if (kf) kf.style.strokeOpacity = l > 0 && l < 128 ? Math.min(0.9, Math.max(0.12, 0.55 * l / 64)).toFixed(2) : "";
+  });
+}
+let lfoLayer = 0;
+function drawLayer(lfo) {                           // the black keys' names follow the page, as the keys do
+  if (!!lfo === !!lfoLayer) return;
+  lfoLayer = lfo;
+  for (const [n, l] of blackNames) { n.setAttribute("display", lfo ? "none" : "inline"); l.setAttribute("display", lfo ? "inline" : "none"); }
+}
+
+// ---------------------------------------------------------------- storage
+function loadStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || "{}"), out = {};
+    for (const [o, b64] of Object.entries(raw)) out[o] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+    return out;
+  } catch { return {}; }
+}
+function saveStore(store) {
+  try {
+    const raw = {};
+    for (const [o, u8] of Object.entries(store)) { let s = ""; for (const c of u8) s += String.fromCharCode(c); raw[o] = btoa(s); }
+    localStorage.setItem(STORE_KEY, JSON.stringify(raw));
+  } catch { /* storage unavailable: this session only */ }
+}
+
+// ---------------------------------------------------------------- switching on
+const status = document.getElementById("status"), cpu = document.getElementById("cpu");
+async function switchOn() {
+  const go = document.getElementById("go");
+  go.disabled = true;
+  go.textContent = "Starting...";
+  try {
+    // iPhone: Safari mutes a page's Web Audio in silent mode unless the page says it's playback, as a music
+    // app's (iOS 17's audio session; other browsers have none and ignore it); and sound may only start in the
+    // tap itself, so the context is resumed here, before anything is awaited
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    ac.resume();
+    const [wasm] = await Promise.all([fetch("omni.wasm").then((r) => { if (!r.ok) throw new Error(`omni.wasm: ${r.status}`); return r.arrayBuffer(); }),
+                                      ac.audioWorklet.addModule("worklet.js")]);
+    node = new AudioWorkletNode(ac, "omni", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(ac.destination);
+    const ready = new Promise((res) => {
+      node.port.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "ready") res();
+        else if (m.type === "frame") {
+          if (m.fb) drawScreen(m.fb);
+          drawLights(m.buttons, m.keys, m.levels, m.keyLevels);
+          drawLayer(m.lfo);
+          window.omniLast = m;
+          if (m.load !== undefined) cpu.textContent = `Niagara Drift uses ${m.load}% of this computer's time`;
+          if (m.store) saveStore(m.store);
+        }
+      };
+    });
+    node.port.postMessage({ type: "load", wasm, store: loadStore(), master: masterQ(masterPos) }, [wasm]);
+    await ready;
+    await ac.resume();
+    document.getElementById("start").hidden = true;
+    status.textContent = ac.sampleRate === 44100 ? "On" : `On (the browser runs audio at ${ac.sampleRate} Hz)`;
+    document.getElementById("playhint").hidden = !!(btnMask & (1 << BTN.PLAY));
+    syncButtons(); syncKeys();
+  } catch (err) {
+    go.disabled = false;
+    go.textContent = "Switch on";
+    status.textContent = "Could not start: " + (err && err.message || err) + ". Chrome, Edge, Firefox and Safari should all work.";
+  }
+}
+document.getElementById("go").addEventListener("click", switchOn);
+document.getElementById("reset").addEventListener("click", () => {
+  if (document.getElementById("reset").dataset.armed) {
+    try { localStorage.removeItem(STORE_KEY); } catch {}
+    location.reload();
+  } else {
+    document.getElementById("reset").dataset.armed = "1";
+    document.getElementById("reset").textContent = "Click again to forget everything";
+  }
+});
+// ---------------------------------------------------------------- the bands
+// two thick waves from the top of the page down, slightly apart in length so they cross and part like two drones
+// beating; together they swing slowly from side to side down the page, across the name, and drift (a cycle about two
+// minutes; still if the reader asks for less motion). The name's pale copy is cut to them, so it reads wherever they
+// pass. The cards' ground is drawn here too, so the bands print over it: lighter violet, or darker, where they cross
+(function () {
+  const bands = document.getElementById("bands"), clip = document.getElementById("bandclip");
+  const head = document.querySelector("header");
+  const B = [{ w: .1, amp: .1, len: .9, ph: 0, dark: 0 }, { w: .1, amp: .1, len: .8, ph: .5, dark: 1 }];
+  const SWING = .3, SWING_LEN = 2.6, SWING_PH = 1.98;   // the swing: +-30 % of the width, once every 2.6 screens,
+                                                // starting a little left of the middle (through the name)
+  const SPEED = .045, T0 = 45;                 // where it starts: the shape chosen
+  const paths = B.map((b) => el("path", b.dark ? { class: "dark" } : {}, bands));
+  const cuts = B.map(() => el("path", {}, clip));
+  const cards = [...document.querySelectorAll(".g-card, .foot, .actions a:not(.main), .start-col, .doors a, .try-row a")], grain = document.querySelector(".grain");
+  const ground = el("g", {}, bands), cardclip = el("clipPath", { id: "cardclip" }, bands.querySelector("defs"));
+  const tiles = cards.map(() => el("rect", { class: "ground" }, ground));
+  const tclip = cards.map(() => el("rect", {}, cardclip));
+  const over = B.map((b) => el("path", { class: "on-card" + (b.dark ? " dark" : ""), "clip-path": "url(#cardclip)" }, bands));
+  // any other text the bands cross turns pale there, as the name does: a pale copy over it, clipped to the bands
+  const recs = [...document.querySelectorAll("[data-recolor]")].map((e, i) => {
+    const cp = el("clipPath", { id: "rc" + i, clipPathUnits: "userSpaceOnUse" }, bands.querySelector("defs"));
+    const o = e.cloneNode(true);
+    o.removeAttribute("data-recolor"); o.setAttribute("aria-hidden", "true");
+    Object.assign(o.style, { position: "absolute", margin: "0", color: "var(--pale)", pointerEvents: "none", clipPath: `url(#rc${i})` });
+    e.parentNode.style.position = "relative"; e.parentNode.appendChild(o);
+    return { e, o, ps: B.map(() => el("path", {}, cp)) };
+  });
+  document.body.classList.add("drawn");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const t1 = performance.now();
+  function shape(b, W, H, V, t) {
+    const L = [], R = [], n = Math.ceil(H / 12);
+    for (let i = 0; i <= n; i++) {
+      const y = H * i / n, a = 2 * Math.PI * y / (V * b.len) + b.ph + t * SPEED;
+      const cx = W * (.5 + SWING * Math.cos(2 * Math.PI * y / (V * SWING_LEN) + SWING_PH) + b.amp * Math.sin(a));
+      const hw = W * b.w / 2 * (1 + .2 * Math.sin(2 * Math.PI * y / (V * b.len * .7) + b.ph * 1.3 - t * SPEED * .8));
+      L.push((cx - hw).toFixed(1) + "," + y.toFixed(1));
+      R.push((cx + hw).toFixed(1) + "," + y.toFixed(1));
+    }
+    return "M" + L.join("L") + "L" + R.reverse().join("L") + "Z";
+  }
+  function draw(now) {
+    bands.style.height = "0";                  // the page as tall as its content, not as the last drawing
+    const W = document.documentElement.clientWidth, H = document.documentElement.scrollHeight, V = innerHeight;
+    if (!W || !V) return;                      // a hidden or zero-size window: nothing to draw
+    const t = T0 + (still.matches ? 0 : (now - t1) / 1000);
+    bands.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    bands.style.height = H + "px";
+    const top = head.getBoundingClientRect().top + scrollY, left = head.getBoundingClientRect().left;
+    B.forEach((b, i) => {
+      const d = shape(b, W, H, V, t);
+      paths[i].setAttribute("d", d);
+      cuts[i].setAttribute("d", d);
+      cuts[i].setAttribute("transform", `translate(${-left} ${-top})`);   // the clip in the header's own space
+      over[i].setAttribute("d", d);
+      recs.forEach((r) => r.ps[i].setAttribute("d", d));
+    });
+    recs.forEach((r) => {                       // each copy where its text is now, the bands in its own space
+      const q = r.e.getBoundingClientRect();
+      Object.assign(r.o.style, { left: r.e.offsetLeft + "px", top: r.e.offsetTop + "px", width: q.width + "px" });
+      r.ps.forEach((p) => p.setAttribute("transform", `translate(${-(q.left + scrollX)} ${-(q.top + scrollY)})`));
+    });
+    cards.forEach((c, i) => {                   // each card's ground, where it is now, as round as it is
+      const r = c.getBoundingClientRect(), cs = getComputedStyle(c);
+      const a = { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height,
+                  rx: parseFloat(cs.borderTopLeftRadius) || 0 };
+      if (c.classList.contains("foot")) a.height += a.rx;   // its square foot
+      for (const e of [tiles[i], tclip[i]]) for (const k in a) e.setAttribute(k, a[k]);
+    });
+    grain.style.setProperty("--clear", Math.round(head.getBoundingClientRect().bottom + scrollY) + "px");
+  }
+  let last = 0;
+  function tick(now) { if (now - last > 80) { draw(now); last = now; } if (!still.matches) requestAnimationFrame(tick); }
+  // a short card (.float-card, 7 columns) goes where the bands pass at its height, which depends on the window's size:
+  // of every column and side for its words, the one where, over a whole drift, the bands cross the card most and its
+  // words (.inner) least (.push-r / .push-l)
+  const floats = [...document.querySelectorAll(".float-card")], guide = document.querySelector(".guide");
+  function place() {
+    const W = document.documentElement.clientWidth, V = innerHeight, g = guide.getBoundingClientRect();
+    if (!W || !V) return;
+    for (const f of floats) {
+      if (matchMedia("(max-width: 900px)").matches) { f.style.gridColumn = ""; continue; }
+      const gap = parseFloat(getComputedStyle(guide).columnGap), step = (g.width + gap) / 12, span = 7, cw = span * step - gap;
+      const r = f.getBoundingClientRect(), pad = parseFloat(getComputedStyle(f).paddingLeft), ww = f.querySelector(".inner").getBoundingClientRect().width;
+      const ys = [0, .25, .5, .75, 1].map((k) => r.top + scrollY + k * r.height), spans = [];   // the bands' extent at each, over time
+      for (let k = 0; k < 64; k++) {
+        const t = k * 2 * Math.PI / SPEED / 64, row = [];
+        for (const b of B) for (const y of ys) {
+          const a = 2 * Math.PI * y / (V * b.len) + b.ph + t * SPEED;
+          const cx = W * (.5 + SWING * Math.cos(2 * Math.PI * y / (V * SWING_LEN) + SWING_PH) + b.amp * Math.sin(a)) - g.left;
+          const hw = W * b.w / 2 * (1 + .2 * Math.sin(2 * Math.PI * y / (V * b.len * .7) + b.ph * 1.3 - t * SPEED * .8));
+          row.push([cx - hw, cx + hw]);
+        }
+        spans.push(row);
+      }
+      let best = null;
+      for (let start = 0; start <= 12 - span; start++) for (const right of [true, false]) {
+        const L = start * step, wl = right ? L + cw - pad - ww : L + pad;
+        let cross = 0, touch = 0;
+        for (const row of spans) {
+          cross += row.some(([a, z]) => z > L && a < L + cw);
+          touch += row.some(([a, z]) => z > wl - 8 && a < wl + ww + 8);
+        }
+        const score = Math.min(cross, 48) - 3 * touch;   // crossed three quarters of the time is plenty; the words matter more
+        if (!best || score > best.score) best = { score, start, right };
+      }
+      f.style.gridColumn = `${best.start + 1} / span ${span}`;
+      f.classList.toggle("push-r", best.right); f.classList.toggle("push-l", !best.right);
+    }
+  }
+  place();
+  document.fonts.ready.then(() => { place(); draw(performance.now()); });
+  draw(t1);
+  requestAnimationFrame(tick);
+  still.addEventListener("change", () => requestAnimationFrame(tick));
+  addEventListener("resize", () => { place(); draw(performance.now()); });
+})();
+</script>
+</body>
+</html>

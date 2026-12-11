@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The page buttons (0.4, Evan 2026-11-29): every button opens its first page, the one played, whatever page was last
+# shown there; pressed again on its own pages, the next. LFO's pages: LFO sends (6), FX LFO (18), Mods (7).
+# Views: Drones 0, Noise 3, Osc 4, Sub · Drive 5, Partner 8, Pitch moves 9, Setup 1 10, Setup 2 11, MIDI 17
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap LFO
+expect view 6
+tap LFO
+expect view 18
+tap LFO
+expect view 7
+tap LFO
+expect view 6
+# from Mods to HOME and back: LFO sends again, not Mods
+tap LFO
+tap LFO
+expect view 7
+tap HOME
+expect view 0
+tap LFO
+expect view 6
+# the others: left on their second page, they open on the first
+tap EDIT
+tap EDIT
+expect view 5
+tap HOME
+tap EDIT
+expect view 4
+tap SEQ
+tap SEQ
+expect view 9
+tap HOME
+tap SEQ
+expect view 8
+tap GLO
+tap GLO
+tap GLO
+expect view 17
+tap HOME
+tap GLO
+expect view 10
+tap ENV
+tap ENV
+tap HOME
+tap ENV
+expect view 3
+# a hold peeks at the first page and goes back
+press LFO
+wait 500
+expect view 6
+release LFO
+expect view 3

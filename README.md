@@ -2,7 +2,7 @@
 
 A VR synthesizer for Meta Quest (OpenXR, native C, OpenGL ES 3): a room-sized FM-1 synthesizer you play with two
 mallets. Firmware cartridges stand on a shelf beside it; slot one into the dock and it boots on the FM-1's screen
-and big monitor. All 39 firmware on the shelf are built into the APK. In each environment the shelf finds open floor
+and big monitor. All 38 firmware on the shelf, Niagara Drift among them, are built into the APK. In each environment the shelf finds open floor
 near the FM-1, clear of the walls and furniture.
 
 ## Playing

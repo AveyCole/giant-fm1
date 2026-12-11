@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the screen reader (Charles Vestal's fm1-reader, announce.c; issue #87): a reader listens, and the screen, each page,
+# a knob turning, a key hint changing, a banner, PLAY and stop, a Preset tapped and the SEL key map are said
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+wait 300
+listen
+wait 100
+said Drones_page._Drone_1:_Level_84,_Cutoff_57.5,_low-pass_filter,_A#3_for_band-pass
+tap PLAY
+wait 300
+said Play
+turn K2 3
+wait 400
+said Drone_1_Cutoff
+# A#3 switches drone I's filter: its first press says the setting it has ("Filter I LP"), the second the one coming
+# ("Filter I BP"), then, once the taps rest and it lands (0.4: a list key waits), its hint, with what the key does next
+tapkey b2
+wait 300
+said Filter_I_LP
+tapkey b2
+wait 100
+said Filter_I_BP
+wait 700
+said Drone_1_band-pass_filter,_A#3_for_high-pass
+tap HOME
+wait 500
+said Pitch_page._Drone_1:_Pitch_D3
+# a black key's popup, in words: hard sync (D#5; 0.4: the popup, as the knobs of choices)
+tapkey b9
+wait 100
+said Hard_sync_On
+# the Presets, P2 from its key
+press SEL
+tapkey w14
+release SEL
+wait 100
+said BANK_PRESETS_1-8
+wait 100
+tapkey w1
+wait 300
+said to_Preset_2_EMBERS
+# SEL held, a key touched: nothing (0.4: the key map went; steps kept for the timing)
+press SEL
+wait 600
+key b2 down
+wait 300
+key b2 up
+release SEL
+wait 300
+# the reader asks for everything
+where
+wait 100
+said Playing,_on_its_way_to_Preset_2_EMBERS
+wait 9000
+where
+wait 100
+said Playing,_Preset_2_EMBERS
+tap PLAY
+wait 100
+said Stop
+# your banks by number (Evan, 2026-11-13): bank 1, a scene stored on its first key, "1.1" said as bank and key
+press SEL
+tapkey w8
+release SEL
+wait 100
+said BANK_1
+press SAVE
+tapkey w0
+release SAVE
+wait 100
+said SCENE_bank_1_key_1_STORED

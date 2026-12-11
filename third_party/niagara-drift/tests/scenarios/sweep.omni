@@ -1,0 +1,40 @@
+# a hand on a pitch knob, to listen to (sweep.wav): drone I alone (drone II's level at 0 on the Shape page),
+# its filter fairly open. A slow turn of KNOB 1 (12 detents, 150 ms apart: an octave of
+# semitones in 1.8 s), back
+# down at a medium speed, a quick spin up, then fine tuning with SEL held. Every part should sound like
+# a continuous slide through the notes, never stairs.
+# Pitch lock off (on at start since 2026-10-19): these move the pitch
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+set 74 0
+tap EDIT
+tap EDIT
+spin K4 -100
+tap HOME
+spin K2 20
+wav sweep.wav
+tap PLAY
+wait 1500
+page 1
+turn K1 12 150
+page 0
+wait 600
+expect par0 6200
+page 1
+turn K1 -12 50
+page 0
+wait 600
+expect par0 >4800
+expect par0 <5001
+page 1
+turn K1 15 15
+page 0
+wait 600
+press SEL
+page 1
+turn K1 -20 100
+page 0
+release SEL
+wait 800
+tap PLAY
+wait 1200
+wavstop

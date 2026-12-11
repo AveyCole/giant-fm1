@@ -1,0 +1,37 @@
+# MIDI notes in the motion loop (public #129, 0.4.1): a note from a keyboard tunes a drone as a pitch knob does, so REC
+# records it and the loop plays it at its time. Split (a new FM-1's): under the split note drone I, from it up drone
+# II. par0 drone I's pitch, par21 drone II's (cents); the loop starts each pass from where the recording began
+plainstart
+notips
+set 0 4500
+set 21 5700
+tap PLAY
+wait 1000
+tap REC
+expect loop 1
+wait 500
+midi 90 30 64
+midi 80 30 00
+wait 1000
+midi 90 2B 64
+midi 80 2B 00
+wait 500
+midi 90 4C 64
+midi 80 4C 00
+wait 500
+expect par0 4300
+expect par21 7600
+tap REC
+expect loop 2
+# the pass's start: back where the recording began
+wait 250
+expect par0 4500
+expect par21 5700
+# 0.5 s in: drone I's first note, 1.5 s: its second, 2 s: drone II's
+wait 500
+expect par0 4800
+wait 1000
+expect par0 4300
+expect par21 5700
+wait 500
+expect par21 7600

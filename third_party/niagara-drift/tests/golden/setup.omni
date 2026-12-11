@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): Setup 1, 2 and MIDI (v0.3; Sync on MIDI since 0.4): Sync off on a running clock (the Swell back on
+# its own Rate), on again; Tune at 432 Hz, then 0.1 Hz steps with SEL; its pages' screens. Rendered by this branch and
+# by main (a new script: listed, then compared from the next PR on). Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+pressure w2 0
+pressure w3 0
+pressure w4 0
+pressure w5 0
+pressure w6 0
+pressure w7 0
+pressure w8 0
+pressure w9 0
+pressure w10 0
+pressure w11 0
+notips
+tap PLAY
+wait 1500
+tap GLO
+wait 300
+clock 120 1
+wait 3000
+wav setup.wav
+wait 4000
+shot setup1.png
+page 17
+spin K1 1
+wait 6000
+spin K1 1
+wait 4000
+page 11
+wait 80
+wait 300
+spin K2 -8
+wait 3000
+press SEL
+spin K2 3
+release SEL
+wait 3000
+shot setup2.png
+clock 0
+wait 2000
+wavstop

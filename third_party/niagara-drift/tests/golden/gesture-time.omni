@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): Gesture time and the gestures' header (0.4, Evan 2026-11-25): the
+# readout as a factor ("12x slower", "as set", "4x faster"); a gesture held and let go at x12, the header showing it
+# while it moves (the sound as main's); after the recording, SELECT while a gesture key is held latches it where it's
+# turned to (main's SELECT moves the LFO rate there), the header letting it go 2 s after it arrives. Not a test of its
+# own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 1500
+spin PRESET -50
+wait 100
+shot readout-slower.png
+wait 1600
+spin PRESET 50
+wait 100
+shot readout-as-set.png
+wait 1600
+spin PRESET 50
+wait 100
+shot readout-faster.png
+wait 1600
+spin PRESET -100
+wait 1600
+wav gesture-time.wav
+key w15 down
+wait 5000
+shot held.png
+key w15 up
+wait 6000
+wavstop
+spin PRESET 50
+wait 1600
+key w12 down
+spin SELECT 35
+wait 100
+shot select-amount.png
+key w12 up
+wait 3000
+shot arrived.png
+wait 2100
+shot latched-gone.png
+tapkey w12
+wait 4000

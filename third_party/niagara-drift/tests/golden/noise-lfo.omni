@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the drone's cutoff send on its noise engine (0.4, row 30(b); Evan,
+# 2026-11-29, picked from renders): Filtered's Clock and Particle's Density move with the drone's cutoff, so the noise
+# breathes with it. Drone I at level 30, its noise at 160, the cutoff send at 85 on a 10 s triangle (the Swell and Drift
+# off): Filtered 12 s, then Particle 12 s. A shot of Noise in each, the picture as the noise is heard
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+tapkey w0
+tap PLAY
+wait 1500
+set 71 0
+set 55 0
+set 52 0
+set 32 0
+set 11 30
+set 47 90
+set 48 1
+set 16 1
+set 17 85
+set 19 160
+set 121 1
+wait 3000
+expect par121 1
+page 3
+wav noise-lfo.wav
+wait 6000
+shot noise-dark.png
+wait 6000
+set 121 2
+wait 6000
+shot particle-dark.png
+wait 6000
+expect par121 2
+wavstop

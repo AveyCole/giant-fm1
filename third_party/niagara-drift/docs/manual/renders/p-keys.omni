@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A recipe's render (tools/make_manual.py --renders): from P1, headphones, Pitch lock off, Scene time 0; MIDI notes on
+# channel 1, Notes on Split at C4 (a new FM-1's): keys below C4 tune drone I, from C4 up drone II.
+# "# @" marks the listening times (tools/make_manual.py --times).
+plainstart   # a new FM-1 on the sound before 0.4 started on P1: the render as picked
+notips
+phones 1
+set 74 0
+set 71 0
+tapkey w0
+tap PLAY
+wait 2500
+page 17
+wait 400
+wav p-keys.wav
+# @ P1 Niagara: drone I on D3, drone II on A3
+wait 3000
+# @ A2, below the split: drone I goes down to it and stays
+midi 90 2D 64
+wait 300
+midi 80 2D 00
+wait 4700
+# @ E4, from the split up: drone II goes up to it
+midi 90 40 64
+wait 300
+midi 80 40 00
+wait 1200
+shot p-keys-0.png
+wait 3500
+# @ F2 with the left hand, C5 with the right: a new chord, nothing held
+midi 90 29 64
+midi 90 48 64
+wait 300
+midi 80 29 00
+midi 80 48 00
+wait 6700
+wavstop

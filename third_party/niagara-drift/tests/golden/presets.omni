@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): each preset, 10 s on its own (P1-P8 on the Presets bank, P9-P16 on its second, SEL + G5). Rendered by this branch and by main;
+# a change that keeps the sound gives the same samples. Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+pressure w2 0
+pressure w3 0
+pressure w4 0
+pressure w5 0
+pressure w6 0
+pressure w7 0
+pressure w8 0
+pressure w9 0
+pressure w10 0
+pressure w11 0
+notips
+set 71 14
+tap PLAY
+wait 1500
+tapkey w0
+wait 1000
+wav preset-01.wav
+wait 10000
+wavstop
+tapkey w1
+wait 1000
+wav preset-02.wav
+wait 10000
+wavstop
+tapkey w2
+wait 1000
+wav preset-03.wav
+wait 10000
+wavstop
+tapkey w3
+wait 1000
+wav preset-04.wav
+wait 10000
+wavstop
+tapkey w4
+wait 1000
+wav preset-05.wav
+wait 10000
+wavstop
+tapkey w5
+wait 1000
+wav preset-06.wav
+wait 10000
+wavstop
+tapkey w6
+wait 1000
+wav preset-07.wav
+wait 10000
+wavstop
+tapkey w7
+wait 1000
+wav preset-08.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w0
+wait 1000
+wav preset-09.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w1
+wait 1000
+wav preset-10.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w2
+wait 1000
+wav preset-11.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w3
+wait 1000
+wav preset-12.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w4
+wait 1000
+wav preset-13.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w5
+wait 1000
+wav preset-14.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+tapkey w6
+wait 1000
+wav preset-15.wav
+wait 10000
+wavstop
+press SEL
+tapkey w15
+release SEL
+press SEL
+tapkey w7
+release SEL
+wait 1000
+wav preset-16.wav
+wait 10000
+wavstop

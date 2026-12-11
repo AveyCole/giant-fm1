@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Modified by Tristano Suriani for Blue Hare (2026): see AUTHORS.md
 // fm1backup.js against a simulated device: 7-bit packing, CRC, manifest checks, a full capture,
 // validation before the first write, restore order (live music last) and abort on a failed chunk.
-import { BACKUP_IDS, BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, bkManifest, readBackup, captureBackup, restoreBackup } from "./fm1backup.js";
+import { BACKUP_IDS, BACKUP_IDS_8, BACKUP_CMD, bkU32, bkR32, bkPack, bkUnpack, bkCrc, bkManifest, readBackup, captureBackup, restoreBackup } from "./fm1backup.js";
 
 let fails = 0;
 const ok = (c, what) => { console.log(`${what.padEnd(72)} ${c ? "ok" : "FAIL"}`); if (!c) fails++; };
@@ -15,13 +16,14 @@ const b = rnd(1000, 1);
 ok(bkUnpack(bkPack(b), b.length).every((v, i) => v === b[i]), "backup: 7-bit pack / unpack round trip");
 ok(throws(() => bkUnpack([...bkPack(b.subarray(0, 14)), 0], 14)), "backup: trailing bytes refused");
 
-/* a device: objects by id, sample slots, the order of writes */
+/* a device: objects by id, the order of writes */
 function device(objs, opt = {}) {
   const d = { objs: new Map(objs), log: [], staged: null };
   d.request = async ([cmd, a]) => {
     if (cmd === BACKUP_CMD.LIST) {
-      const out = [1, 0, BACKUP_IDS.length];
-      for (const id of BACKUP_IDS) { const v = d.objs.get(id) || new Uint8Array(0); out.push(id, ...bkU32(v.length), ...bkU32(v.length ? bkCrc(v) : 0)); }
+      const ids = opt.ids || BACKUP_IDS;
+      const out = [1, 0, ids.length];
+      for (const id of ids) { const v = d.objs.get(id) || new Uint8Array(0); out.push(id, ...bkU32(v.length), ...bkU32(v.length ? bkCrc(v) : 0)); }
       return out;
     }
     if (cmd === BACKUP_CMD.GET) {
@@ -41,7 +43,6 @@ function device(objs, opt = {}) {
       if (op === 2) { const s = Uint8Array.from(d.staged.bytes); const rc = bkCrc(s) === d.staged.crc ? 0 : 2; if (!rc) { d.objs.set(id, s); d.log.push(id); } return [op, id, rc]; }
       if (op === 3) { d.log.push(`abort ${id}`); return [op, id, 0]; }
     }
-    if (cmd === 11 || cmd === 12 || cmd === 13 || cmd === 14) { if (cmd === 13 || cmd === 14) d.log.push(32 + a[0]); return [a[0], 0]; }
     throw new Error(`unexpected ${cmd}`);
   };
   return d;
@@ -64,8 +65,19 @@ const damaged = JSON.parse(JSON.stringify(file)); damaged.objects[6].crc ^= 1;
 ok(await athrows(() => restoreBackup(target.request, damaged)) && target.log.length === 0, "backup: restore validates every byte before the first write");
 await restoreBackup(target.request, file);
 const order = target.log.filter((x) => typeof x === "number");
-ok(order.at(-1) === 0 && order.at(-2) === 1 && order.indexOf(2) < order.indexOf(1), "backup: restore order: projects, banks, samples, settings, live music last");
+ok(order.at(-1) === 0 && order.at(-2) === 1 && order.indexOf(2) < order.indexOf(1), "backup: restore order: projects, banks, settings, live music last");
 ok([0, 1, 2, 6].every((id) => target.objs.get(id).every((v, i) => v === objs.find((o) => o[0] === id)[1][i])), "backup: restored objects equal the source");
+{   /* (Blue Hare, TRACKS 8) 25 objects: the song's chunks 4..15 as ids 10..21, restored after 2..5 in order */
+  const big = [[0, rnd(10, 9)], [1, rnd(1200, 3)], ...[2, 3, 4, 5, 10, 11].map((id, i) => [id, rnd(3840, 20 + i)])];
+  const d8 = device(big, { ids: BACKUP_IDS_8, maxId: 21 }), f8 = await captureBackup(d8.request, "TEST8");
+  const t8 = device([], { ids: BACKUP_IDS_8, maxId: 21 });
+  await restoreBackup(t8.request, f8);
+  const o8 = t8.log.filter((x) => typeof x === "number");
+  ok(f8.objects.length === 25 && readBackup(JSON.stringify(f8)).objects.length === 25 &&
+     [2, 3, 4, 5, 10, 11].every((id) => t8.objs.get(id).every((v, i) => v === big.find((o) => o[0] === id)[1][i])) &&
+     o8.indexOf(5) < o8.indexOf(10) && o8.indexOf(10) < o8.indexOf(11) && o8.at(-1) === 0,
+    "backup: 8 tracks: 25 objects, the song's chunks 4.. as ids 10..21, restored whole and in order");
+}
 {   /* the FM6 patch bank (id 8) and the archives of firmware before it (11 objects, no id 8) */
   ok(BACKUP_IDS.length === 13 && file.objects.some((o) => o.id === 8) && file.objects.some((o) => o.id === 9),
     "backup: 13 objects: id 8 (the retired FM6 bank, empty) and id 9 (the user presets' FM6 patches)");
@@ -99,6 +111,12 @@ ok([0, 1, 2, 6].every((id) => target.objs.get(id).every((v, i) => v === objs.fin
   const to103b = device([]);
   await restoreBackup(to103b.request, newFile);
   ok(to103b.objs.get(9).every((v, i) => v === patches[i]), "backup: a 1.0.3 archive restores id 9");
+}
+{   /* 1.5: no user sample slots: an archive's sample objects are never sent (a sample command is an error here) */
+  const lean = device([]);
+  const res = await restoreBackup(lean.request, file);
+  ok(!lean.log.some((x) => x >= 32) && lean.log.at(-1) === 0 && res.skipped.length === 0,
+     "backup: the (empty) sample objects skipped, the rest restored");
 }
 const failing = device([], { failChunk: 2 });
 ok(await athrows(() => restoreBackup(failing.request, file)) && failing.log.includes("abort 2") && !failing.log.includes(0), "backup: a refused chunk aborts that object and stops before the live music");

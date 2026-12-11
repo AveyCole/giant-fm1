@@ -1,11 +1,33 @@
-# Felucca licensing
+# Licensing: Blue Hare and Felucca
+
+Blue Hare is a fork of Felucca by Leo Kuroshita (Hügelton Instruments), developed by Tristano Suriani. Both are
+under the same licence, below. [AUTHORS.md](AUTHORS.md) says whose work is whose; this file covers the licences.
+Most of this file is Felucca's own licensing text. Blue Hare's part is the section "Blue Hare: Tristano
+Suriani's work".
 
 Felucca is free software, licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`, full text in `LICENSE`). That covers the code and its own assets. A few
 bundled or ported parts keep their own licences; they are listed below, and their licence
 texts are in `LICENSES/`.
 
-Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments (Felucca)
+Copyright (C) 2026 Tristano Suriani (Blue Hare's additions and changes)
+
+## Blue Hare: Tristano Suriani's work
+
+Blue Hare's additions are GPL-3.0-only, as Felucca is. The new files carry
+`Copyright (C) 2026 Tristano Suriani (Blue Hare)`. Felucca files that Blue Hare changed keep Leo Kuroshita's
+copyright line, followed by `Modified by Tristano Suriani for Blue Hare (2026)`. That line is the notice of
+modification GPL-3.0 section 5(a) asks for, and git history records the changes themselves.
+
+| What | Licence | Where |
+| --- | --- | --- |
+| Engine ids and distributions | GPL-3.0-only | `firmware/baseline/engine_ids.h`, `tools/gen_dist.py`, `distributions/` |
+| The engines WAVE, BYTE, WEST, HOOVER, SPEECH, FMPERC, KARPLUS, VOSIM, PARTICLE, CHAOS, SID, DUBSIREN, DUBSIREN8 (SIREN8), DUBCHORD, BLISS, WASP, MODAL, VECTOR, ECHOES, GLITCH, DARK, HONKS, RAZOR, GUTS, SLAG, VENOM, WAR, CHOKE, RUST, DRILL, ANVIL, SCREAM, FLUIDS, SCRATCH, ABYSS, SHRED, KIT, BREAKS, RISERS, LINNKIT, STRINGS, FLOOR, NEBULA, CANYON, CHIPKIT, SANDSTORM; the native image's reverbs | GPL-3.0-only | `firmware/baseline/eng_*.c` and `archive/engines/` (the list in AUTHORS.md), `firmware/baseline/fx_native.c`, `tools/gen_wavetables.py`, `tools/gen_speech.py`, `tools/speech/` |
+| Changes to Felucca's files | GPL-3.0-only (the files stay Leo Kuroshita's) | the files marked "Modified by Tristano Suriani" |
+
+Blue Hare's engines contain no third-party code. They are original implementations of published techniques; the
+references are in AUTHORS.md.
 
 ## What is GPL-3.0-only
 
@@ -16,10 +38,9 @@ Every file in this tree that carries an `SPDX-License-Identifier: GPL-3.0-only` 
 - the web pages (installer, editor, the browser emulator `web/emu/`) and their tests: `web/` (not the Fukiai and DotGothic16 fonts, below)
 - the host tests: `tests/`
 
-Three source files are ports and keep the licence of their originals:
-`firmware/src/phys_dsp.c` (DaisySP, MIT), `firmware/src/phys_symp.c` (Rings, MIT) and
-`firmware/src/fm6_core.c` (msfa, Apache-2.0). The firmware built with them is GPL-3.0-only as
-a whole.
+One source file is a port and keeps the licence of its original: `firmware/baseline/shared/phys_dsp.c` (DaisySP, MIT).
+The firmware built with it is GPL-3.0-only as a whole. (Blue Hare removed the engines PHYS and FM6, and with them
+the ports of Rings and msfa.)
 
 You may use, study, change and share Felucca under the GPL. If you distribute Felucca, or
 firmware derived from it, you must also give your recipients its complete corresponding
@@ -32,10 +53,7 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 | What | Licence | Where |
 | --- | --- | --- |
 | Felucca: firmware, tools, web pages, tests | GPL-3.0-only | `LICENSE` |
-| The PHASE engine's waveforms: a C port of the oscillator of CrispyZebra (<https://github.com/hugelton/CrispyZebra>) | GPL-3.0 | `firmware/src/eng_phase.c` |
-| The DRUM voices and kit | GPL-3.0-only | `firmware/src/drum_voice.c`, `firmware/src/eng_drum.c` |
-| The Hügelton Sample Pack: Felucca's drum sounds, made by `tools/gen_waves.py`, from which the SLICE engine's BREAK is built (not CC0) | GPL-3.0-only | `tools/gen_waves.py` |
-| The controls picture | GPL-3.0-only | `docs/controls.jpg` |
+| The DRUM engine's lanes and General MIDI map (the engine itself removed by Blue Hare) | GPL-3.0-only | `archive/engines/drum_map.c` |
 | The Fukiai icon font (<https://github.com/hugelton/Fukiai>): the firmware's icons (rasterised at build time by `tools/gen_aa_icons.py`) and the web editor's | MIT | `web/fukiai.ttf`, `LICENSES/MIT-Fukiai.txt`, `web/FUKIAI-LICENSE.txt` |
 
 ## Third-party material
@@ -43,13 +61,11 @@ All by Hügelton Instruments (Leo Kuroshita), in this tree:
 | What | Licence | Where |
 | --- | --- | --- |
 | Inter Tight font by The Inter Project Authors: the UI text, rasterised into the firmware at build time (`tools/gen_aa_font.py`; the generated tables are not offered as a font, and the font declares no Reserved Font Name) | SIL OFL 1.1 | `assets/fonts/InterTight[wght].ttf`, `LICENSES/OFL-InterTight.txt` (also `assets/fonts/OFL.txt`) |
-| Instrument samples (Versilian Studios VSCO-2 Community Edition, VCSL): the SAMPLE sets, also the SLICE engine's PIANO (the PIANO set's middle C) | CC0 1.0 | `assets/samples-cc0/`, provenance in `ATTRIBUTION.txt` there |
-| DaisySP by Electrosmith, Corp and Emilie Gillet (<https://github.com/electro-smith/DaisySP>): the PHYS engine's modal and string models and the resonator, ported to fixed point | MIT | `firmware/src/phys_dsp.c`, `LICENSES/MIT-DaisySP.txt` |
-| Rings by Emilie Gillet (<https://github.com/pichenettes/eurorack>): the PHYS engine's sympathetic strings, ported to fixed point | MIT | `firmware/src/phys_symp.c`, `LICENSES/MIT-Rings.txt` |
-| msfa by Google Inc. and Pascal Gauthier, from Dexed (<https://github.com/asb2m10/dexed>): the FM6 engine's synthesis, ported to integer C (Dexed itself is GPL-3.0; only msfa is used; the FM6 factory patches are Felucca's own) | Apache-2.0 | `firmware/src/fm6_core.c`, `LICENSES/Apache-2.0-msfa.txt` |
-| klattsch by Tony Gies (<https://github.com/tgies/klattsch>): design reference for the VOICE engine; no code copied. Formant data from Klatt (1980) / Hillenbrand et al. (1995) | MIT (klattsch) | credit only |
+| DaisySP by Electrosmith, Corp and Emilie Gillet (<https://github.com/electro-smith/DaisySP>): the modal resonator (PHYS's, now MODAL's and ANVIL's), ported to fixed point | MIT | `firmware/baseline/shared/phys_dsp.c`, `LICENSES/MIT-DaisySP.txt` |
 | X0X by charlesvestal (<https://github.com/charlesvestal/fm1-x0x>), a Felucca fork: the design of the browser emulator (the worklet, the device clock driven by its audio, the exports); its files credit it in their headers | GPL-3.0 | `web/emu/` |
 | DotGothic16 font by The DotGothic16 Project Authors (<https://github.com/fontworks-fonts/DotGothic16>): the browser emulator's knob labels, served with its page (cut to printable ASCII; the font declares no Reserved Font Name) | SIL OFL 1.1 | `web/emu/fonts/DotGothic16-subset.woff`, `LICENSES/OFL-DotGothic16.txt` (also `web/emu/fonts/OFL.txt`) |
+| DPF, the DISTRHO Plugin Framework, by Filipe Coelho (<https://github.com/DISTRHO/DPF>): the plugin's VST3, AU and CLAP wrappers, built into the plugin (archived; a git submodule, not copied into this tree) | ISC | `archive/plugin/dpf`, `LICENSES/ISC-DPF.txt` |
+| The CLAP headers by Alexandre Bique (<https://github.com/free-audio/clap>), as DPF carries them: the plugin's CLAP format and its test (archived) | MIT | `archive/plugin/dpf/distrho/src/clap`, `LICENSES/MIT-CLAP.txt` |
 | JieLi AC79 SDK by JieLi Technology: three of its files go into every `.fwsc` package (below); none are in this tree | Apache-2.0 | `LICENSES/Apache-2.0.txt` |
 
 On the device, HOME held > ABOUT opens the information screen; turning PRESETS scrolls on into

@@ -1,0 +1,53 @@
+# The drones' engines are saved with the sound (0.4, ledger 74): a scene brings back each drone's engine and its
+# Harmonics (par117, 118 the engines, 0 ours; par119, 120 the Harmonics); par71 Scene time (0: 0.1 s)
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 0
+# bank 1 (a new FM-1 starts on the Presets, which are fixed)
+press SEL
+tapkey w8
+release SEL
+tap PLAY
+wait 1000
+expect par117 0
+expect par119 50
+set 117 2
+set 118 5
+set 119 30
+set 120 80
+press SAVE
+tapkey w0
+release SAVE
+wait 300
+set 117 0
+set 118 0
+set 119 50
+set 120 50
+wait 300
+tapkey w0
+wait 2000
+expect par117 2
+expect par118 5
+expect par119 30
+expect par120 80
+# a scene saved with our oscillators takes them back; a Preset (P1, made before the engines) ours too
+set 117 0
+set 118 0
+press SAVE
+tapkey w1
+release SAVE
+wait 300
+tapkey w0
+wait 2000
+expect par117 2
+tapkey w1
+wait 2000
+expect par117 0
+expect par118 0
+set 117 3
+press SEL
+tapkey w14
+release SEL
+tapkey w0
+wait 2000
+expect par117 0

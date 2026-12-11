@@ -1,0 +1,12 @@
+{
+  "what": "Two drones you play by shaping them, from a glowing hum to harsh, self-oscillating sound: virtual-analog waves or six Mutable Instruments Plaits engines, with Rings strings ringing in sympathy. Presets for instant textures, macros to play over them, and an LFO, Swell and Drift that keep them moving.",
+  "author": "Evan Yerburgh",
+  "kinds": [
+    "synth"
+  ],
+  "play": "https://evanyerburgh.github.io/niagara-drift/",
+  "cheat": "https://evanyerburgh.github.io/niagara-drift/cheatsheet/niagara-drift-cheatsheet.pdf",
+  "image": "docs/img/card.png",
+  "color": "#FF2A2A",
+  "sounds": "licensed: Mutable Instruments Plaits wavetables, MIT"
+}

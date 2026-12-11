@@ -1,24 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-// The browser build (build/emu/felucca.wasm, web/emu/felucca_web.c) in Node, as the worklet runs it. After X0X's
+// Modified by Tristano Suriani for Blue Hare (2026): see AUTHORS.md
+// The browser build (build/emu/bluehare.wasm, web/emu/bluehare_web.c) in Node, as the worklet runs it. After X0X's
 // tests/host/emu_test.mjs (charlesvestal/fm1-x0x, GPL-3.0).
-//   node web/emu/emu_test.mjs build/emu/felucca.wasm [NATIVE.f32]
-// Checks: it boots (splash, then HOME on the screen, the HOME LED; the power-on LED sweep under the splash, over by
+//   node web/emu/emu_test.mjs build/emu/bluehare.wasm [NATIVE.f32]
+// Checks: the page's script parses; it boots (splash, then HOME on the screen, the HOME LED; the power-on LED sweep under the splash, over by
 // 1 s), a held key sounds and lights its LED, PLAY
 // starts the sequencer (PLAY's green LED), a user preset saved from the panel (SAVE, OCT+, OCT+) reaches the flash,
-// and the flash sectors kept as the page keeps them bring it back in a fresh instance; the same gestures twice
+// and the flash sectors kept as the page keeps them bring it back in a fresh instance; ARP plays GEN and stops it; the same gestures twice
 // give the same audio (deterministic), with NATIVE.f32 (web/emu/native_check.c) the native build's, bit for bit.
-// Then the cost: 1 s of a heavy song (FM6, PHYS, GRAIN chords, DRUM) against real time (BENCH_MAX, default 0.5:
+// Then the cost: 1 s of a heavy song (VOSIM, KARPLUS, WAVE chords, KIT) against real time (BENCH_MAX, default 0.5:
 // fails above half of real time on this machine).
 import fs from "fs";
 import { storeSectors, restoreSectors } from "./worklet.js";
 
-const wasmPath = process.argv[2] || "build/emu/felucca.wasm", nativePath = process.argv[3];
+const wasmPath = process.argv[2] || "build/emu/bluehare.wasm", nativePath = process.argv[3];
 const bytes = fs.readFileSync(wasmPath);
 const B = { FX: 0, SCL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, OCTDN: 12, OCTUP: 13 };
 const EN = { SELECT: 0, ALGO: 1, PRESETS: 2, K1: 3, K2: 4, K3: 5, K4: 6 };
 let fails = 0;
 const check = (what, ok) => { console.log(`emu: ${what.padEnd(76)} ${ok ? "ok" : "FAIL"}`); if (!ok) fails++; };
+
+{   /* (Blue Hare) the page's own script parses: a syntax error there leaves Switch on dead, the wasm fine */
+  const { spawnSync } = await import("child_process"), os = await import("os"), path = await import("path");
+  const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "emu-")), "page.mjs");
+  let bad = "";
+  for (const src of scripts) {
+    fs.writeFileSync(tmp, src);
+    const r = spawnSync(process.execPath, ["--check", tmp], { encoding: "utf8" });
+    if (r.status) bad += r.stderr.split("\n").slice(0, 5).join("\n");
+  }
+  check(`index.html: its ${scripts.length} script(s) parse`, scripts.length > 0 && !bad);
+  if (bad) console.log(bad);
+}
 
 async function device(saved) {
   const { instance } = await WebAssembly.instantiate(bytes, {});
@@ -67,6 +83,7 @@ const splash = colours(a.screen());
 }
 a.render(800);
 check("  over by 1 s (~0.70 s)", a.ex.web_anim_levels() === 0);
+a.render(2000);                                                 // (2026-10-18: Niglio's splash, 2.4 s)
 const home = a.screen();
 check(`boots: the splash, then HOME (${colours(home)} colours), the HOME LED lit`,
       splash > 1 && colours(home) > 4 && (a.ex.web_lit_buttons() >> B.HOME & 1) === 1);
@@ -93,6 +110,19 @@ check("PLAY: the sequencer runs, PLAY's green LED", a.ex.web_playing() === 1 && 
 a.tap(B.PLAY);
 a.render(300);
 check("PLAY again stops it", a.ex.web_playing() === 0);
+a.render(3000);                                               // (2026-10-23) ARP: the arpeggiator plays a held key
+a.peak = 0;
+a.tap(B.ARP);
+a.render(200);
+a.ex.web_keys(1 << 7);                                        // (C4 held: the arp steps it)
+a.render(3000);
+const genPeak = a.peak;
+a.ex.web_keys(0);
+a.tap(B.ARP);
+a.render(6000);
+a.peak = 0;
+a.render(500);
+check(`ARP: the arpeggiator plays a held key (peak ${genPeak.toFixed(3)}); ARP again stops it (then ${a.peak.toFixed(4)})`, genPeak > 0.02 && a.peak < genPeak / 10);
 a.ex.web_buttons(1 << B.FX);                                  // #119: FX held, its map: the effects breathe
 a.render(800);
 const brK = a.ex.web_breath_keys(), brB = a.ex.web_breath_buttons(), litK = a.ex.web_lit_keys();
@@ -103,7 +133,7 @@ check("FX held: its button and the effects' keys breathe, none lit; let go: noth
       a.ex.web_breath_keys() === 0 && a.ex.web_breath_buttons() === 0);
 { // the page's breathing peaks against the firmware's (hal/fm1_input.h FM1_LED_BREATH_PK / _LO, /256 of lit): the
   // colour at 50 % between the dark and the lit one by the LED's share, gamma-encoded (sRGB), within 0.06
-  const html = fs.readFileSync(new URL("./index.html", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("./shell.css", import.meta.url), "utf8");   // (2026-10-19: the instrument's own)
   const hal = fs.readFileSync(new URL("../../firmware/hal/fm1_input.h", import.meta.url), "utf8");
   const pk = (n) => +hal.match(new RegExp(`#define ${n} (\\d+)u`))[1] / 256;
   const srgb = (x) => x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055;
@@ -166,6 +196,6 @@ for (let i = 0; i < 3; i++) {
   best = Math.min(best, performance.now() - t0);
 }
 const ratio = best / 1000, max = +(process.env.BENCH_MAX || 0.5);
-check(`1 s of the heavy song (FM6 PHYS GRAIN chords + DRUM) in ${best.toFixed(1)} ms: ${(ratio * 100).toFixed(1)} % of real time`, ratio < max);
+check(`1 s of the heavy song (VA and VOSIM chords + KIT) in ${best.toFixed(1)} ms: ${(ratio * 100).toFixed(1)} % of real time`, ratio < max);
 console.log(fails ? `emu: ${fails} FAILED` : "emu: all ok");
 process.exit(fails ? 1 : 0);

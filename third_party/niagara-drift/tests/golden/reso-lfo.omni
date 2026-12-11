@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the filter LFO on the resonance, moved by how much it rings (0.4, ledger
+# 30(b)(ii); Evan 2026-11-29: "moving the resonance doesn't change the sound much", then "sounds better with the fix").
+# Drone I alone, a saw, cutoff 500 (600 Hz), Reso 25, a 20 s triangle on resonance at depth 50, then 100, 20 s each;
+# then the route switched to the cutoff and back (the switch's crossfade). The Swell, Drift and effects held
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+classic
+notips
+set 71 0
+set 74 0
+set 52 0
+set 55 0
+set 75 50
+set 62 0
+set 63 0
+set 32 0
+set 1 67
+set 7 500
+set 8 250
+set 16 1
+set 17 50
+set 18 1
+set 47 80
+set 48 1
+wav reso-lfo.wav
+tap PLAY
+wait 20000
+set 17 100
+wait 20000
+set 18 0
+wait 4000
+set 18 1
+wait 4000
+wavstop

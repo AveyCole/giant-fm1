@@ -15,6 +15,7 @@ extern const Firmware FW_AMB;
 extern const Firmware FW_LOOM;
 extern const Firmware FW_MELODEE;
 extern const Firmware FW_OBERVAVE;
+extern const Firmware FW_NIAGARA;
 extern const Firmware FW_FOMNI;
 extern const Firmware FW_GLITCHBOX;
 extern const Firmware FW_MEOW1;
@@ -28,14 +29,12 @@ extern const Firmware FW_GOLANA;
 extern const Firmware FW_WAVELOOP;
 extern const Firmware FW_CESARI;
 extern const Firmware FW_SIMORGH;
-extern const Firmware FW_FELMPE;
 extern const Firmware FW_MINITONE;
 extern const Firmware FW_MAKU;
 extern const Firmware FW_PELUCCO;
 extern const Firmware FW_TUNA;
 extern const Firmware FW_YANFEI;
 extern const Firmware FW_PATRICKTRONICS;
-extern const Firmware FW_FM1T1;
 extern const Firmware FW_TRIBE;
 extern const Firmware FW_DUB1;
 extern const Firmware FW_LCD4;
@@ -57,6 +56,7 @@ const Firmware *const g_firmwares[] = {
 	&FW_MELODEE,
 	&FW_OBERVAVE,
 	&FW_FOMNI,
+	&FW_NIAGARA,
 	&FW_GLITCHBOX,
 	&FW_MEOW1,
 	&FW_BYTEMANIA,
@@ -69,14 +69,12 @@ const Firmware *const g_firmwares[] = {
 	&FW_WAVELOOP,
 	&FW_CESARI,
 	&FW_SIMORGH,
-	&FW_FELMPE,
 	&FW_MINITONE,
 	&FW_MAKU,
 	&FW_PELUCCO,
 	&FW_TUNA,
 	&FW_YANFEI,
 	&FW_PATRICKTRONICS,
-	&FW_FM1T1,
 	&FW_TRIBE,
 	&FW_DUB1,
 	&FW_LCD4,

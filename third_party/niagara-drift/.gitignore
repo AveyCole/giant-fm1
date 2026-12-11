@@ -1,0 +1,8 @@
+build/
+.DS_Store
+__pycache__/
+*.o
+.venv/
+
+# the owner's own notes for Claude (CLAUDE.md, the project's, is in git)
+/CLAUDE.local.md

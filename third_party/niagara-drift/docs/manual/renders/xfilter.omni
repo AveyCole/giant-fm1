@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A recipe's render (tools/make_manual.py --renders): from P3, headphones, Pitch lock off, Scene time 0.
+# "# @" marks the listening times (tools/make_manual.py --times).
+plainstart   # a new FM-1 on the sound before 0.4 started on P1: the render as picked
+notips
+phones 1
+set 74 0
+set 71 0
+tapkey w2
+tap PLAY
+wait 2500
+wav xfilter.wav
+# @ P3 Ethership as it starts: Formant voices through band-pass filters
+wait 1500
+# @ F#5 on Cutoff: drone I's sound moves drone II's filter, at audio rate: drone II growls and shimmers
+set 42 1   # tapkey b10 at its moment (a list key waits for its taps since 0.4)
+wait 89
+tap LFO
+tap LFO
+page 7
+wait 2500
+shot xfilter-0.png
+# @ X-mod up: the growl deepens into a buzzing, vocal edge
+turn K4 45 80
+wait 5000
+# @ Drone I's pitch moved (Pitch): the growl changes its grain
+tap HOME
+tap HOME
+expect view 1
+turn K1 5 300
+wait 4000
+shot xfilter-1.png
+wavstop

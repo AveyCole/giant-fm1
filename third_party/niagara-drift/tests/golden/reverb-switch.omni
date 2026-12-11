@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the reverb's type switched by hand while a drone holds (ledger 149),
+# mix 60, Length 30, the Swell, the LFOs, Drift and Movement still. Shimmer to Chorus hall (on main the right side came
+# up 4-6 dB for a few seconds), then Hall to Room (up 4-5 dB from 2 s on), then Cathedral to Chorus hall (a burst of
+# +7). The level keeper holds the wet where it was for what goes in, for twice the decay time, then lets it go to the
+# new type's own over 4 s. Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 55 0
+set 14 0
+set 17 0
+set 35 0
+set 38 0
+set 52 0
+set 75 0
+tap PLAY
+set 63 60
+set 64 4
+wait 20000
+wav reverb-switch.wav
+wait 2000
+set 64 3
+wait 14000
+set 64 1
+wait 10000
+set 64 0
+wait 14000
+set 64 2
+wait 10000
+set 64 3
+wait 12000

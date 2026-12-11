@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): FX's two pages (the Types page folded in, Evan 2026-10-28). Delay
+# at rest, KNOB 4 in two halves (Dly mix, "+ SEL Type"); SEL + KNOB 4 turning the delay's type, its lower half lit
+# and only Mix dim; Reverb with its type on KNOB 3 and "+ SEL Into" under Rev mix, then SEL + KNOB 4 turning what
+# goes into it. Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 2000
+tap FX
+page 13
+wait 2000
+shot delay-rest.png
+press SEL
+page 14
+spin K2 1
+page 13
+wait 300
+shot delay-sel.png
+page 14
+spin K2 -1
+page 13
+release SEL
+wait 2000
+spin K2 5
+wait 300
+shot delay-mix.png
+tap FX
+page 14
+wait 2000
+shot reverb-rest.png
+press SEL
+spin K4 1
+wait 300
+shot reverb-sel.png
+spin K4 -1
+release SEL

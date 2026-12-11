@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): a scene's switches fading over a third of the glide at a short Morph
+# (Evan, 2026-11-26: at Morph 0 they snapped mid-glide, "suddenly louder ... something dropping out"): P1 to P6 and
+# back at Morph 0, Scene time ~3.2 s (the Swell, Cross-mod, drone II's filter mode switching on the way). Not a test
+# of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w5 0
+notips
+phones 1
+set 71 0
+tapkey w0
+wait 1000
+tap PLAY
+wait 6000
+set 70 0
+set 71 32
+wait 100
+wav scene-switch-fade.wav
+wait 2000
+tapkey w5
+wait 8000
+tapkey w0
+wait 8000
+wavstop

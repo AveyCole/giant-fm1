@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
-// Felucca in an AudioWorklet: felucca.wasm is the whole FM-1 firmware against a simulated FM-1
-// (web/emu/felucca_web.c). Each render quantum asks it for 128 frames, which runs the device's clock forward;
+// Blue Hare in an AudioWorklet: bluehare.wasm is the whole FM-1 firmware against a simulated FM-1
+// (web/emu/bluehare_web.c). Each render quantum asks it for 128 frames, which runs the device's clock forward;
 // between quanta the page's input goes in and, about 30 times a second (4 when the page is hidden), the screen,
 // the lights and any changed flash go out. After X0X's web/emu/worklet.js (charlesvestal/fm1-x0x, GPL-3.0).
 
@@ -30,7 +30,7 @@ export const HOLD_MS = 24;
 
 if (typeof registerProcessor === "function") {
   const clock = globalThis.performance ? () => globalThis.performance.now() : () => Date.now();
-  class Felucca extends AudioWorkletProcessor {
+  class BlueHare extends AudioWorkletProcessor {
     constructor() {
       super();
       this.ex = null;
@@ -71,6 +71,40 @@ if (typeof registerProcessor === "function") {
       else if (m.type === "master") ex.web_master(m.value | 0);
       else if (m.type === "midi") ex.web_midi(m.data[0] | 0, m.data[1] | 0, m.data[2] | 0);
       else if (m.type === "visible") this.period = m.on ? 1 / 30 : 1 / 4;
+      else if (m.type === "call") this.call(m);
+    }
+
+    // (Blue Hare, the sound design studio) the page's calls of the wasm's exports, in order, between two render
+    // quanta: each {fn, args, str, ret}; str is written to stu_buf() before the call (ASCII), ret reads the result:
+    // "str" a C string at it, ["i16" | "i32" | "u8", n] n values at it, else the number. One reply with them all
+    call(m) {
+      const ex = this.ex, out = [];
+      try {
+        for (const c of m.calls) {
+          const f = ex[c.fn];
+          if (typeof f !== "function") throw new Error("no export " + c.fn);
+          if (c.str !== undefined) {
+            const b = new Uint8Array(ex.memory.buffer, ex.stu_buf(), 256), s = String(c.str).slice(0, 255);
+            for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 0x7F;
+            b[s.length] = 0;
+          }
+          const r = f(...(c.args || []));
+          if (c.ret === "str") {
+            const b = new Uint8Array(ex.memory.buffer, r >>> 0, 256);
+            let s = "";
+            for (let i = 0; i < 256 && b[i]; i++) s += String.fromCharCode(b[i]);
+            out.push(s);
+          } else if (Array.isArray(c.ret)) {
+            const T = { i16: Int16Array, i32: Int32Array, u8: Uint8Array }[c.ret[0]];
+            out.push(Array.from(new T(ex.memory.buffer, r >>> 0, c.ret[1])));
+          } else {
+            out.push(r);
+          }
+        }
+        this.port.postMessage({ type: "ret", id: m.id, values: out });
+      } catch (err) {
+        this.port.postMessage({ type: "ret", id: m.id, error: String(err && err.message || err) });
+      }
     }
 
     publish() {
@@ -136,5 +170,5 @@ if (typeof registerProcessor === "function") {
       return true;
     }
   }
-  registerProcessor("felucca", Felucca);
+  registerProcessor("bluehare", BlueHare);
 }

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The partners' intervals in a scene's glide (0.4, Evan 2026-11-26: they stepped through every interval between, heard
+# as notes): each slides from one to the other in pitch, its knob showing the nearer. P5 (drone I's partner -Oct, II's
+# Oct) to P3 (I's M3 just, II's 5th just) at Scene time 31 (~2.9 s); par3 drone I's Interval, par24 drone II's
+# (0 -Oct, 9 M3 just, 13 5th just, 14 Oct)
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 0
+tapkey w4
+wait 300
+tap PLAY
+wait 1000
+expect par3 0
+expect par24 14
+set 71 31
+wait 100
+tapkey w2
+# a third of the way: still the nearer, the one it left (it went 1, 2, 3 .. one at a time)
+wait 900
+expect par3 0
+expect par24 14
+# past half way: the one it's going to
+wait 1000
+expect par3 9
+expect par24 13
+wait 1500
+expect par3 9
+expect par24 13

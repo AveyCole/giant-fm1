@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the LFO on an engine (0.4, row 30(b); Evan, 2026-11-29, version C of
+# three renders): drone I's LFO on "wave" moves its engine's first knob and, a quarter cycle on, its second, so the two
+# circle. Drone I alone (drone II silent, the Swell, Drift and the filter LFO off, the cutoff open), a 10 s triangle on
+# LFO I at depth 70: Wavetable 15 s (Row and Column), then Additive 15 s (Peak and Shape), knobs 1 and 2 at 50
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 71 0
+tapkey w0
+wait 300
+# P1's Strings and noise (0.4) off, the drones at their old levels: drone I's engine alone, as before
+set 112 0
+set 19 0
+set 40 0
+set 11 84
+set 32 68
+tap PLAY
+wait 1500
+set 55 0
+set 52 0
+set 7 850
+set 32 0
+set 16 0
+set 34 0
+set 117 5
+set 1 50
+set 2 50
+set 48 1
+set 47 90
+set 13 1
+set 14 70
+set 15 1
+wait 3000
+expect par117 5
+wav engine-lfo.wav
+wait 15000
+set 117 1
+wait 15000
+expect par117 1
+wavstop

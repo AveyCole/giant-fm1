@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): a scene's glide eased (Evan, 2026-11-26, "I prefer the eased
+# glide"): the values leave slowly, move fastest half way and settle into the scene. P1 to P6 and back, Pitch lock
+# off (drone II climbs just over an octave: the glide's shape heard as a slide), Scene time ~7.8 s. Not a test of its
+# own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w5 0
+notips
+phones 1
+set 71 0
+tapkey w0
+wait 1000
+tap PLAY
+wait 6000
+set 74 0
+set 71 40
+wait 100
+wav scene-ease.wav
+wait 2000
+tapkey w5
+wait 12000
+tapkey w0
+wait 12000
+wavstop

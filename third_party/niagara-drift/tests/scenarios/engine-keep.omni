@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# An engine comes back as it was left (Evan, 2026-11-30: "Keep my settings"): the first time it's landed on, its start
+# (ui.c PL_START); played, left and picked again, the Harmonics, Wave and Width it had; each drone its own, until
+# power-off. X-Wave keeps its own wave and width as before.
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 1500
+tap EDIT
+wait 300
+expect par1 67
+# drone I to Analog (one click from Wave): its start, 50 / 50 / 50
+press SEL
+spin K1 1
+release SEL
+wait 2500
+expect par117 3
+expect par119 50
+expect par1 50
+expect par2 50
+# the hand changes it
+set 119 52
+set 1 30
+set 2 20
+wait 200
+# on to Wavetable: its start
+press SEL
+spin K1 1
+release SEL
+wait 2500
+expect par117 5
+expect par119 50
+expect par1 50
+# back to Analog: as left
+press SEL
+spin K1 -1
+release SEL
+wait 2500
+expect par117 3
+expect par119 52
+expect par1 30
+expect par2 20
+# back to Wave: its own saw
+press SEL
+spin K1 -1
+release SEL
+wait 2500
+expect par117 0
+expect par1 67
+# drone II never played Analog: its start
+press SEL
+spin K3 1
+release SEL
+wait 2500
+expect par118 3
+expect par120 50
+expect par22 50
+# after a power-off, the starts again
+reboot
+tap PLAY
+wait 1500
+tap EDIT
+wait 300
+press SEL
+spin K1 1
+release SEL
+wait 2500
+expect par117 3
+expect par1 50
+expect par2 50

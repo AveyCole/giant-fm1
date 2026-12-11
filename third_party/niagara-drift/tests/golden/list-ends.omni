@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): lists with ends wait for the hand (0.4, Evan 2026-11-29): Partner's
+# interval and, on a MIDI clock, the Swell's Division, the delay's note and Scene bars show their list in the popup and
+# take the choice 0.6 s after the hand rests, stopping at their ends. P7 Sonar; drone I's interval two clicks up
+# (Unison, +m3, +m3 just: the sound holds Unison until the hand rests), drone II's three clicks from +Oct, past its end
+# (+Oct+5 just); the interval on LMY named by the Tuning, the just twins skipped (+m3 just to +M3, then +4th, +5th);
+# then a clock at 120 BPM and the three clock lists a click each
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+phones 1
+set 71 0
+set 74 0
+tapkey w6
+tap PLAY
+wait 1500
+wav list-ends.wav
+page 8
+wait 1000
+spin K1 1
+wait 120
+shot partner-1.png
+spin K1 1
+wait 120
+shot partner-2.png
+expect par3 5
+wait 700
+expect par3 7
+wait 2000
+spin K3 1
+spin K3 1
+spin K3 1
+wait 120
+shot partner-end.png
+expect par24 14
+wait 700
+expect par24 16
+wait 300
+set 110 7
+wait 100
+spin K1 1
+wait 120
+shot partner-lmy.png
+expect par3 7
+wait 700
+expect par3 8
+spin K1 1
+spin K1 1
+wait 120
+shot partner-lmy-2.png
+wait 700
+expect par3 12
+wait 1300
+clock 120
+wait 3000
+page 12
+wait 300
+spin K1 -1
+wait 120
+shot swell.png
+wait 1500
+page 14
+wait 300
+spin K2 1
+wait 120
+shot details.png
+wait 1500
+page 10
+wait 300
+spin K3 1
+wait 120
+shot setup1.png
+wait 1000
+wavstop

@@ -1,0 +1,206 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* What the drone engine costs: host instructions per 44.1 kHz sample, counted by the kernel
+ * (proc_pid_rusage ri_instructions, macOS; the method and the device estimate are Felucca's
+ * tests/regress.c and drum_test.c: about 1.7 % of the FM-1's audio budget per 100 host instructions a
+ * sample, the ratio of Felucca's PHYS engine measured on the device). Each case renders 0.5 s to settle,
+ * then 2 s counted. For scale: FoMni's engine at its busiest (strings, chord and rhythm), which runs on the
+ * FM-1, measured ~1,875 the same way (~32 %).
+ *   drone_cost            prints the table; fails if a case is over its limit
+ *   drone_cost N          renders case N only (for valgrind, below) */
+#include <stdio.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <time.h>
+#ifdef __APPLE__
+#include <libproc.h>
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+#include "drone.h"
+
+#define DEVICE_PCT_PER_INSTR 0.017            /* % of the device's audio budget per host instruction a sample */
+
+static uint64_t instr_now(void)
+{
+#ifdef __APPLE__
+    struct rusage_info_v4 ri;
+    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&ri))
+        return ri.ri_instructions;
+#endif
+    return 0;
+}
+
+static uint64_t ns_now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
+}
+
+typedef void (*render_fn)(int32_t *, uint32_t, uint32_t);
+__attribute__((noinline))                     /* valgrind counts inside it (below) */
+static double cost(render_fn f, double *ns)
+{
+    static int32_t buf[2 * 256];
+    const uint32_t blocks = (uint32_t)(2.5f * DR_SR / 256.0f), settle = (uint32_t)(0.5f * DR_SR / 256.0f);
+    uint64_t i0 = 0, t0 = 0;
+    uint32_t b;
+    for (b = 0; b < blocks; b++) {
+        if (b == settle) {
+            i0 = instr_now();
+            t0 = ns_now();
+        }
+        f(buf, 256, 3277);
+    }
+    *ns = (double)(ns_now() - t0) / ((blocks - settle) * 256.0);
+    return i0 ? (double)(instr_now() - i0) / ((blocks - settle) * 256.0) : 0.0;
+}
+
+static void drone(int partners, int voices, int heavy)   /* voices: how many drones sound (the rest off) */
+{
+    int g;
+    dr_init();
+    dr_set(P_FADE, 0);
+    for (g = 0; g < DR_NGROUPS; g++) {
+        dr_set(DR_GP(g, GP_PARTNER), partners);
+        if (g >= voices)
+            dr_voice(g, 0);
+        if (heavy) {
+            dr_set(DR_GP(g, GP_MIX), 50);
+            dr_set(DR_GP(g, GP_DRIVE), 100);
+            dr_set(DR_GP(g, GP_RESO), 100);
+            dr_set(DR_GP(g, GP_WAVE), 85);        /* between saw and square: both computed */
+            dr_set(DR_GP(g, GP_OLFO_DEPTH), 50);  /* both LFO routes on, the LFO on the X-WAVE */
+            dr_set(DR_GP(g, GP_OLFO_DEST), DR_TO_XWAVE);
+            dr_set(DR_GP(g, GP_FLFO_DEPTH), 50);
+            dr_set(DR_GP(g, GP_NOISE), 30);       /* the noise, coloured (six shelves a sample) */
+            dr_set(DR_GP(g, GP_NCOLOR), 100);
+        }
+    }
+    if (heavy) {                                  /* and the links: cross-mod (a filter update a sample), sync */
+        dr_set(P_XMOD, 1);
+        dr_set(P_SYNC, 1);
+        dr_set(P_PLINK, 1);
+        dr_set(P_PULSE, 1);                      /* and the pulse (a cosine a sample) */
+        dr_set(P_DLY_MIX, 50);                   /* and the delay with its LFO, into the chorus hall */
+        dr_set(P_DLY_LFO_DEPTH, 50);
+        dr_set(P_REV_TYPE, 3);
+    }
+    if (heavy > 1) {                              /* the worst case: everything above, with the feedback, the
+                                                   * character, Drift, stereo, rate mod, Wander, Age and the gestures in */
+        dr_set(P_FEEDBACK, 100);
+        dr_set(P_CHAR, 100);
+        dr_set(P_DRIFT, 100);
+        dr_set(P_WIDTH, 100);
+        dr_set(P_LFO_RMOD, 50);
+        dr_set(P_DLY_REPEATS, 90);
+        dr_set(P_REV_MIX, 80);
+        dr_set(P_WANDER, 100);
+        dr_set(P_AGE, 100);
+        dr_set(P_DLY_DRIVE, 60);                 /* the drive after the delay (v0.3) */
+        for (g = 0; g < DR_NGEST; g++)            /* every gesture in but Clean (which takes things away) */
+            if (g != DR_G_CLEAN)
+                dr_gesture(g, 1000);
+    }
+    dr_play(1);
+}
+
+static int bad;
+static void report(const char *name, double ipc, double ns, double limit)
+{
+    int over = limit > 0.0 && ipc > limit;
+    if (ipc > 0.0)
+        printf("  %-50s %6.0f instr/sample  ~%4.1f %% device  (%5.1f ns host)%s\n", name, ipc,
+               ipc * DEVICE_PCT_PER_INSTR, ns, over ? "  OVER LIMIT" : "");
+    else
+        printf("  %-50s  no instruction counter on this host (%5.1f ns)\n", name, ns);
+    bad += over;
+}
+
+/* the cases, in the table's order */
+static const char *const names[] = {
+    "drone stopped (silence)",
+    "1 drone, no partner",
+    "1 drone with its partner",
+    "2 drones with partners (defaults)",
+    "everything: blends, LFOs, links, pulse, delay, reverb",
+    "worst case: + feedback, character, drift, macros, drive",
+    "the same, Cross-mod on pitch (cross-FM)",
+    "the same, Cross-mod on the output (Snarl)",
+    "the same, the reverb Shimmer (v0.3)",
+    "worst case + the strings (0.4; here the job runs in place)",
+    "the strings, the drones stopped (the job alone, ringing on)",
+    "worst case + the strings + both drones' engines and noises (0.4)",
+};
+#define NCASES ((int)(sizeof names / sizeof names[0]))
+
+static void setup(int c)
+{
+    switch (c) {
+    case 0: drone(1, 2, 0); dr_play(0); dr_panic(); break;
+    case 1: drone(0, 1, 0); break;
+    case 2: drone(1, 1, 0); break;
+    case 3: drone(1, 2, 0); break;
+    case 4: drone(1, 2, 1); break;
+    case 5: drone(1, 2, 2); break;
+    case 6: drone(1, 2, 2); dr_set(P_XMOD, DR_XMOD_FM); break;   /* cross-FM (v0.3) */
+    case 7: drone(1, 2, 2); dr_set(P_XMOD, DR_XMOD_OUT); break;  /* Snarl (v0.3) */
+    case 8: drone(1, 2, 2); dr_set(P_REV_TYPE, 4); break;         /* Shimmer: the octave in the reverb's loop */
+    case 9: drone(1, 2, 2); dr_set(P_ST_MIX, 70); break;           /* the strings: on the FM-1 the second core's job */
+    case 10: drone(1, 2, 0); dr_set(P_ST_MIX, 70); dr_play(0); break;   /* ... ringing on silence (denormals) */
+    case 11:                                  /* 0.4 at its heaviest: each drone on an engine (Plaits' String machine,
+                                               * the costliest) and its noise on Particle (the costlier), the strings
+                                               * on: on the FM-1 the second core's job, four engines */
+        drone(1, 2, 2);
+        dr_set(P_ST_MIX, 70);
+        dr_set(P_PL_ENG_0, 2);
+        dr_set(P_PL_ENG_1, 2);
+        dr_set(P_NZ_SRC_0, DR_NZ_PARTICLE);
+        dr_set(P_NZ_SRC_1, DR_NZ_PARTICLE);
+        break;
+    }
+}
+
+/* the limit: the engine's worst case under ~40 % of the device, leaving the rest for the delay, the
+ * reverb and the UI */
+static double limit(int c) { return c == 4 ? 2350.0 : 0.0; }
+/* THE SECOND CORE's (0.4): the strings' job, its own instructions a sample (case 9 less case 5, which run the same
+ * drones), under ~45 % of the second core (it measured 36 % on the FM-1, 2026-11-16); the rest stays free */
+#define ST_JOB_LIMIT 2650.0
+
+/*   drone_cost N   only case N, for counting under valgrind (Linux has no instruction counter):
+ *   valgrind --tool=callgrind --toggle-collect=cost* drone_cost N   counts the 2.5 s cost() renders */
+int main(int argc, char **argv)
+{
+    double ns, ipc;
+    int c;
+    if (argc > 1) {
+        c = atoi(argv[1]);
+        if (c < 0 || c >= NCASES)
+            return 2;
+        setup(c);
+        cost(dr_render, &ns);
+        printf("%s\n", names[c]);
+        return 0;
+    }
+    printf("drone cost, host instructions per 44.1 kHz sample (device estimate 1.7 %% per 100):\n");
+    {
+        double worst = 0.0, strings = 0.0;
+        for (c = 0; c < NCASES; c++) {
+            setup(c);
+            ipc = cost(dr_render, &ns);
+            report(names[c], ipc, ns, limit(c));
+            if (c == 5)
+                worst = ipc;
+            if (c == 9 && ipc > 0.0 && worst > 0.0)   /* the job's own, as the second core runs it */
+                report("  the strings' job alone (the second core's share)", ipc - worst, 0.0, ST_JOB_LIMIT);
+            if (c == 9)
+                strings = ipc;
+            if (c == 11 && ipc > 0.0 && strings > 0.0)   /* the engines' (their job, and CPU0 reading their rings);
+                                               * no limit until the FM-1's stress test sets one (the CPU plan, step 1) */
+                report("  the four engines (the second core's job, mostly)", ipc - strings, 0.0, 0.0);
+        }
+    }
+    printf(bad ? "drone cost: OVER LIMIT\n" : "drone cost: ok\n");
+    return bad ? 1 : 0;
+}

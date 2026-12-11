@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the black keys answer in the popup (0.4, Evan 2026-11-29: "All black
+# keys"), as the knobs of choices and OCT do: the key's name as SEL's key map names it, the choice white, its neighbors
+# gray (an on / off key the other once); LFO reset keeps its banner, the sub not heard its hint. P7 Sonar on Space:
+# Partner I, Sub I (not heard: the hint above), Pitch lock, X-mod, Hard sync; on Mods the LFO keys: Osc LFO I, Osc to I,
+# LFO reset
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 74 0
+set 71 0
+tapkey w6
+tap PLAY
+wait 1500
+tap FX
+wait 2000
+tapkey b0
+wait 150
+shot partner.png
+wait 3000
+tapkey b1
+wait 150
+shot sub.png
+wait 3000
+tapkey b3
+wait 150
+shot plock.png
+wait 3000
+tapkey b10
+wait 150
+shot xmod.png
+wait 3000
+tapkey b9
+wait 150
+shot sync.png
+wait 3000
+page 7
+wait 300
+tapkey b0
+wait 150
+shot otap.png
+wait 3000
+tapkey b1
+wait 150
+shot odest.png
+wait 3000
+tapkey b4
+wait 150
+shot reset.png

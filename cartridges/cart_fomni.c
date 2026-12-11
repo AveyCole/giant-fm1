@@ -3,7 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cart_api.h"
+#ifdef CART_WEB   /* (another FoMni-style emulator: Niagara Drift) */
+#include CART_WEB
+#else
 #include "../third_party/fm1-fomni/web/emu/omni_web.c"
+#endif
 
 static int16_t clip16(float v) { v *= 32767.0f; return (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
 

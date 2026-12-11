@@ -1,11 +1,22 @@
-# Felucca editor protocol (SysEx over USB-MIDI)
+# Blue Hare editor protocol (SysEx over USB-MIDI)
 
-The firmware side is `firmware/src/editor.c`. Commands 1-15, track selection, dumps, step reads
-and parameter writes (27, 29, 30, 31) were checked on hardware. `tests/editor_test.c` also exercises the real C
+This is Felucca's protocol, by Leo Kuroshita. Blue Hare (Tristano Suriani) changed it in 1.5: the tracker's
+commands, the engine ids and their count, the distribution tag, and the removal of the step sequencer's and the
+samples' commands. Those parts are marked 1.5. Whose work is whose: [AUTHORS.md](../AUTHORS.md).
+
+**Blue Hare without Felucca's engines:** ANALOG, FM6, PHASE, LOFI, VOICE, TRIO, WHEEL, PHYS, NOISE and DRUM are
+gone, their ids (0, 2, 3, 5, 6, 7, 9, 10, 11, 12) retired like 1, 4, 8, 13 and 27: `INFO` names them `-`, a
+`PRESET` / `G_ENGSEL` of one plays the first engine's first preset, `UP_PUT` of one is refused. With FM6 went its
+commands (68..71, 74..77: no reply), its INFO tags (`46`, `50`, `56`: not sent; an editor steps over them when an
+older firmware sends them) and the backup's FM6 objects (ids 8 and 9: always listed empty; a `BACKUP_PUT` of either is
+taken and ignored, rc 0, so an older archive still restores). The sections on FM6 below describe Felucca's firmware.
+
+The firmware side is `firmware/os/editor.c`. Commands 1-15, track selection, dumps, step reads
+and parameter writes (27, 29, 30, 31) were checked on hardware. `tests/os/editor_test.c` also exercises the real C
 handler, malformed transfers and stop timeouts against simulated flash. User-preset
 flash writes and live pushes (16-26, 32) have host coverage; that does not establish
 their hardware behavior. The step chance byte, motion (64) and the full backup (65-67) have host
-coverage only (`tests/editor_test.c`, `tests/backup_test.c`, `web/test_backup.mjs`).
+coverage only (`tests/os/editor_test.c`, `tests/os/backup_test.c`, `web/test_backup.mjs`).
 
 **v3 (four tracks):** the device has four tracks, each a synth part (since 1.0; before it, track 4
 was a GM drum track: see "Track 4 since 1.0" below). One
@@ -31,7 +42,8 @@ tagged capability blocks for these (see `INFO`).
 **MENU settings (1.0.4):** `MENU_DESC` (72) and `MENU_SET` (73) read and set the device's MENU settings, described
 by the device (see "MENU settings" at the end); INFO advertises them with `4E 01 count`. 1.0.5: a `MENU_DESC` reply
 ends with the item's tab on the device (index and name), after the bytes 1.0.4 sent. 1.3: item 23 HOME (DISPLAY),
-appended (`4E 01 24`).
+appended (`4E 01 24`). 1.5: COUNT-IN (id 14) and CHORD ENTRY (id 20) removed, the items after each one index up
+(`4E 01 22`; ids unchanged).
 
 **Ratchet (1.0.5, INFO `52 01 04`):** a step gets a ratchet byte (its hits, 1..4) after its chance: one more byte at
 the end of the step replies, and an optional last byte of a step write (see "Ratchet" below). Nothing else changed.
@@ -60,6 +72,59 @@ ratchet. A song's rows became sections with a slot per track (`SONG` ops 4..7; o
 **1.4.1 (FM6's voice bank; INFO `56 01 32`):** FM6's SLOT (P_E0 + 7) runs to 40: 9..40 = B1..B32, the voices of a
 32-voice bank the editor writes whole (cmds 74..77). Nothing else changed. See "FM6 voice bank (74-77)" below.
 
+**1.5 (the tracker; INFO `58 02 24 64 63 15 00 01`):** the step sequencer is replaced by a tracker (patterns of rows, a
+cell per track and row with an optional chord, an order list, instruments). `TRACKER` (78) reads and writes it and runs its transport;
+`TRACKER_CHANGED` (79) is pushed when the device changes it, with bit 2 of `WATCH`. The step sequencer is gone from the
+firmware, code and data: `STEP_GET` (6), `STEP_SET` (7), `TRACK_STEP` (30) and `MOTION` (64) get no reply, whatever
+they carry, and `STEP_CHANGED` (26) is never pushed. INFO's NSTEP byte is 0 and it sends none of `52 01`, `4C 01`,
+`41 01`, `54 01` (the steps' ratchet, locks, motion, nudge) or `57 01`; CHAIN_ROWS (16) and `4D 01 64 01` stay where
+they were, meaning nothing now: an editor finds the tags after them by their place. `SONG` (33)
+answers an empty song (a set or a start refused with rc 1, a stop still stops). `UP_GET` / `UP_PUT` keep their layout:
+a user preset's stored pattern is still read and written (and kept in flash), but the device never plays one, and
+`UP_STORE` stores an empty one. `PROJECT` saves and loads the one song whatever the slot. See "1.5: the tracker (78,
+79)" below.
+
+**Blue Hare, 2026-10 (the tracker removed):** the tracker is gone too; the sequencer is a placeholder (the device's
+SEQ page says TODO). `TRACKER` (78) gets no reply, `TRACKER_CHANGED` (79) is never pushed, INFO no longer ends with
+the `58` tag, and `WATCH` does not take bit 2 (7 answers 3). `PROJECT` keeps the tracks' sounds and their places in
+the mix (WIDTH, LOW CUT, DUCK, PAN MODE), no song. The MENU's CLICK is OFF / ON (REC, while a track was armed, is
+gone: there is no recording) and STEP PREVIEW (id 19) is gone: MENU_DESC lists 21 items. `TRACK`'s armed byte is
+always 0. The arpeggiator is gone too: track parameters 17..24 (ARP and ARP 2) are inert (`-`, 0..0; a stored
+value loads as 0), their ids kept. The section on the tracker below describes what 1.5 had.
+
+**1.5 (engines):** the engine byte everywhere (`INFO`'s names, `DUMP` / `RELOAD` / `TRACK`, `PRESET`, `NAMES`,
+`G_ENGSEL`, `UP_*`, `FAV_*`, the tracker's instruments, projects) is the engine's **id**, fixed for good: NENGINES (in
+`INFO`) is the number of ids, 54, the same in every build. Forty engines are appended: 14 WAVE (wavetables), 15 BYTE
+(bytebeat), 16 WEST (complex oscillator, wavefolder, low-pass gate), 17 HOOVER (PWM saws, sub, bend), 18 SPEECH
+(LPC words), 19 FMPERC (FM percussion), 20 KARPLUS (a plucked string), 21 VOSIM (formant pulse trains), 22
+PARTICLE (grain clouds), 23 CHAOS (chaotic oscillators), 24 SID (the C64 chip's voice), 25 DUBSIREN (a siren with
+its echo), 26 BLISS (FM keyboards), 27 ACID (retired: WASP took its place; its sounds are refused), 28 KIT (a drum kit of FM voices), 29 BREAKS (a
+synthesized breakbeat player), 30 RISERS (build-ups) and 31 DUBSIREN8 (named "SIREN8": names are 8 characters at
+most; DUBSIREN's 8-bit cousin), 32 DUBCHORD (a whole chord in one voice) 33 WASP (two oscillators, a gritty
+multimode filter), 34 MODAL (a modal resonator), 35 VECTOR (vector synthesis), 36 ECHOES (a note and its repeats)
+37 GLITCH (micro-sounds) and FOUNDRY's 38 DARK, 39 RAZOR,
+40 GUTS, 41 SLAG, 42 VENOM, 43 HONKS, 44 WAR, 45 CHOKE, 46 RUST, 47 DRILL, 48 ANVIL, 49 SCREAM,
+50 FLUIDS, 51 SCRATCH, 52 ABYSS, 53 SHRED, and WAREHOUSE's 54 LINNKIT, 55 STRINGS, 56 FLOOR, and the native image's 57 NEBULA, 58 CANYON (no device has them: an editor sees `-`), and CHIP's 59 CHIPKIT, WAREHOUSE's 60 SANDSTORM (SANDSTRM), and (2026-10, Milestone 1) 61 SH101; the user-slot engine of `FAV_GET` / `FAV_SET` is 62 (EID_COUNT: 61 before SH101). DUBSIREN plays on the last track
+alone: a `SET` of `G_ENGSEL` or a `PRESET` of it on another track gives DUBSIREN8 with the same preset. `NAMES`, `DESC` and the rest treat them as any
+engine. `INFO`'s version string carries the distribution after the version ("BLUE HARE v1.5 IDM"; the default: none).
+
+A build holds a set of the engines, its distribution (BUILDING.md "Distributions"); an id it has no engine for is named "-" in `INFO`, `NAMES`
+lists no presets for it, and no track ever plays it:
+
+- **retired ids** (DIGITAL 1, SAMPLE 4, GRAIN 8, SLICE 13: removed in 1.5) are a clean break: `UP_PUT` of one answers
+  rc 1 and a slot stored with one (an older firmware's bank) is listed empty (`UP_LOAD` rc 1); a project with a track on
+  one is refused (`PROJECT` load: LOAD ERROR on the device); a song's instrument of one is dropped (none);
+- **an engine the build leaves out** plays its substitute (`firmware/baseline/engines.c` `EID_SUB`) with the substitute's
+  first preset: a project's track (the rest of its sound as saved), a song's instrument (kept as it is: a build with
+  the engine plays it again); a user preset of one is kept (`UP_LIST` / `UP_GET` / `UP_PUT` as any) but `UP_LOAD`
+  answers rc 1;
+- a `SET` of `G_ENGSEL` or a `PRESET` naming either kind loads the substitute (a retired id: the build's first engine),
+  its first preset; the reply and `DUMP` name the engine it loaded.
+
+There are no user sample slots: `SMP_INFO` answers 0 slots of 0 KiB, `SMP_BEGIN` / `SMP_WRITE` / `SMP_END` get no
+reply, `SMP_ERASE` of slot 0..2 answers rc 0 (an empty slot), and `BACKUP_LIST` reports objects 32..34 empty; the
+editor skips an archive's sample objects when it restores.
+
 ## Framing
 
 A request is `F0 7D 46 4C <cmd> <args...> F7`:
@@ -83,13 +148,13 @@ watches (v2, `WATCH`), the device also sends push frames (cmds 23, 24, 26) at an
 | string | ASCII bytes, ended by a 0 byte |
 | scope | 0 = parameter of the selected track (`P_*`, 0..P_COUNT−1); 1 = global parameter (`G_*`, 0..G_COUNT−1) |
 | track | 0..3: tracks 1..4 (synth parts) |
-| engine byte | 0..NENGINES−1 (firmware before 1.0: NENGINES = its drum track, no engine). The numbers are fixed, new engines are appended: 0 ANALOG, 1 reserved (DIGITAL before 1.0: see below), 2 PHASE, 3 LOFI, 4 SAMPLE, 5 VOICE, 6 TRIO, 7 WHEEL, 8 GRAIN, 9 PHYS, 10 DRUM, 11 NOISE, 12 FM6, 13 SLICE (NENGINES 14; a build with `FELUCCA_SLICE=0` has 13). The device and the editor list them in another order (ANALOG FM6 PHASE LOFI SAMPLE VOICE TRIO WHEEL GRAIN PHYS NOISE SLICE DRUM: `ENGINE_ORDER`); the numbers stay |
+| engine byte | 0..NENGINES−1 (firmware before 1.0: NENGINES = its drum track, no engine). The numbers are fixed, new engines are appended: 0 ANALOG, 1 retired (DIGITAL), 2 PHASE, 3 LOFI, 4 retired (SAMPLE), 5 VOICE, 6 TRIO, 7 WHEEL, 8 retired (GRAIN), 9 PHYS, 10 DRUM, 11 NOISE, 12 FM6, 13 retired (SLICE), 14 WAVE, 15 BYTE, 16 WEST, 17 HOOVER, 18 SPEECH, 19 FMPERC, 20 KARPLUS, 21 VOSIM, 22 PARTICLE, 23 CHAOS, 24 SID, 25 DUBSIREN, 26 BLISS, 27 retired (ACID), 28 KIT, 29 BREAKS, 30 RISERS, 31 DUBSIREN8, 32 DUBCHORD, 33 WASP, 34 MODAL, 35 VECTOR, 36 ECHOES, 37 GLITCH, 38 DARK, 39 RAZOR, 40 GUTS, 41 SLAG, 42 VENOM, 43 HONKS, 44 WAR, 45 CHOKE, 46 RUST, 47 DRILL, 48 ANVIL, 49 SCREAM, 50 FLUIDS, 51 SCRATCH, 52 ABYSS, 53 SHRED, .. 61 SH101 (1.5: NENGINES 49, 31 before DUBSIREN8; 1.0.4 .. 1.4.1: 14, a build with `BLUEHARE_SLICE=0` 13; a retired number is named "-", see 1.5 above). The device and the editor list them in another order (the distribution's order; the default: ANALOG FM6 WAVE WEST HOOVER PHASE LOFI VOICE TRIO WHEEL PHYS NOISE BYTE DRUM); the numbers stay |
 
 The engine parameters are `P_E0..P_E7`: P_COUNT−8 .. P_COUNT−1 (96..103 since 1.2; 91..98 in 1.1), and `INFO` gives `P_E0`.
 Their meaning, range and names depend on the current engine, so re-read `DESC` for them
 after an engine change.
 
-The modulation matrix (the MOD page, `firmware/src/mod.c`) is twelve track parameters at ids 49..60 (since
+The modulation matrix (the MOD page, `firmware/baseline/mod.c`) is twelve track parameters at ids 49..60 (since
 P_COUNT 69): slot k (1..4) is `SRCk`, `DSTk`, `AMTk` at ids 49 + 3 (k − 1) .. 51 + 3 (k − 1).
 
 | id | label | values |
@@ -103,21 +168,10 @@ P_COUNT 69): slot k (1..4) is `SRCk`, `DSTk`, `AMTk` at ids 49 + 3 (k − 1) .. 
 (a factory preset sets all twelve to 0). The modulation never changes the stored values: `GET`,
 `DUMP` and the pushes report what was set.
 
-**DIGITAL (engine 1) was replaced by FM6 (Dexed-based)** in 1.0. The number stays reserved: `INFO` names it
-"-" (a build with `FELUCCA_FM4=1` has DIGITAL back, named "DIGITAL"), `NAMES 1` lists no presets, its EDIT
-descriptors are "-" with DIGITAL's ranges, and no track ever has it. Whatever brings a DIGITAL sound plays it as
-FM6 with a patch converted from its values (`firmware/src/fm4_convert.c`; the patch is the track's own, `FM6_GET`
-reads it, a project keeps it): `SET` of `G_ENGSEL` = 1 (DIGITAL's first preset), `PRESET` 1 k (its preset k),
-`UP_LOAD` of a slot stored with engine 1 (`UP_PUT` still takes engine 1: the record keeps the DIGITAL values, every
-load converts them), projects with DIGITAL tracks (their motion on E1..E8 and ids 61..80 is dropped). The track
-reports engine 12 (FM6) and the FM6 preset that covers the sound. The editor converts DIGITAL patches of library
-files the same way (it equals the firmware's, `test_web.mjs`).
-
-The four FM operator envelopes (the DIGITAL engine's OP1..OP4 ENV and OP LEVEL pages, `eng_digital.c`) are
-twenty track parameters at ids 61..80, five per operator: operator k (1..4) has `ATK`, `DEC`, `SUS`, `REL`,
-`LVL` at ids 61 + 5 (k − 1) .. 65 + 5 (k − 1). Since DIGITAL was retired they are inert: no page and no editor
-layout shows them, only the conversion of a DIGITAL sound reads them (its FM6 tracks hold the defaults). The ids
-and labels stay (library files key values by label).
+**DIGITAL (engine 1)** was replaced by FM6 (Dexed-based) in 1.0 and removed in 1.5 (above). Its four operator
+envelopes are twenty track parameters at ids 61..80, five per operator: operator k (1..4) has `ATK`, `DEC`, `SUS`,
+`LVL`, `REL` at ids 61 + 5 (k − 1) .. 65 + 5 (k − 1). They are inert: no page and no editor layout shows them and
+nothing reads them; the ids and labels stay (the stored layouts, and library files key values by label).
 
 | id | label | fmt, range, default |
 | --- | --- | --- |
@@ -127,11 +181,9 @@ and labels stay (library files key values by label).
 | 64, 69, 74, 79 | REL | TIME, 0..127, 0 |
 | 65, 70, 75, 80 | LVL | PCT, 0..127, 127 |
 
-The defaults change nothing: the sound is the same as before the parameters existed. The master `ENV`
-(ids 1..4) shapes the whole voice; these shape each operator on top of it. Other engines ignore them, and the
-device shows the pages for DIGITAL only. Descriptors are the same for every engine.
+Descriptors are the same for every engine.
 
-The chord keys (SCL > CHORD on the device, `firmware/src/chord.c`) are two track parameters at ids 81, 82:
+The chord keys (SCL > CHORD on the device, `firmware/baseline/chord.c`) are two track parameters at ids 81, 82:
 
 | id | label | values |
 | --- | --- | --- |
@@ -139,7 +191,7 @@ The chord keys (SCL > CHORD on the device, `firmware/src/chord.c`) are two track
 | 82 | VOIC | enum: 0 CLOSE, 1 OPEN (1-5-3), 2 INV1, 3 INV2, 4 +OCT (the root an octave down; a seventh drops its fifth) |
 
 With CHRD on, a key, a MIDI note of that track and so the arp's held notes play the chord (at most 4 notes),
-and live recording writes it into one step; MONO / LEGATO / UNISON play its root; a kit (DRUM, SLICE)
+and live recording writes it into one step; MONO / LEGATO / UNISON play its root; a kit (DRUM)
 ignores it. Both defaults are 0: nothing changes until CHRD is set. They are the track's, like ARP and SCL: a
 sound load (a factory preset, `UP_LOAD`, an audition) keeps them, and motion never records them.
 
@@ -152,13 +204,13 @@ sets them back to 127, user presets and projects store them (older ones load at 
 Other enums that grew: `P_SDIV` (DIV, id 30) has 10 names (1/4, 1/8, 1/16, 1/32, 8T, 16T, 1/2, 1/1, 2BAR,
 4BAR; the first six keep their numbers), `P_AMODE` (id 17) 15 (OFF, UP, DN, UPDN, RND, ORD, REPEAT, and since 1.2 DNUP, UP+8, CONV, DIVG, PINKY, THUMB, WALK,
 CHORD: values 7..14, appended; an editor that knows only 7 names shows the value by `DESC`'s name) and the
-global `G_CLOCK` (id 2, label "CLK") 3 (INT, USB, TRS). `G_MIDI` (id 12) is an enum of USB / TRS that nothing reads.
+global `G_CLOCK` (id 2, label "CLK") 3 (INT, USB, TRS). (Blue Hare, 2026-10) ids 12, 13, 15 and 26 are GEN's, the generative engine on ARP: 12 `G_GPRE` ("GEN", its 8 pieces GARDN .. TIDES; a SET loads the preset's four sounds, tempo and effects), 13 `G_GSCL` ("SCL", the scale names of SCL), 15 `G_GROOT` ("ROOT", F_NOTE 0..11), 26 `G_GMOT` ("MOTN", 0..127, 64 the preset's activity); they were `G_MIDI`, `G_SYNC`, `G_INFO` and `G_DRREV`, inert.
 
 **Retired enum values (aliases).** A value that no longer exists keeps its number, so stored sounds stay valid:
 `DESC` names it like the value it now plays (an alias), the device never holds it (a `SET` of it lands on that value
 and the reply says so) and its knob steps over it. Of a repeated name, the original is the first value when that has
 the name, else the last one with it; an editor should list only the originals and show an alias by its name when
-it ever sees one. Today: SAMPLE SET and GRAIN SRC 1 and 4 (once TRANH, PERC) = 0 PIANO; DRUM KIT (engine 10, E1)
+it ever sees one. Today: DRUM KIT (engine 10, E1)
 1, 2, 3 (once HAND, CYM, H+CYM; 1.0.5) = 6 (66), 5 (10), 8 (77): its names are STD 66 10 77 80 10 66 55 77, the
 device's knob steps STD 80 10 66 55 77. An editor of before 1.0.5 (first of a name = original) offers 66 10 77
 at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device answers with 6 5 8.
@@ -167,39 +219,39 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 
 | cmd | Request args | Reply args |
 | --- | --- | --- |
-| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, then NENGINES engine-name strings, then (v3) NTRK (4), then (v6) CHAIN_ROWS (16), then the tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `46 01 nfactory nbank`, `53 01 3`, (1.0.3) `50 01 3` and (1.0.4) `4E 01 count` (MENU settings; 12, 1.1: 15, 1.2: 17, 1.1.5: 18, 1.2: 23) and (1.0.5) `52 01 4` (ratchet) and (1.1) `4C 01 1` (parameter locks) and (1.2) `41 01 00 01` (128 motion records: two 7-bit bytes, LSB first; `4D 01 64 01` keeps saying 64) and `54 01 16` (a step's nudge, 1/16 of a step) and `57 01 4` (song sections: a slot per track, SONG ops 4..7) and (1.4.1) `56 01 32` (FM6's voice bank: cmds 74..77, SLOT 9..40) (below); older firmware ends earlier |
+| 1 INFO | — | version string, NENGINES, P_COUNT, G_COUNT, NSTEP, P_E0, then NENGINES engine-name strings, then (v3) NTRK (4), then (v6) CHAIN_ROWS (16), then the tagged blocks `55 01 uiCaps`, `4D 01 64 01`, `42 01 3`, `46 01 nfactory nbank`, `53 01 3`, (1.0.3) `50 01 3` and (1.0.4) `4E 01 count` (MENU settings; 12, 1.1: 15, 1.2: 17, 1.1.5: 18, 1.2: 23, 1.3: 24, 1.5: 22, 2026-10: 21) and (1.0.5) `52 01 4` (ratchet) and (1.1) `4C 01 1` (parameter locks) and (1.2) `41 01 00 01` (128 motion records: two 7-bit bytes, LSB first; `4D 01 64 01` keeps saying 64) and `54 01 16` (a step's nudge, 1/16 of a step) and `57 01 4` (song sections: a slot per track, SONG ops 4..7) and (1.4.1) `56 01 32` (FM6's voice bank: cmds 74..77, SLOT 9..40) and (1.5) `58 02 pats rows insts ncmd order-lo order-hi` (the tracker: cmds 78, 79; always the last 8 bytes; gone 2026-10) (below; 1.5 no longer sends `57 01 4`); older firmware ends earlier |
 | 2 GET | scope, id | scope, id, v14 |
 | 3 SET | scope, id, v14 | scope, id, v14 (the value after clamping). Setting global `G_ENGSEL` (id from DESC label "ENG") changes the engine: its defaults, then its first preset (as on the device) |
 | 4 DUMP | — | engine, preset, then P_COUNT × v14 (the selected track), then G_COUNT × v14 (globals) |
 | 5 DESC | scope, id | scope, id, fmt, min v14, max v14, def v14, label string, unit string, then for an enum (fmt 8) one name string per value (at most 24; firmware before the matrix: at most 16) |
-| 6 STEP_GET | index 0..NSTEP−1 | index, n (0..4 notes), note0..note3, time (0 NOTE, 1 TIE, 2 REST), flags (1 accent, 2 slide), vel, then (v5) hits (3 bytes, below), then (v7) chance 0..100, then (`52 01`) ratchet 1..4, then (`54 01`, 1.2) nudge + 8 (0..15: −8..+7 sixteenths of the step) |
-| 7 STEP_SET | index, n, note0..3, time, flags, vel [, hits (3 bytes, v5) [, chance 0..100 (v7) [, ratchet 1..4 [, nudge + 8, 0..15 (1.2)]]]] | same as STEP_GET (after the write). Without the hits the step keeps its own; without the chance, the ratchet or the nudge it keeps its own. The chance can only follow the hits, the ratchet the chance, the nudge the ratchet; a nudge byte above 15: no reply, nothing written |
+| 6 STEP_GET (up to 1.4.1; 1.5: no reply) | index 0..NSTEP−1 | index, n (0..4 notes), note0..note3, time (0 NOTE, 1 TIE, 2 REST), flags (1 accent, 2 slide), vel, then (v5) hits (3 bytes, below), then (v7) chance 0..100, then (`52 01`) ratchet 1..4, then (`54 01`, 1.2) nudge + 8 (0..15: −8..+7 sixteenths of the step) |
+| 7 STEP_SET (up to 1.4.1; 1.5: no reply) | index, n, note0..3, time, flags, vel [, hits (3 bytes, v5) [, chance 0..100 (v7) [, ratchet 1..4 [, nudge + 8, 0..15 (1.2)]]]] | same as STEP_GET (after the write). Without the hits the step keeps its own; without the chance, the ratchet or the nudge it keeps its own. The chance can only follow the hits, the ratchet the chance, the nudge the ratchet; a nudge byte above 15: no reply, nothing written |
 | 8 PRESET | engine, preset | engine, preset (applies the preset's sound to the selected track and sends; the steps and the track's own parameters stay, see "Sound loads and undo"). For another track, select it with `TRACK` first |
 | 9 PROJECT | op (0 load, 1 save, 2 query), slot 0..3 | op, slot, used (1/0). Save writes flash: allow ~2 s; it stops the transport first (see "Saves while playing") |
 | 10 NAMES | engine | engine, count, count preset-name strings, then the two edit-page titles |
 | 11 SMP_BEGIN | slot 0..2 | slot, rc (0 ok). Erases the slot's header sector: the slot is empty from now on |
 | 12 SMP_WRITE | slot, offset (3 × 7 bit, LSB first), pack7 data (≤ 256 bytes) | slot, offset, rc: 0 ok, 1 arguments, 2 erase, 3 write, 4 slot in use (send SMP_BEGIN first). Offset ≥ 512 and a multiple of 256; writes go in increasing order (a write at a 4 KiB boundary erases that sector) |
 | 13 SMP_END | slot, pack7 header (480 bytes) | slot, rc: 0 ok, 1 size, 2 header, 3 data CRC, 4 flash, 5 zones |
-| 14 SMP_ERASE | slot | slot, rc (erases the whole slot, ~1 s) |
-| 15 SMP_INFO | — | slots, slot KiB, then per slot: zone count (0 = empty), name string, data KiB |
+| 14 SMP_ERASE | slot | slot, rc (erases the whole slot, ~1 s; 1.5, no sample slots: rc 0 at once for slot 0..2) |
+| 15 SMP_INFO | — | slots, slot KiB, then per slot: zone count (0 = empty), name string, data KiB (1.5, the slots removed: 0 slots, 0 KiB; cmds 11..13 get no reply) |
 | 16 UP_LIST | start, count (1..16) | start, count, total slots, then per slot: used (0/1), engine, name string ("" if unused); 1.2: then one category byte per slot listed (below; 0 if unused) |
 | 17 UP_GET | slot | slot, used, engine, name, P_COUNT × v14, 16 × (note, flags), then (v5) kind (0 a note pattern, 1 a drum grid) and for kind 1 16 × hi; 1.2: then the category |
 | 18 UP_PUT | slot, engine, name, P_COUNT × v14, 16 × (note, flags) [, kind 0 or 1, 16 × hi (v5) [, category (1.2)]] | slot, rc (0 ok, 1 args, 2 flash). Writes flash: allow 1 s |
-| 19 UP_STORE | slot, name | slot, rc. Stores the current sound: engine, parameters, the first 16 sequencer steps as the pattern (TIE steps → flag 4) |
+| 19 UP_STORE | slot, name | slot, rc. Stores the current sound: engine, parameters, the first 16 sequencer steps as the pattern (TIE steps → flag 4; 1.5: an empty pattern) |
 | 20 UP_LOAD | slot | slot, rc (0 ok, 1 empty/invalid). Applies its sound (not its pattern; the steps stay) |
 | 21 UP_ERASE | slot | slot, rc |
-| 22 WATCH | on (0/1; v4: 3 = also `TRACK_CHANGED`) | on (0/1; v4 firmware: 3 when 3 was asked for). While on, the device pushes cmds 23, 24, 26 (and 32 with bit 1) |
+| 22 WATCH | on (0/1; v4: 3 = also `TRACK_CHANGED`; 1.5: bit 2 = also `TRACKER_CHANGED`, e.g. 7) | on with the bits the firmware knows (v4 firmware: 3 when 3 was asked for; 1.5: 7 for 7). While on, the device pushes cmds 23, 24, 26 (and 32 with bit 1, 79 with bit 2) |
 | 23 CHANGED (push) | — | scope, id, v14 |
 | 24 RELOAD (push) | — | engine, preset, then (v3) the selected track |
 | 25 PING | — | 0 |
-| 26 STEP_CHANGED (push) | — | index, then (v3) the selected track |
+| 26 STEP_CHANGED (push; up to 1.4.1) | — | index, then (v3) the selected track |
 
 | cmd (v3) | Request args | Reply args |
 | --- | --- | --- |
 | 27 TRACK | — (query), or track (select it) | selected track, NTRK, then per track: engine byte, preset, level v14, mute (0/1), armed (0/1, live recording) |
 | 28 TRACK_MIX | track (get), or track, level v14 (0..127), mute (set) | track, level v14, mute: the track's `P_LEVEL` and `P_MUTE` |
 | 29 TRACK_DUMP | track | track, engine byte, preset, P_COUNT × v14 (that track's parameters; no globals) |
-| 30 TRACK_STEP | track, index (get), or track, index, n, note0..3, time, flags, vel [, hits (v5) [, chance (v7) [, ratchet [, nudge + 8 (1.2)]]]] (set) | track, index, n, note0..3, time, flags, vel, then (v5) hits, then (v7) chance, then (`52 01`) ratchet, then (`54 01`) nudge + 8 |
+| 30 TRACK_STEP (up to 1.4.1; 1.5: no reply) | track, index (get), or track, index, n, note0..3, time, flags, vel [, hits (v5) [, chance (v7) [, ratchet [, nudge + 8 (1.2)]]]] (set) | track, index, n, note0..3, time, flags, vel, then (v5) hits, then (v7) chance, then (`52 01`) ratchet, then (`54 01`) nudge + 8 |
 
 | cmd (v4) | Request args | Reply args |
 | --- | --- | --- |
@@ -208,38 +260,17 @@ at 1..3 and hides 6 5 8: what it sets still plays the right kit, and the device 
 
 | cmd (v7) | Request args | Reply args |
 | --- | --- | --- |
-| 64 MOTION | track (query); track, 1, on 0/1 (play on / off); track, 2 (clear); track, 3, step, id, v14 (set an event); track, 4, step, id (delete an event or a lock); (1.1) track, 5, step, id, v14 (set a lock); track, 6, step (clear the step's locks; step 127: every step's); track, 7 (query with the kinds); (1.2) track, 8 (every record, with the kinds) | track, rc, on (0/1), count (this track's events and locks), max (64), then count × (step, id, v14); after ops 5..7 (1.1) then count × kind (0 automation, 1 lock), in the same order. 1.2: ops 1..7 list at most the track's first 64 records (count ≤ 64, max 64: as before); op 8 answers track, rc, on, count lo, count hi, max lo, max hi (two 7-bit bytes each, LSB first; max 128), count × (step, id, v14), count × kind |
+| 64 MOTION (up to 1.4.1; 1.5: no reply) | track (query); track, 1, on 0/1 (play on / off); track, 2 (clear); track, 3, step, id, v14 (set an event); track, 4, step, id (delete an event or a lock); (1.1) track, 5, step, id, v14 (set a lock); track, 6, step (clear the step's locks; step 127: every step's); track, 7 (query with the kinds); (1.2) track, 8 (every record, with the kinds) | track, rc, on (0/1), count (this track's events and locks), max (64), then count × (step, id, v14); after ops 5..7 (1.1) then count × kind (0 automation, 1 lock), in the same order. 1.2: ops 1..7 list at most the track's first 64 records (count ≤ 64, max 64: as before); op 8 answers track, rc, on, count lo, count hi, max lo, max hi (two 7-bit bytes each, LSB first; max 128), count × (step, id, v14), count × kind |
 | 65 BACKUP_LIST | — | 1, rc, count (11), then per object: id, size u32, crc u32 |
 | 66 BACKUP_GET | id, offset u32, count lo, count hi (≤ 256) | id, rc, offset u32, count lo, count hi, pack7 data |
 | 67 BACKUP_PUT | op 0 begin: 0, id, size u32, crc u32; op 1 data: 1, id, offset u32, pack7 data; op 2 commit: 2, id; op 3 abort: 3, id | op, id, rc |
 
-Without flash (no flash part found at boot) `SMP_BEGIN`, `SMP_WRITE`, `SMP_END` and `SMP_ERASE` get no
-reply.
-
 **pack7:** groups of up to 7 bytes, each preceded by one byte holding their top bits
 (bit j = bit 7 of byte j). A mask must have at least one following data byte;
 unused mask bits in the last group must be zero. Oversized or incomplete transfers
-are rejected; SMP_WRITE decodes at most 256 bytes, SMP_END exactly 480 bytes.
+are rejected; BACKUP_PUT decodes at most 256 bytes.
 
-**User sample slot** (80 KiB each, SAMPLE engine sets USR1..USR3; reference uploader
-`tools/fm1_sample_upload.py`, slot builder `sampleio.user_slot`; the editor's port of it is
-checked byte for byte by `web/test_web.mjs`): header at 0, ADPCM data at 512.
-
-| Offset | Field |
-| --- | --- |
-| 0 | magic `"FSMP"` (u32 0x504D5346), u16 version 1, u8 zone count 1..16, u8 0 |
-| 8 | name, 8 ASCII bytes (0-padded) |
-| 16 | u32 data length (bytes), u32 CRC-32 (zlib) of the data, 8 bytes 0 |
-| 32 | 16 zones × 28 bytes: u32 off (in the data), n (samples), loop start, loop end, rate (Hz / 44100 × 65536); i16 root × 16 (MIDI note), ADPCM predictor at the loop start; u8 step index at the loop start, lo note, hi note, looped (0/1) |
-
-Data is IMA ADPCM, 4 bit, low nibble first, starting from predictor 0 and step index 0.
-All little endian.
-
-The slot's last 4 KiB sector (offset 0x13000) holds SLICE's slices set by hand on the device (`src/slice_store.c`:
-magic `"SLM1"`, the sample's length and data CRC, the slice starts) when the data leaves it free (at most 77,312
-bytes). An upload writes over it like any other data; a record that is not the slot's sample's is ignored.
-
-`fmt` values (`firmware/src/core.h`):
+`fmt` values (`firmware/baseline/core.h`):
 
 | Value | Name | Value | Name | Value | Name |
 | --- | --- | --- | --- | --- | --- |
@@ -274,11 +305,6 @@ numbered 0..31 (the device shows U01..U32).
   10; E1..E8 {MODEL, TUNE, TONE, DECY, SNAP, ACC, KICK 0..127, PERC 0..127} become {KIT = PERC / 32, TUNE,
   TONE, DECY, SNAP, ACC, KICK 0 PUNCH / 1 ROUND (old ≥ 64), DRV 0}), and `UP_GET` / `UP_LIST` give it so.
   Projects do the same. PHYS's MODEL is 0..3 (MODAL STRNG MEMB SYMP) now.
-- **SAMPLE SET 4** was PERC, the General MIDI drum kit, until 1.0.2. A record of SAMPLE (engine 4) with E1 (SET)
-  = 4, stored then or sent by `UP_PUT`, is the DRUM engine with its default kit: the device rewrites it (engine 10,
-  E1..E8 = DRUM KIT's {0, 64, 70, 64, 64, 100, 0, 0}, the other values and the pattern as they were). Projects
-  and `PRESET` 4 / 4 do the same (a project's track keeps its steps). SET 4 itself stays (`DESC` names it "PIANO":
-  an alias, as SET 1; a `SET` of 4 lands on 0), and USR1..USR3 stay 5..7; GRAIN's SRC 4 plays PIANO.
 - **DRUM KIT 1..3** were HAND, CYM and H+CYM until 1.0.4 (STD with a conga / claves, a cymbal, both). Since 1.0.5
   they play the VA kits 66, 10 and 77, and a record holding one loads as that kit: `UP_GET` / `UP_LOAD` give KIT 6, 5
   or 8 (the record itself is not rewritten). Projects, motion events and `SET` do the same.
@@ -293,7 +319,7 @@ numbered 0..31 (the device shows U01..U32).
   5 KEYS, 6 DRUM, 7 FX, 8 OTHER (append-only; the device's PRESETS > LIST filters by it, its NAME screen sets it).
   `UP_LIST` sends one byte per listed slot after all the slot entries (0 for an empty slot); `UP_GET` ends with it
   (after kind 0, or after kind 1's 16 bytes). A record saved without one (before 1.2, or by an editor that sends none)
-  reports its engine's: 6 DRUM for DRUM and SLICE, else 8 OTHER. `UP_PUT` takes it as one byte after the kind and its
+  reports its engine's: 6 DRUM for DRUM, else 8 OTHER. `UP_PUT` takes it as one byte after the kind and its
   16 bytes (send kind 0 and 16 zeros for a note pattern); 0 stores none, 9 or more is rc 1. An older editor reads up to
   where it knows and ignores the rest; firmware before 1.2 rejects an `UP_PUT` with the category (rc 1), so send it
   only to a device that answers `UP_GET` with it. The device keeps it in a byte of the record no value uses (the
@@ -305,7 +331,7 @@ OCT+ executes the selected action, OCT- goes back. SAVE over a used slot asks
 "OVERWRITE U07?" with OCT+ / OCT-. SAVE uses the automatic name. The PRESETS knob and the SAVE > PRESETS browser continue past the factory presets into the used user
 presets.
 
-**Flash** (`firmware/src/upreset.c`): two storage objects (`OBJ_UPRESET0/1`, A/B sector pairs at
+**Flash** (`firmware/os/upreset.c`): two storage objects (`OBJ_UPRESET0/1`, A/B sector pairs at
 0xDC000..0xDFFFF), 16 records of 192 bytes each, behind a bank header (magic "UPB1", record size,
 slot count; a mismatch reads as an empty bank). A record keeps its layout version (versions 1..5 are read; another: empty)
 and the P_COUNT it was stored with; another count is mapped by count (last 8 values = P_E0..P_E7, the
@@ -390,8 +416,10 @@ grid lives in the steps themselves, so every engine has it:
   NENGINES, no presets (`UP_LOAD` / `UP_STORE` rc 1), its level the global `G_DRLVL`. Drums are now the
   DRUM engine on any part: the first C key is the kick (C2 = 36), notes are GM numbers.
 - The globals `G_DRCH`, `G_DRLVL`, `G_DRREV` (ids 24..26: the old drum track's MIDI channel, level and
-  reverb send) keep their ids, and `G_COUNT` stays 27. `G_DRLVL` and `G_DRREV` are inert: `DESC` gives
-  label "-", range 0..0, and no page shows them. Id 24 (`G_DRCH`, never read since 1.0) is `G_RTYPE`
+  reverb send) keep their ids, and `G_COUNT` stays 27. `G_DRREV` is inert: `DESC` gives label "-", range 0..0,
+  and no page shows it. Id 25 (`G_DRLVL`, inert since 1.0: every song holds 0) is `G_DTYPE` since Blue Hare 1.5:
+  the delay's type, `DESC` label "TYPE", enum CLEAN (0, the delay as before) / TAPE (1) / WORN (2), on the DLY 2
+  page (FX), power-on CLEAN. Id 24 (`G_DRCH`, never read since 1.0) is `G_RTYPE`
   since 1.0: the reverb's model, `DESC` label "TYPE", enum ROOM (0) / SPRING (1) / HALL (2, since 1.2), on the
   REVERB page (FX). The power-on value (`DESC` def) is HALL since 1.2, ROOM before; a project keeps its own, and
   projects of formats before FUN7 load it as ROOM. MIDI channel 10 is no longer special (channels 1..4 play
@@ -435,7 +463,7 @@ grid lives in the steps themselves, so every engine has it:
   (about 10 ms each); with the next piece sent before the reply, every second piece was dropped.
 - **Following the device.** With v2 firmware, `WATCH` and `PING` (above). Older firmware pushes
   nothing (no reply to `PING`): poll `DUMP` about every 300–500 ms while the page is visible.
-- **Port.** The device's MIDI port is named "Felucca" (USB 1209:0001). Updates use the same
+- **Port.** The device's MIDI port is named "Blue Hare" (USB 1209:0001). Updates use the same
   port with other SysEx (the `F0 22 24 35 …` keys, `00 59 …` frames); never send those
   from the editor. Since 1.0 the same USB device also has an audio input ("Felucca",
   44.1 kHz stereo; bcdDevice 3.11; since 1.1 44.1 or 48 kHz, the host's choice, bcdDevice 3.21
@@ -480,10 +508,7 @@ grid lives in the steps themselves, so every engine has it:
   (op, slot, used); a failed PROJECT save gets no reply, allowing the editor to report
   a timeout instead of confirming the previous used slot. The previous slot is kept.
   A pending PLAY or SONG start also prevents a device save.
-- **Published samples.** SMP_END repeated with an identical committed header succeeds without
-  another write or zone scan. A different header is rejected (rc 2) until SMP_BEGIN,
-  so sounding sample voices cannot see their zone table change.
-- **Safety.** `PROJECT` save, sample-slot commands, `UP_PUT` / `UP_STORE` / `UP_ERASE`, and the tagged preference writes below write flash, and only in
+- **Safety.** `PROJECT` save, `UP_PUT` / `UP_STORE` / `UP_ERASE`, and the tagged preference writes below write flash, and only in
   Felucca's own storage; never the app or the update area.
 
 
@@ -658,7 +683,10 @@ in 1/16 of a step) after the locks tag (`4C 01 1`). Firmware without them: 64 re
   and no MIDI CC sets them. 95 `SPRD` (0..127, PCT, default 0: every voice on PAN, as before): a POLY / UNISON
   track's voices alternate left and right of PAN by SPRD / 2 (127: hard left / right); MONO and LEGATO ignore it. It is
   the sound's (a factory preset sets 0, user presets store it) and can be recorded as motion. The engine parameters are
-  96..103. ANALOG's `WAVE` (E0) gained 5 SYNC (OSC 2 hard-synced to OSC 1, DTN its interval, the SHP routings sweep it)
+  96..103. Blue Hare 1.5: id 8, the ENV DEST page's `FX` (read by nothing, on no device page), is `OCT` (-4..4,
+  INT, default 0): the sound's octave, added to every voice's pitch (keys, tracker cells and MIDI alike); on VOICE 3
+  beside SPRD. A factory preset sets it (FMPERC's six kicks -3, every other preset 0), user presets store it, a
+  tracker instrument carries it; a stored value outside -4..4 (an old ENV DEST FX set in the editor) loads as 0. ANALOG's `WAVE` (E0) gained 5 SYNC (OSC 2 hard-synced to OSC 1, DTN its interval, the SHP routings sweep it)
   and 6 SUB (OSC 2 a square an octave below, MIX its level); `DESC` keeps DTN / MIX's labels (the device relabels them).
 - **Nudge:** the byte after the ratchet in `STEP_GET` / `STEP_SET` / `TRACK_STEP` (a change on the device pushes
   `STEP_CHANGED`), nudge + 8 (0..15:
@@ -712,7 +740,7 @@ this firmware sends 3. Requests name objects, never flash addresses.
 | 6, 7 | user preset banks (slots 1..16, 17..32) | the bank's size, or 0 if empty |
 | 8 | the FM6 patch bank of 1.0..1.0.2 (B1..B27). Since 1.0.3 always listed empty (see below) | 3472, or 0 if empty |
 | 9 | the user presets' FM6 patches (1.0.3; `up_fm6.c`: per slot a tag and the packed patch) | 3728, or 0 if none |
-| 32..34 | user sample slots 1..3: header (512 bytes) then ADPCM data | 512 + data length, or 0 if empty |
+| 32..34 | the user sample slots 1..3 until 1.5 (header, then ADPCM data); since 1.5 always listed empty | 0 |
 
 Reading: `BACKUP_LIST` (no arguments) stops the transport, then takes a snapshot of the runtime object and
 answers `1, rc, count` (13 since 1.0.3, 12 with FM6 up to 1.0.2, 11 before) and, per object in the order above, `id, size u32, crc u32` (CRC-32, zlib). The other objects are read as
@@ -720,13 +748,18 @@ they are in RAM or flash. Then `BACKUP_GET` reads an object in pieces: `id, offs
 (count 1..256, LSB first 7 bit pair) answers `id, rc, offset u32, count lo, count hi` and the data as pack7. Check each object's CRC
 against the list; if it differs the device changed, so start again.
 
-Restoring: `BACKUP_PUT` takes ids 0..9 (firmware before 1.0.3: 0..8, id 9 answers rc 1 at begin and nothing is written) (the samples are written with `SMP_BEGIN` / `SMP_WRITE` / `SMP_END`,
-or `SMP_ERASE` for an empty slot). Begin: `0, id, size u32, crc u32`: size is 3840 (FUN10), 3648 (FUN9), 3584 (FUN8) or 3388 (FUN7, FUN6) for id 0,
+Restoring: `BACKUP_PUT` takes ids 0..9 (firmware before 1.0.3: 0..8, id 9 answers rc 1 at begin and nothing is written); an
+archive's sample objects (ids 32..34) are not restored since 1.5 (there are no sample slots). Begin: `0, id, size u32, crc u32`: size is 3840 (FUN10), 3648 (FUN9), 3584 (FUN8) or 3388 (FUN7, FUN6) for id 0,
 the settings record's size for id 1, 3840, 3648, 3584, 3388 or 0 (empty the slot) for ids 2..5, the bank's size or 0 for 6 and 7,
 3472 or 0 for 8 (the FM6 bank: its magic, layout and every byte below 128 are checked), 3728 or 0 for 9 (its magic,
 version and slot count checked; 0 clears the patches). FUN9, FUN8, FUN7 and FUN6 become FUN10 (1.2; firmware before
 1.2 refuses a 3840-byte project at begin, rc 1).
 An archive without id 8 (written before FM6) still restores; the web editor reads all three kinds (11, 12, 13 objects).
+Blue Hare, a build of 8 tracks (a distribution's `TRACKS 8`): the list has 25 objects, ids 10..21 the stored song's
+chunks 4..15 (as 2..5 its 0..3); the web editor reads that kind too, and sends 10..21 after 2..5. `INFO`'s track count
+(after P_E0's v3 byte) is 8 there: `TRACK`, `TRACK_DUMP`, `TRACK_MIX`, `TRACK_PARAM` take tracks 0..7, the tracker's
+`PATTERN` reply holds 8 cells a row and at most 8 rows (its count says how many: ask again from there), `FILTER` 8
+pairs.
 Since 1.0.3 an id 8 with data (an archive of 1.0..1.0.2) is not stored: like the first boot after the update, every FM6
 user preset whose stored SLOT is a B slot (8..34) and has no patch yet gets that bank slot's patch, and id 9 is written.
 So restore ids 6 and 7 before 8 (the web editor does); an empty id 8 is taken and ignored (rc 0). Old archives
@@ -751,7 +784,7 @@ earlier objects restored; the file is still the source.
 `BACKUP_LIST` answers `1, rc, 0` when rc is not 0. `GET` and `PUT` answer id 127 when they got no arguments.
 A `LIST` replaces the snapshot, and a `PUT` begin ends it: a `GET` after a begin gets rc 5.
 
-## FM6 patches (68-71)
+## FM6 patches (68-71; Felucca only: not in Blue Hare)
 
 The FM6 engine (12) plays a 6-operator patch per track; its eight EDIT parameters are macros on top of it
 (ALG 0 = the patch's algorithm, 1..32 another; FB, MLVL, MRAT, MEG, VMOD offsets; DTUN; SLOT). The patch itself
@@ -764,7 +797,7 @@ answers rc 3), bit 1 = user presets carry their patch (target 3; backup id 9). T
 without the tag has the bank and SLOT 0..34 (F1..F8, B1..B27): an editor should not offer the bank either way.
 
 SLOT (P_E0 + 7), since 1.0.3: 0..7 load that factory patch into the track; 8 (OWN) is the track's own patch (what
-a project, a user preset, a converted DIGITAL sound or an FM6_PUT to the track put there). Every such load sets SLOT
+a project, a user preset or an FM6_PUT to the track put there). Every such load sets SLOT
 to F n when the patch is that factory patch unchanged, else OWN, and nothing reloads over it. Setting SLOT from OWN
 to F n keeps the own patch aside; setting it back to OWN brings it back. 1.4.1: 9..40 (B1..B32) load a voice of
 the voice bank (below) the same way; a `SET` to a bank slot without a voice is refused (SLOT goes back to the value
@@ -815,7 +848,7 @@ read too. Pick a voice, edit it, send it to a track (target 0); to keep it, SAVE
 project) on the device. It exports single voices. Its librarian reads and writes a user preset's patch (target 3)
 with the record when the firmware has FM6 v2 bit 1, and keeps it in library files as `fm6` (128 numbers).
 
-## FM6 voice bank (74-77; 1.4.1)
+## FM6 voice bank (74-77; 1.4.1; Felucca only: not in Blue Hare)
 
 32 voices in flash, written whole from the editor (a 32-voice SysEx file: its 128-byte packed records, the format
 `FM6_PUT` takes), picked on the device with SLOT B1..B32 (9..40). Loading one copies it into the track's patch as F1..F8
@@ -921,9 +954,13 @@ is told: no list of settings is fixed in the editor. INFO advertises `4E 01 coun
   ABOUT).
   For a kind it does not know, an editor cannot find the tab (it does not know that kind's bytes).
 
-This firmware (count 24; tabs 0 DISPLAY, 1 CONTROL, 2 AUDIO, 3 MIDI, 4 SYSTEM (1.2; before: 3 SYSTEM); 1.0.5 had the
+This firmware (count 22; tabs 0 DISPLAY, 1 CONTROL, 2 AUDIO, 3 MIDI, 4 SYSTEM (1.2; before: 3 SYSTEM); 1.0.5 had the
 first 12, 1.1 the first 15, 1.2 before SCALE LEDS the first 16, before SCREEN OFF the first 17, 1.1.5 the first 18, 1.2
-before MIDI IN the first 21, 1.2 the first 23):
+before MIDI IN the first 21, 1.2 the first 23, 1.3 .. 1.4.1 24). **1.5: COUNT-IN (id 14) is gone** with the count-in
+itself and **CHORD ENTRY (id 20)** with the step sequencer: the items after each moved up (index = id − 1 from RESTORE
+LAST on, id − 2 from MIDI IN on), their ids unchanged, and a MENU_SET of id 14 or 20 answers rc 1 (unknown id). These
+are the only times an index lost its setting; an editor that keeps settings by id (as advised above) sees two settings
+fewer:
 
 | index | id | name | kind | values (min 0) | default | tab |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -939,27 +976,23 @@ before MIDI IN the first 21, 1.2 the first 23):
 | 9 | 9 | SPEAKER EQ | 0 | 0 FLAT, 1 LOWCUT, 2 BASS+ | FLAT | 2 AUDIO |
 | 10 | 10 | USB LEVEL | 0 | 0 MASTER, 1 FIXED | MASTER | 2 AUDIO |
 | 11 | 11 | USB SERIAL | 0 | 0 ON, 1 OFF | ON | 4 SYSTEM (up to 1.2's MIDI tab: 3) |
-| 12 | 12 | CLICK | 0 | 0 OFF, 1 REC, 2 ON (1.1) | OFF | 2 AUDIO |
+| 12 | 12 | CLICK | 0 | 0 OFF, 1 ON (1.1; 2026-10: REC gone) | OFF | 2 AUDIO |
 | 13 | 13 | CLICK LEVEL | 0 | 0 LOW, 1 MID, 2 HIGH (1.1) | MID | 2 AUDIO |
-| 14 | 14 | COUNT-IN | 0 | 0 OFF, 1 "1 BAR", 2 "2 BARS" (1.1) | OFF | 2 AUDIO |
-| 15 | 15 | RESTORE LAST | 0 | 0 ON, 1 OFF (1.2) | ON | 4 SYSTEM (up to 1.2's MIDI tab: 3) |
-| 16 | 16 | SCALE LEDS | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
-| 17 | 17 | SCREEN OFF | 0 | 0 NEVER, 1 "5 MIN", 2 "15 MIN", 3 "30 MIN", 4 "60 MIN" (1.1.5) | NEVER (1.1.5.1; 1.1.5: 30 MIN) | 0 DISPLAY |
-| 18 | 18 | SCOPE | 0 | 0 OUT, 1 MIX (1.2) | OUT | 0 DISPLAY |
-| 19 | 19 | STEP PREVIEW | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
-| 20 | 20 | CHORD ENTRY | 0 | 0 HOLD, 1 ADD (1.2) | HOLD | 1 CONTROL |
-| 21 | 21 | MIDI IN | 0 | 0 CH1-4, 1 SEL, 2 CH5-8, 3 CH9-12, 4 CH13-16 (1.2: the project's `G_ROUTE`, global 14) | CH1-4 | 3 MIDI |
-| 22 | 22 | TUNE | 1 | -50..50, unit "ct" (1.2: the project's `G_TUNE`, global 3, cents) | 0 | 2 AUDIO |
-| 23 | 23 | HOME | 0 | 0 SCOPE, 1 TRACKS (1.3) | SCOPE | 0 DISPLAY |
+| 14 | 15 | RESTORE LAST | 0 | 0 ON, 1 OFF (1.2) | ON | 4 SYSTEM (up to 1.2's MIDI tab: 3) |
+| 15 | 16 | SCALE LEDS | 0 | 0 OFF, 1 ON (1.2) | OFF | 1 CONTROL |
+| 16 | 17 | SCREEN OFF | 0 | 0 NEVER, 1 "5 MIN", 2 "15 MIN", 3 "30 MIN", 4 "60 MIN" (1.1.5) | NEVER (1.1.5.1; 1.1.5: 30 MIN) | 0 DISPLAY |
+| 17 | 18 | SCOPE | 0 | 0 OUT, 1 MIX (1.2) | OUT | 0 DISPLAY |
+| 18 | 21 | MIDI IN | 0 | 0 CH1-4, 1 SEL, 2 CH5-8, 3 CH9-12, 4 CH13-16 (1.2: the project's `G_ROUTE`, global 14) | CH1-4 | 3 MIDI |
+| 19 | 22 | TUNE | 1 | -50..50, unit "ct" (1.2: the project's `G_TUNE`, global 3, cents) | 0 | 2 AUDIO |
+| 20 | 23 | HOME | 0 | 0 SCOPE, 1 TRACKS (1.3) | SCOPE | 0 DISPLAY |
 
-The device's AUDIO tab shows SPEAKER EQ, USB LEVEL, CLICK, CLICK LEVEL, COUNT-IN and (1.2) TUNE (index 9, 10, 12, 13,
-14, 22).
-CLICK: the metronome while the transport runs: OFF, REC (while a track is armed), ON (always); CLICK LEVEL its
-level; COUNT-IN: PLAY from stop with a track armed counts in that many bars first (internal clock only). The click
-goes to the headphones / speaker, never into USB audio or a recording (README: Metronome and count-in). Applied at
-once, as on the device.
+The device's AUDIO tab shows SPEAKER EQ, USB LEVEL, CLICK, CLICK LEVEL and (1.2) TUNE (index 9, 10, 12, 13, 19;
+1.1 .. 1.4.1 also COUNT-IN, index 14).
+CLICK: the metronome while the transport runs: OFF, ON (REC, while a track was armed, until 2026-10); CLICK LEVEL its
+level. The click goes to the headphones / speaker, never into USB audio or a recording (README: Metronome). Applied
+at once, as on the device. 1.5 has no count-in: PLAY starts at once, armed or not.
 
-RESTORE LAST (id 15, 1.2; the SYSTEM tab shows USB SERIAL and RESTORE LAST, index 11 and 15, then CALIBRATION, INFO
+RESTORE LAST (id 15, 1.2; the SYSTEM tab shows USB SERIAL and RESTORE LAST, index 11 and 14 (before 1.5: 15), then CALIBRATION, INFO
 and ABOUT): ON (the default)
 keeps the music as it is in an autosave while the device is stopped and idle, and brings it back at power-on; OFF
 writes no autosave and starts with the power-on sounds (README: Restore the last session).
@@ -978,7 +1011,7 @@ SCOPE (id 18, 1.2, Discussion #165; DISPLAY now shows COLOR, STYLE, LARGE, ANIM,
 the volume; MIX the mix before MASTER (and before the FX layer, SPEAKER EQ and the limiter), drawn at the size MASTER
 at its top would give, whatever the knob. The metronome's click is in neither. Applied at once.
 
-STEP PREVIEW (id 19, 1.2, Discussion #169) and CHORD ENTRY (id 20, 1.2, #155; CONTROL now shows HOLD, KNOB ACCEL, FX
+STEP PREVIEW (id 19, 1.2, Discussion #169; gone with the tracker, 2026-10) and CHORD ENTRY (id 20, 1.2, #155; CONTROL now shows HOLD, KNOB ACCEL, FX
 LATCH, BPM LOCK, SCALE LEDS, STEP PREVIEW and CHORD ENTRY, index 5..8, 16, 19, 20). STEP PREVIEW ON: on SEQ > STEP
 (the piano roll and the DRUM grid) with the transport stopped, moving the cursor with KNOB 1 or PRESETS (or the
 grid's page keys) plays the step it lands on once on the selected track, through its sound (a 1/16 at the track's
@@ -998,15 +1031,14 @@ Example (bytes in hex): `F0 7D 46 4C 48 04 F7` asks for index 4; the reply
 is index 4, id 4, kind 0, value 2 (`02 40`), min 0 (`00 40`), max 3 (`03 40`), "LEDS", then "OFF" "DIM LO"
 "DIM HI" "INV", then tab 0 "DISPLAY" (1.0.4 firmware: the same reply without `00 44 49 53 50 4C 41 59 00`). `F0 7D 46 4C 49 04 03 40 F7` sets LEDS to INV and answers `F0 7D 46 4C 49 00 04 03 40 F7` (rc 0).
 `F0 7D 46 4C 49 00 32 40 F7` (COLOR 50) answers `F0 7D 46 4C 49 00 00 09 40 F7` (clamped to 9, MONO).
-`F0 7D 46 4C 49 0E 01 40 F7` sets COUNT-IN to 1 BAR and answers `F0 7D 46 4C 49 00 0E 01 40 F7` (1.1).
+`F0 7D 46 4C 49 0E 01 40 F7` set COUNT-IN to 1 BAR up to 1.4.1; 1.5 answers `F0 7D 46 4C 49 01 0E 01 40 F7` (rc 1, unknown id).
 `F0 7D 46 4C 49 16 74 3F F7` (TUNE -12) answers `F0 7D 46 4C 49 00 16 74 3F F7` (rc 0, 1.2).
-`F0 7D 46 4C 48 18 F7` answers `F0 7D 46 4C 48 18 7F F7` (no index 24; 1.2: none past 22, `17`; before MIDI IN: none past 20, `15`; before SCOPE: none past 17, `12`; before SCREEN OFF: none past 16, `11`; 1.2 before SCALE LEDS: none past 15, `10`; 1.1 firmware: none past 14, `0F`; 1.0.5: none past 11, `0C`).
+`F0 7D 46 4C 48 16 F7` answers `F0 7D 46 4C 48 16 7F F7` (no index 22, 1.5; 1.3 .. 1.4.1: none past 23, `18`; 1.2: none past 22, `17`; before MIDI IN: none past 20, `15`; before SCOPE: none past 17, `12`; before SCREEN OFF: none past 16, `11`; 1.2 before SCALE LEDS: none past 15, `10`; 1.1 firmware: none past 14, `0F`; 1.0.5: none past 11, `0C`).
 
 HOME (id 23, 1.3, Discussions #112 / #134; DISPLAY now shows COLOR, STYLE, LARGE, ANIM, LEDS, SCREEN OFF, SCOPE and
-HOME, index 0..4, 17, 18, 23): what the device's HOME page shows under its four cards. SCOPE (the default, as before)
-the oscilloscope; TRACKS the four tracks as rows: each track's cushion, engine icon and sound name, the 16 steps of its
-pattern's page that plays (LEN > 16: the play head's page, stopped the selected track's cursor page; a pip per page),
-a MUTE badge, the output meter; the selected track's row highlighted. Only the look changes: HOME's knobs, ALGORITHM
+HOME, index 0..4, 16, 17, 21): what the device's HOME page shows under its four cards. SCOPE (the default, as before)
+the oscilloscope; TRACKS the four tracks as rows: each track's cushion, engine icon and sound name (up to 1.4.1 the 16
+steps of its pattern's page that played), a MUTE badge, the output meter; the selected track's row highlighted. Only the look changes: HOME's knobs, ALGORITHM
 and the HOME button do what they do on SCOPE. Kept in the settings record (its own byte; a value an older firmware does
 not know reads as SCOPE there). Applied at once.
 
@@ -1021,3 +1053,95 @@ device gone at ~0.3 s, the MIDI port gone at ~0.57 s and back at ~1.15 s; ON -> 
 at ~0.6 s while the MIDI port was not seen to disappear at all (so do not wait for a disconnect event: after
 a real change, wait ~1.5 s and open again). What the editor sends in that window is lost, `WATCH` ends with the
 bus reset (send `INFO` and `WATCH` again after reconnecting), and a backup in progress answers rc 5 (stale).
+
+## 1.5: the tracker (78, 79) (removed 2026-10: no reply, see above)
+
+INFO ends with `58 05 pats rows insts ncmd order-lo order-hi vars wfirst` (24, 64, 63, 16, 128 as two 7-bit bytes, 4,
+then 4 with 8 tracks, 2 with 4): the patterns, their most rows, the instruments, the FX commands, the order list's most
+positions, a pattern's most variations and the first track with WIDTH. Version 05 (Blue Hare) adds DUCK (op 12)
+and the FX command PLAY (15); 04 (Blue Hare), the same length, WIDTH and LOW CUT (op 11); 03, one byte shorter, the variations (ops 9, 10, the order entries' letters); 02, one byte shorter still,
+had the 6-byte cells below without them (01, 4-byte cells without the chord and 32 patterns, was never released: an
+editor that knows only 01 shows no tracker). The firmware side is
+`firmware/src/editor_tracker.c`; the song itself `firmware/src/tracker.c` (see the README's Tracker section).
+
+**The song.** 24 patterns (00..17) of 1..64 rows; a row is a 1/16 of the tempo, swung by the global SWING. Each row
+has a cell per track. An order list of 1..128 positions names the pattern each plays, and its variation.
+
+**Variations (03).** A pattern has 1..4 variations, A..D (A always); an order entry is a byte: the pattern in bits 0..4,
+the variation in bits 5..6 (`0x23`: 03B). The device's PATTERN page and LOOP play A unless the device's VARIATION page
+picked another. A variation sets, while its entry plays: the tempo (the song's, or 40..240 BPM), per track a mute and
+a note chance (0..100 %: each note of the track plays with it; the same notes at every PLAY), and per track DIST,
+CHORUS, DELAY, REVERB, SLICER, SL PAT and SL RATE, each KEEP (the track's own value) or a value over it. The tracks'
+own values never change; STOP returns to them. A new variation starts as everything the tracks have. 63 instruments (01..3F), each
+none, a factory preset of an engine or a user preset. Each track's CUT and RES hold the engine's filter over every
+instrument, or leave it to the instrument (INST).
+
+**A cell** on the wire is 6 bytes: note (0 none, 1..126 a MIDI note, 127 OFF: releases the column's notes), instrument
+(0 none, 1..63), FX command (0..15), its value (0..127), and the chord: two intervals above the note (0 none, 1..15
+semitones each; a note past 126 is left out). The row plays the note and its chord's notes together on a POLY track
+(a MONO, LEGATO or UNISON track: the note alone); the next note or OFF in the column releases them all. The device
+names a chord by its shape when it is one (MAJ 4 7, MIN 3 7, SUS2 2 7, SUS4 5 7, DIM 3 6, AUG 4 8, MAJ6 4 9, MAJ7 4 11,
+DOM7 4 10, MIN7 3 10, 5TH 7 0, 5+OCT 7 12, OCT 12 0; either order), else as `+i+j`. An instrument in a cell changes the
+track's sound from that row on; `0` keeps the one the column played last. The FX commands (append-only; the letter the
+device shows):
+
+| cmd | letter | sets for that row only | cmd | letter | sets for that row only |
+| --- | --- | --- | --- | --- | --- |
+| 0 | . | nothing | 8 | F | FLT ENV (P_ED_FLT) |
+| 1 | V | LEVEL | 9 | P | PAN |
+| 2 | A | ATTACK | 10 | X | DIST |
+| 3 | D | DECAY | 11 | H | CHORUS send |
+| 4 | S | SUSTAIN | 12 | E | DELAY send |
+| 5 | R | RELEASE | 13 | W | REVERB send |
+| 6 | C | the engine's cutoff (as MIDI CC 74) | 14 | G | GLIDE |
+| 7 | Q | the engine's resonance (as MIDI CC 71) | 15 | * | PLAY (below) |
+
+The value 0..127 spans the parameter's range (64: the middle of a bipolar one). The track's own value comes back on
+its next row.
+
+*(Blue Hare)* PLAY (15) changes how the row's note plays, not a parameter: its value is a command in bits 4..6 and its
+amount in bits 0..3, and the device (and the editor's text) writes it with the command's own letter and the amount in
+hex, `T04`:
+
+| bits 4..6 | letter | the row's note |
+| --- | --- | --- |
+| 0 | T | RETRIG: struck again, the amount's hits in the row (2..15; 0, 1 none) |
+| 1 | Y | NOTE DELAY: it starts amount / 16 of the row late |
+| 2 | J | ARPEGGIO: the cell's chord a note at a time, the amount's steps in the row (0: 3) |
+| 3 | U | SLIDE UP: the track's pitch up the amount's semitones over the row, there until its next note |
+| 4 | N | SLIDE DOWN: the same, down |
+| 5 | % | CHANCE: it plays with a chance of amount / 15 (0 never, F always) |
+
+| cmd | Request args | Reply args |
+| --- | --- | --- |
+| 78 TRACKER | op, then the op's args (below) | op, rc, then the op's reply |
+| 79 TRACKER_CHANGED (push) | — | kind (0 a pattern: its cells or length; 1 the rest of the song: the order, the instruments, CUT / RES, the variations, WIDTH / LOW CUT), index (the pattern; 0 for kind 1) |
+
+| op | Request args (after op) | Reply (after op, rc) |
+| --- | --- | --- |
+| 0 STATUS | — | playing (0/1), mode (0 LOOP, 1 SONG), the pattern playing, the position playing (SONG), the row playing, the pattern LOOP plays (the device's PATTERN page), positions lo, hi |
+| 1 PATTERN | pat, row, count (1..16) | pat, length, row, count (cut at row 64), count × 4 cells × 6 bytes (row by row) |
+| 2 CELLS | pat, row, col (0..3), count (1..64), count × 6 bytes | pat, row, col, count. The cells go row-major from (row, col): col 3 is followed by col 0 of the next row. Past row 63, an instrument above 63, a command above 14 or an interval above 15: rc 1, nothing written |
+| 3 LENGTH | pat [, length 1..64] | pat, length (rc 1: a length outside 1..64, unchanged) |
+| 4 ORDER | — (get), or count lo, count hi (1..128), count × entry | count lo, count hi, count × entry (rc 1: a pattern past 23, the order unchanged; an entry's variation the pattern lacks: it has it now) |
+| 5 INSTR | first (0 = instrument 01), count [, count × (kind, a, b)] | first, count, count × (kind, a, b): kind 0 none, 1 factory preset b of engine a (wrapped to its presets), 2 user preset slot a (b 0). rc 1 (nothing written): another kind, an engine without presets (1, retired DIGITAL), a user slot past the last |
+| 6 FILTER | — (get), or track, cut v14, res v14 (each −1 INST or 0..127) | 4 × (cut v14, res v14); rc 1: a value outside −1..127 |
+| 7 PLAY | 0 (stop); 1, pat (LOOP that pattern; playing: it starts after the one playing); 2, position (SONG from that position: stopped only, rc 2 while playing) | as STATUS (a start is asked for: the transport starts at the next audio block, so the reply may still say stopped) |
+| 8 CLEAR | pat | pat (every cell of it empty; the length stays) |
+| 9 VARIATION | pat, var (0..3) [, bpm v14, mute v14, NTRK × chance, NTRK × 7 × value v14] | pat, var, the pattern's count of variations, bpm v14 (0 the song's, 40..240), mute v14 (bit k: track k+1), NTRK × chance (0..100), NTRK × (DIST, CHORUS, DELAY, REVERB, SLICER, SL PAT, SL RATE) v14: −1 KEEP, else 0..127 for the sends, 0..2, 1..16 (not 0) and 0..5 for the SLICER's. A write at var = the count adds it; past that or a value outside its range: rc 1, nothing written. The one playing takes it at once |
+| 11 WIDTH | — (get), or track, width (0 off, 1..20 ms), low cut (0 off, 1..7: 40 60 80 120 160 240 320 Hz) | the first track with WIDTH (wfirst), NTRK × (width, low cut). rc 1: a width on a track before wfirst, a width past 20, a low cut past 7 (nothing written). WIDTH is the Haas effect: the track's highs (over ~250 Hz) late on one side, its lows as they are; the side changes track by track (the first wide track late on the right). LOW CUT: a 12 dB/oct high-pass after DIST and the SLICER |
+| 12 DUCK | — (get), or track, duck (0 off, 1..15 how deep the key ducks it, 16 the key) | NTRK × duck. rc 1: past 16 (nothing written). The KEY track (the first set so; the kick) lowers the tracks with a depth each time it sounds: at once, back over about a quarter of a second, their sends with them (core.h trk_duck) |
+| 10 VARCOUNT | pat [, count 1..4] | pat, count. Fewer: those gone back to the default, the order's entries of them on A (A plays if one of them played). More: each new one a copy of A. rc 1: a count outside 1..4 |
+
+NTRK is the track count (4, or 8 with `TRACKS 8`). A request with the wrong number of bytes, or a pattern, row,
+column or variation out of range, gets no reply. rc: 0 ok, 1 an
+argument (nothing written), 2 busy. Every write is the editor's own: no `TRACKER_CHANGED` follows it. The device
+checks the song's signatures about every 80 ms while watched (the song and two patterns per main-loop pass), so a
+change on the panel or a recorded row arrives as one push per pattern. The editor reads it again with PATTERN (four
+requests for 64 rows) or ORDER / INSTR / FILTER / VARCOUNT and VARIATION / WIDTH.
+
+The tracks' own settings on the device's SETTINGS page other than CUT / RES (ATTACK, DECAY, SUSTAIN, RELEASE, FLT ENV,
+DIST, CHORUS, DELAY, REVERB, LEVEL, PAN) are track parameters: `TRACK_PARAM` (31) reads and sets them.
+
+`tests/os/editor_test.c` (tracker_protocol) covers the firmware side; `web/test_web.mjs` (editorTracker) covers the
+editor's requests, replies and its mock device.

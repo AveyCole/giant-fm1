@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): each drone's partner sliding between two intervals through a
+# scene's glide, not stepping through every interval between them (heard as notes): P5 (-Oct, Oct) to P3 (M3 just,
+# 5th just) and back, Scene time ~3 s, both drones and all four partners on. Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w4 0
+pressure w2 0
+notips
+set 71 0
+tapkey w4
+wait 1000
+tap PLAY
+wait 6000
+set 71 31
+wait 100
+wav partner-slide.wav
+wait 1000
+tapkey w2
+wait 8000
+tapkey w4
+wait 8000
+wavstop

@@ -12,7 +12,7 @@ Faces of the presets (S labels, M values/headers, L big numerals / titles):
               -2.5 % tracking: a stand-in for Inter Tight, for previews only.
   inter-tight assets/fonts/InterTight[wght].ttf (SIL OFL 1.1, Google Fonts) at weights 400 / 500 / 600.
 
-Output (a C header; the glyph / font types live in the renderer, firmware/src/gfx.c):
+Output (a C header; the glyph / font types live in the renderer, firmware/os/gfx.c):
   AF_<N>_DATA   4-bit alpha, trimmed to the ink box, rows back to back, each glyph a byte-aligned bit stream
                 (MSB first) of canonical Huffman codes (AF_<N>_HC); a symbol is a value and a repeat count:
                 a run of 1..16 zeros or 15s, or one value 1..14 (huff_pack; about 28 % less than 2 px per byte)
@@ -41,13 +41,41 @@ CODE = {0x2026: 0x85}                  # characters outside Latin-1 -> their one
 PHASES, PHASES_L = 4, 2                # horizontal phases per glyph (aa_raster.raster_font): S M, L
 # faces stored Huffman-coded (--huff): M and L. S, the most drawn and the least compressible (-15 %), stays
 # 2 px per byte, so the labels draw at full speed
-HUFF = [("M", "L")]
-# L draws only "FELUCCA", the UPDATE MODE countdown digit, the calibration's control names (panel.c
+HUFF = [("M", "L", "SM", "SL")]
+# L draws only "BLUE HARE", the UPDATE MODE countdown digit, the calibration's control names (panel.c
 # B_NAME / E_NAME) and MENU > LARGE's card values and page titles (ui_draw.c draw_column_tall, ui_graph.c
 # graph_title: # . / J W too; a value with another character is set in M): a sparse face of those glyphs, the
 # space as its range and the rest as extras
 # (ui_test.c checks that every L string is covered)
-L_CHARS = " #+-./0123456789ABCDEFGHIJKLMNOPQRSTUVWXY"
+L_CHARS = " #+-./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"   # (Z: 2026-10-18, the play views' names in L)
+
+
+def led_faces():
+    """(2026-10-18) MENU > STYLE LED's faces SS SM SL: Blue Hare's fourteen-segment font (tools/gen_seg_font.py, made
+    here, next to the header) at the sizes whose line, baseline and capitals are Inter Tight's S M L ones"""
+    import gen_seg_font
+    out, faces = FONTS.parent / "build" / "gen", []
+    out.mkdir(parents=True, exist_ok=True)
+    # each size its own metrics (font units): the ascent and descent round up to Inter's line (asc 12 / 15 / 28,
+    # desc 3 / 4 / 7), the capitals Inter's 9 / 11 / 21 rows
+    # (2026-10-19: the small labels stay Inter's, LED or not: segments at 9 px tired the eyes; SM and SL only)
+    for name, px, asc, desc, cap, w, adv, rng, ex, ph in (
+            ("SM", 16, 935, 245, 690, 400, 560, (32, 126), EXTRAS, PHASES),
+            ("SL", 30, 930, 230, 715, None, None, (32, 32), [ord(c) for c in L_CHARS[1:]], PHASES_L)):
+        f = out / f"BlueHareLED-{name}.ttf"
+        gen_seg_font.main(str(f), asc, desc, cap, w, adv)
+        faces.append((name, str(f), px, rng, ex, 0.0, ph))
+    gen_seg_font.main(str(out / "BlueHareLED.ttf"))              # (the studio's and the emulator's: one for every size)
+    # (2026-10-19) LED's small labels: Pixelify Sans (SIL OFL 1.1, assets/fonts/OFL-PixelifySans.txt), a pixel face after
+    # the FM-1's own new firmware's (the user's), at 12 px, its pixels whole; its descent trimmed in a copy so its line is
+    # Inter Tight's S (asc 12, desc 3: 15 px)
+    from fontTools.ttLib import TTFont
+    px = TTFont(str(FONTS.parent / "assets" / "fonts" / "PixelifySans[wght].ttf"))
+    px["hhea"].descent, px["OS/2"].sTypoDescender, px["OS/2"].usWinDescent = -240, -240, 240
+    pxf = out / "PixelifySans-BlueHare.ttf"
+    px.save(str(pxf))
+    faces.insert(0, ("SP", str(pxf), 12, (32, 126), EXTRAS, 0.0, 1))   # (one phase: its pixels whole, never blurred)
+    return faces
 
 
 def preset(name):
@@ -55,7 +83,7 @@ def preset(name):
         v = str(FONTS.parent / "assets" / "fonts" / "InterTight[wght].ttf")   # SIL OFL 1.1, Google Fonts
         return [("S", v + "@400", 12, (32, 126), EXTRAS, 0.0, PHASES),
                 ("M", v + "@500", 15, (32, 126), EXTRAS, 0.0, PHASES),
-                ("L", v + "@600", 28, (32, 32), [ord(c) for c in L_CHARS[1:]], 0.0, PHASES_L)]
+                ("L", v + "@600", 28, (32, 32), [ord(c) for c in L_CHARS[1:]], 0.0, PHASES_L)] + led_faces()
     if name == "standin":
         if os.path.exists(LOCAL_INTER):
             reg, med, semi = LOCAL_INTER + "#0", LOCAL_INTER + "#10", LOCAL_INTER + "#12"

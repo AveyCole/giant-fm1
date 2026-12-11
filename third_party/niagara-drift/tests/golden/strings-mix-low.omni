@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the strings' Mix at the bottom of the knob (0.4.1, 174): from 30 up as 0.4; under 30 it goes on down at 30's slope in
+# dB (-31.5 dB from 70 at 1; 0.4 had -55 dB at 3, the bottom tenth unheard). Washed in at 3, then 10, 20 and 30
+# (par112 the strings' Mix)
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+set 71 0
+set 74 0
+tap PLAY
+wait 1500
+wav strings-mix-low.wav
+set 112 3
+wait 8000
+expect par112 3
+set 112 10
+wait 5000
+set 112 20
+wait 5000
+set 112 30
+wait 5000

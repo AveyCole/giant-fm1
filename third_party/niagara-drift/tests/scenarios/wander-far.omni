@@ -1,0 +1,30 @@
+# Wander with the drones far apart (a player, 2026-12-09: drone I at ~2 Hz as a kick, drone II's Wander never moved):
+# its notes are looked for around drone II, so any distance has some. par0 drone I's pitch, par21 drone II's, par78
+# Wander; 'wander' is drone II's move by it (cents; 0 at
+# its returns home, about one step in eight, so the times are chosen)
+plainstart
+notips
+set 0 -2400
+set 21 5700
+expect par0 -2400
+expect par21 5700
+set 78 100
+tap PLAY
+wait 3000
+expect wander >0
+# and drone I far above drone II
+set 0 9000
+set 21 -1200
+wait 6000
+expect wander >0
+# the Pitch moves page keeps its size: whole octaves dropped from drone II's trail, the rungs named by their note alone
+# (root, 4th, 5th: true in any octave); in 0.4 Shift's fifths had squeezed together and the rungs ended under the trail
+set 0 -2400
+set 21 5700
+page 9
+wait 20000
+shot wander-far-moves.png
+set 0 9000
+set 21 -1200
+wait 20000
+shot wander-far-moves-under.png

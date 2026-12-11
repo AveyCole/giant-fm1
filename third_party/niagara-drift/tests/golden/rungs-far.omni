@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): Pitch moves with the drones far apart (ledger 198), the figure
+# recipe's sound (P4, drone II bright on LFO II's OR 5, Wander up): the rungs named by their notes. No expectations.
+plainstart
+notips
+phones 1
+set 74 0
+set 71 0
+tapkey w3
+tap PLAY
+wait 2500
+tap EDIT
+turn K3 67 40
+tap HOME
+turn K4 45 60
+turn K3 15 60
+turn K1 -25 60
+tap LFO
+tap OCT+
+tap OCT+
+turn K3 40 60
+turn SELECT 55 50
+wait 3500
+tap SEQ
+tap SEQ
+turn K3 60 40
+wait 13000
+shot rungs-far-1.png
+wait 12000
+shot rungs-far-2.png

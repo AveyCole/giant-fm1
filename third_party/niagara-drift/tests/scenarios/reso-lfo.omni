@@ -1,0 +1,39 @@
+# the filter LFO on the resonance moves it by how much it rings (0.4, ledger 30(b)(ii)): resoG is drone G's resonance as
+# heard, 0..1000. The knob alone at depth 0 or on the cutoff route; a 20 s triangle on resonance from Reso 25: at depth 50
+# it reaches 830 at the top (the peak ~+12 dB; in the knob's units it reached 500, where nothing rings), at depth 100
+# the whole range
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+classic
+notips
+set 71 0
+set 74 0
+set 32 0
+set 8 250
+set 16 1
+set 17 0
+set 18 1
+set 47 80
+set 48 1
+tap PLAY
+wait 1500
+expect reso0 250
+set 18 0
+set 17 50
+wait 1000
+expect reso0 250
+set 18 1
+wait 1000
+# LFO reset: the triangle from its bottom, the top half a cycle on
+page 6
+tapkey b4
+wait 30
+expect reso0 <100
+wait 10000
+expect reso0 >820
+expect reso0 <840
+set 17 100
+tapkey b4
+wait 30
+expect reso0 <100
+wait 10000
+expect reso0 >990

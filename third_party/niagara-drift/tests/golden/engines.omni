@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the drones' engines (0.4, Figma 510:2). On Osc, SEL + KNOB 1 takes
+# drone I round the seven in their order (Wave, Analog, Wavetable, Additive, Formant, String machine, Swarm), a pick a few
+# seconds: each starts 0.6 s after the turn, crossfading over 1 s, at its own starting settings; drone II on Swarm (the
+# round back one). Then drone I's LFO on its engine's first control (LFO sends: "peak" on Additive), and back to Wave
+# (its saw again). Not a test of its own beyond its expectations.
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 1500
+tap EDIT
+wav engines.wav
+wait 2000
+shot osc-wave.png
+press SEL
+spin K3 -1
+release SEL
+wait 400
+expect par118 0
+wait 400
+expect par118 4
+press SEL
+spin K1 1
+wait 200
+shot osc-picking.png
+release SEL
+wait 2500
+expect par117 3
+shot osc-analog.png
+press SEL
+spin K1 1
+release SEL
+wait 3000
+shot osc-wavetable.png
+press SEL
+spin K1 1
+release SEL
+wait 3000
+expect par117 1
+expect par1 40
+expect par119 70
+shot osc-additive.png
+press SEL
+spin K1 1
+release SEL
+wait 3000
+shot osc-formant.png
+press SEL
+spin K1 1
+release SEL
+wait 3000
+shot osc-stringmach.png
+press SEL
+spin K1 -1
+spin K1 -1
+release SEL
+wait 3000
+expect par117 1
+# drone I's LFO on its engine's first control: the LFO sends page names it ("peak")
+set 13 1
+set 14 60
+set 15 1
+page 6
+wait 3000
+shot lfo-peak.png
+page 4
+press SEL
+spin K1 -1
+spin K1 -1
+spin K1 -1
+release SEL
+wait 3000
+expect par117 0
+expect par1 67
+shot osc-back.png
+wavstop

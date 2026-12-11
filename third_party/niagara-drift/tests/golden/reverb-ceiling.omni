@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the reverb's ceiling away from Inf (9 dB over Inf's): P9 Howl from
+# its key at MASTER 4/5, then Chorus hall fully wet at Length 99, the wash growing for 30 s until its loudest swells
+# are trimmed (on main it sat in the output's clip about half the time). Not a test of its own (no expectations).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+pressure w0 0
+pressure w1 0
+pressure w2 0
+pressure w3 0
+pressure w4 0
+pressure w5 0
+pressure w6 0
+pressure w7 0
+pressure w8 0
+pressure w9 0
+pressure w10 0
+pressure w11 0
+notips
+phones 1
+set 74 0
+set 71 0
+master 3277
+tap PLAY
+wait 1500
+press SEL
+tapkey w15
+release SEL
+tapkey w0
+wait 3000
+set 63 100
+set 95 99
+set 64 3
+wav reverb-ceiling.wav
+wait 30000
+wavstop

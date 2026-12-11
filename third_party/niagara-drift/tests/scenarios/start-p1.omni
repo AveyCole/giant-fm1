@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# a new FM-1 starts on P1 Niagara (the 0.4 QA, Evan 2026-12-01): its values (the Strings, Filtered noise on both, the
+# levels 74 / 60), the header names it ("P1 NIAGARA", then "P1 changed"), and the screen reader says it; a tap on P2
+# glides, and the reader says where it's going, as the header does. Parameters: 11 / 32 the levels, 19 / 40 the noises,
+# 112 the Strings' Mix
+notips
+listen
+wait 100
+said Stopped,_Preset_1_NIAGARA
+expect par11 74
+expect par32 60
+expect par19 60
+expect par40 60
+expect par112 75
+tap PLAY
+wait 2000
+shot playing.png
+spin K2 3
+wait 300
+shot changed.png
+where
+wait 100
+said Playing,_Preset_1_NIAGARA,_changed
+press SEL
+tapkey w14
+release SEL
+wait 100
+tapkey w1
+wait 1500
+shot gliding.png
+where
+wait 100
+said Playing,_on_its_way_to_Preset_2_EMBERS

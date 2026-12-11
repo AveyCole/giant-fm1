@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# the same-samples check (tools/same_samples.py): the two Noise pages (0.4), Figma 523:2. NOISE (ENV 1/3): drone I
+# Filtered (Noise 60, Reso 40), drone II Particle (Noise 100, Density 68), SEL held (Source). NOISE SETUP (ENV 2/3, page
+# 16): Filtered's Clock and Filter, Particle's Ring and Scatter on the pitch line; SEL + KNOB 1 the octave; white-pink
+# on drone II ("no setup"); Ring 100's needles. No expectations (main's build plays this script too).
+plainstart   # a new FM-1 on the defaults, as before 0.4 started on P1 (scenarios/start-p1.omni tests that)
+notips
+tap PLAY
+wait 500
+set 19 60
+set 40 100
+set 121 1
+set 122 2
+set 123 40
+set 126 68
+page 3
+wait 2500
+shot noise.png
+press SEL
+wait 100
+shot noise-sel.png
+release SEL
+page 16
+wait 300
+shot noise-setup.png
+press SEL
+spin K1 1
+wait 100
+shot noise-setup-octave.png
+release SEL
+set 134 100
+wait 300
+shot noise-setup-ring100.png
+set 122 0
+wait 300
+shot noise-setup-white-pink.png
