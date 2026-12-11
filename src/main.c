@@ -16,6 +16,7 @@
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 #include "gfx.h"
+#include "web.h"
 #include "world.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
@@ -377,6 +378,7 @@ void android_main(struct android_app *app) {
 	if (!xr_init(app)) { LOG("OpenXR didn't start"); ANativeActivity_finish(app->activity); }
 	else {
 		if (!gfx_init()) LOG("gfx_init failed");
+		web_bind(app->activity->vm, app->activity->clazz);
 		world_init(dir);
 		audio_open();
 	}

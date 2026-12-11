@@ -45,6 +45,19 @@ if (-not $Preview) {
     }
 }
 
+Write-Host '== java (the web browser on the PC)'
+$env:JAVA_HOME = $Jdk
+$env:PATH = "$Jdk\bin;$env:PATH"
+Remove-Item -Recurse -Force "$Out\java", "$Out\apk\classes.dex" -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force "$Out\java" | Out-Null
+$JavaSrc = @(Get-ChildItem "$Root\java" -Recurse -Filter *.java | ForEach-Object FullName)
+& "$Jdk\bin\javac.exe" --release 11 -nowarn -classpath $Jar -d "$Out\java" @JavaSrc
+if ($LASTEXITCODE) { throw 'javac failed' }
+$Classes = @(Get-ChildItem "$Out\java" -Recurse -Filter *.class | ForEach-Object FullName)
+& "$Bt\d8.bat" --min-api 29 --lib $Jar --output "$Out\apk" @Classes
+if ($LASTEXITCODE) { throw 'd8 failed' }
+$Libs += 'classes.dex'
+
 Write-Host '== package'
 Remove-Item "$Out\unaligned.apk", "$Out\aligned.apk" -ErrorAction SilentlyContinue
 & "$Bt\aapt2.exe" link -o "$Out\unaligned.apk" --manifest $Manifest -I $Jar

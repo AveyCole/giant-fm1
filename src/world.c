@@ -9,6 +9,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include "world.h"
+#include "web.h"
 #include "gfx.h"
 #include "canvas.h"
 #include "room.h"
@@ -111,6 +112,9 @@ static int rack_near(V3 grip);
 static void draw_beam(V3 from, V3 to, Col c, float r, float glow);
 static void set_defaults(void);
 static void robot_load(void);
+static void place_pc(void); static void pc_init(void); static void pc_update(float dt);
+static void pc_laser(V3 o, V3 d, float *best, int *kind, int *idx, int h);
+static void pc_input(int h, float dt, Haptic *hap);
 
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
@@ -122,7 +126,7 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS };
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
@@ -284,16 +288,81 @@ static int lblBtn[BTN_COUNT], lblEnc[ENC_COUNT], lblSlot, lblShelf, lblShelfHint
 static int lblMallet[8], lblFloatRack, lblDescRack, lblFloatBalls, lblDescBalls, lblFloatWalk, lblDescWalk, lblSettings;
 static int label_add_sc(const char *s, uint32_t hex, int force);
 static int label_add(const char *s, uint32_t hex) { return label_add_sc(s, hex, 0); }
+static void label_draw(int i, const char *s, uint32_t hex, int force);
 static int label_add_sc(const char *s, uint32_t hex, int force) {
 	int i = nlabels++;
+	label_draw(i, s, hex, force);
+	return i;
+}
+static void label_draw(int i, const char *s, uint32_t hex, int force) {
 	Canvas c = { atlasPx, ATLAS_W, ATLAS_H };
 	int cx = (i % 4) * CELL_W, cy = (i / 4) * CELL_H;
+	for (int y = 0; y < CELL_H; y++) memset(&atlasPx[(cy + y) * ATLAS_W + cx], 0, CELL_W * 4);
 	Canvas cell = c; (void)cell;
 	// draw into the atlas at the cell's place (centred), scale 2: 16 x 32 px a character
 	int w = cv_text_w(s, 2), sc = 2;
 	if (w > CELL_W - 8 || force == 1) sc = 1;
 	cv_text(&c, s, cx + CELL_W / 2, cy + (sc == 2 ? 4 : 12), sc, rgb(hex), 1);
-	return i;
+}
+// ---------------------------------------------------------------- what the controls do on the firmware loaded
+// For each firmware (by its library): where its screen shows the four knobs' names and values (x, y, w, h of KNOB 1,
+// the next a step to the right; w 0: it shows none), so the knobs' tags show that part of the live screen, whatever
+// page it's on; and what its buttons and the other knobs do, from its own panel diagram (NULL: the FM-1's own words).
+// Buttons: FX SCL ENV LFO EDIT GLO HOME SAVE ARP SEQ PLAY REC OCT- OCT+; knobs: PRESETS ALGO SELECT K1-4 MASTER.
+typedef struct { const char *lib; int16_t kx, ky, kw, kh, kstep; const char *btn[BTN_COUNT]; const char *enc[ENC_COUNT]; } FwLabels;
+#define FELUCCA_CARDS 3, 28, 57, 44, 59
+static const FwLabels FW_LABELS[] = {
+	{ "libcart_felucca.so", FELUCCA_CARDS }, { "libcart_glitchbox.so", FELUCCA_CARDS }, { "libcart_meow1.so", FELUCCA_CARDS },
+	{ "libcart_minitone.so", FELUCCA_CARDS }, { "libcart_waveloop.so", FELUCCA_CARDS }, { "libcart_pelucco.so", FELUCCA_CARDS },
+	{ "libcart_tuna.so", FELUCCA_CARDS }, { "libcart_yanfei.so", FELUCCA_CARDS }, { "libcart_patricktronics.so", FELUCCA_CARDS },
+	{ "libcart_cesari.so", FELUCCA_CARDS }, { "libcart_simorgh.so", FELUCCA_CARDS }, { "libcart_ghoulbox.so", FELUCCA_CARDS },
+	{ "libcart_fadedsignal.so", 0, 112, 60, 88, 60 }, { "libcart_sloop.so", 0, 182, 60, 58, 60 },
+	{ "libcart_hortator.so", 0, 15, 60, 40, 60 }, { "libcart_skiff.so", 0, 28, 60, 46, 60 },
+	{ "libcart_coralflower.so", 0, 200, 60, 40, 60 }, { "libcart_x0x.so", 0, 172, 60, 64, 60 },
+	{ "libcart_amb.so", 0, 186, 60, 54, 60 }, { "libcart_loom.so", 0, 160, 60, 50, 60 },
+	{ "libcart_obervave.so", 0, 62, 60, 80, 60 }, { "libcart_fomni.so", 2, 178, 59, 60, 59 },
+	{ "libcart_niagara.so", 0, 160, 60, 60, 60 }, { "libcart_bytemania.so", 2, 170, 60, 44, 60 },
+	{ "libcart_sid1.so", 0, 150, 60, 74, 60 }, { "libcart_witchbox.so", 0, 200, 60, 40, 60 },
+	{ "libcart_mnm1.so", 0, 80, 60, 48, 60 }, { "libcart_golana.so", 2, 148, 59, 70, 59 },
+	{ "libcart_jiant.so", 0, 45, 60, 38, 60 },
+	{ "libcart_tribe.so", 0, 170, 60, 70, 60,
+	  { "EFFECTS", "ENGINE, MIX", "ENVELOPE", "LFO", "SOUND", "GLOBAL", "CLIPS", "SAVE", "KEYS, ARP", "STEPS (HOLD: CONFIG)",
+	    "PLAY / STOP", "RECORD", "PAGE / OCTAVE -", "PAGE / OCTAVE +" },
+	  { "SET IN GLO", "SET IN GLO", "SET IN GLO", NULL, NULL, NULL, NULL, "SET IN GLO" } },
+	{ "libcart_dub1.so", 0, 180, 60, 60, 60,
+	  { "DUB", "DESK (HOLD: LOCK)", "CHORD", "BASS", "CHORDS (HOLD: NEXT)", "SETUP (HOLD: SAVE)", "FORM", "NOISE", "PINGS",
+	    "DRUMS", "PLAY / REST", "DUB HOLD (HOLD: GRID)", "LEVEL -5 (BOTH: MUTE)", "LEVEL +5 (BOTH: MUTE)" },
+	  { "PIECE", "VOICE / SCREEN", "DJ FILTER", NULL, NULL, NULL, NULL, "VOLUME" } },
+	{ "libcart_lcd4.so", 0, 186, 60, 54, 60,
+	  { "FX (HOLD: EFFECTS)", "MIXER", "TRACK (HOLD: ACCENT)", "SOUND", "HOLD: CLEAR", "SETUP", "PATTERNS (HOLD: CHAIN)",
+	    "SAVE", "CHORDS (HOLD: CHAIN)", "STEPS", "PLAY / STOP", "WRITE", "OCTAVE (DRUMS: PART)", "OCTAVE (DRUMS: PART)" },
+	  { "SOUND (DRUMS: KIT)", "TRACK 1-4", "PAGE", NULL, NULL, NULL, NULL, "VOLUME" } },
+	{ "libcart_crt4.so", 0, 184, 60, 56, 60,
+	  { "FX (HOLD: EFFECTS)", "MIXER", "TRACK (HOLD: ACCENT)", "SOUND", "HOLD: CLEAR", "SETUP", "PATTERNS (HOLD: CHAIN)",
+	    "SAVE", "CHORDS (HOLD: CHAIN)", "STEPS", "PLAY / STOP", "WRITE", "OCTAVE (DRUMS: PART)", "OCTAVE (DRUMS: PART)" },
+	  { "SOUND (DRUMS: KIT)", "TRACK 1-4", "PAGE", NULL, NULL, NULL, NULL, "VOLUME" } },
+};
+static const FwLabels *fw_labels(const Firmware *f) {
+	if (!f || !f->art) return NULL;
+	for (size_t i = 0; i < sizeof FW_LABELS / sizeof FW_LABELS[0]; i++) if (!strcmp(FW_LABELS[i].lib, f->art)) return &FW_LABELS[i];
+	return NULL;
+}
+static const char *curBtnDesc[BTN_COUNT], *curEncDesc[ENC_COUNT];
+static const Firmware *labelsFor = (const Firmware *)1;   // (whose words the tags show now: none drawn yet)
+static void relabel(void) {   // the tags' second lines, for the firmware in the dock
+	if (W.fw == labelsFor) return;
+	labelsFor = W.fw;
+	const FwLabels *L = fw_labels(W.fw);
+	for (int b = 0; b < BTN_COUNT; b++) {
+		curBtnDesc[b] = L && L->btn[b] ? L->btn[b] : BTN_DESC[b];
+		label_draw(lblDescBtn[b], curBtnDesc[b], 0xa9bcc0, 1);
+	}
+	for (int e = 0; e < ENC_COUNT; e++) {
+		curEncDesc[e] = L && L->enc[e] ? L->enc[e] : ENC_DESC[e];
+		label_draw(lblDescEnc[e], curEncDesc[e], 0xa9bcc0, 1);
+	}
+	gfx_tex_update(W.atlasTex, ATLAS_W, ATLAS_H, atlasPx);
+	gfx_tex_mipmap(W.atlasTex);
 }
 static void label_uv(int i, float uv[4]) {
 	float x = (float)(i % 4) * CELL_W, y = (float)(i / 4) * CELL_H;
@@ -459,6 +528,7 @@ void world_init(const char *dataDir) {
 	room_init();
 	W.logoTex = make_logo();
 	robot_load();
+	pc_init();
 }
 
 void world_rig(V3 *pos, Q4 *rot) { *pos = W.rigPos; *rot = qaxis(v3(0, 1, 0), W.rigYaw); }
@@ -860,6 +930,7 @@ static void laser_update(int h, Haptic *hap) {
 		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }
 	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0
 	           && walker_near(H->gripPos) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
+		pc_laser(o, d, &best, &kind, &idx, h);
 		for (int i = 0; i < NWALKERS; i++) {
 			if (W.walkers[i].state == WK_HELD) continue;
 			float miss, t = ray_seg(o, d, W.walkers[i].p, W.walkers[i].p, &miss);
@@ -1137,7 +1208,7 @@ static void toys_home(void) {
 
 // ---------------------------------------------------------------- each frame
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
-	if (room_get_env() != shelfEnv) { shelfEnv = room_get_env(); place_shelf(); }
+	if (room_get_env() != shelfEnv) { shelfEnv = room_get_env(); place_shelf(); place_pc(); }
 	room_update(dt);
 	memset(out, 0, sizeof(Haptic) * 2);
 	if (!W.centred) recentre(headPos, headRot);
@@ -1155,7 +1226,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	{
 		const HandIn *L = &stageHands[0];
-		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0) {
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB) {
 			float yaw = yaw_of(qmul(rig, headRot));
 			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
 			W.rigPos = vadd(W.rigPos, vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * dt));
@@ -1239,6 +1310,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				W.btnNear[h] = nearT || nearG;
 			}
 			laser_update(h, hap);
+			pc_input(h, dt, hap);
 			W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
 			if (sqEdge) {
 				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
@@ -1320,6 +1392,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	carts_update(dt);
 	balls_update(dt);
 	walkers_update(dt);
+	pc_update(dt);
 	W.panelAnim += ((W.panelOpen ? 1.0f : 0.0f) - W.panelAnim) * fminf(1, dt * 12);
 	// the firmware's frame, its screen and its lights
 	for (int k = 0; k < FM1_KEYS; k++) W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * fminf(1, dt * 30);
@@ -1428,7 +1501,9 @@ void world_debug_balls(int n) {   // drop n balls over the keys at once
 int world_debug_laser(int hand) { return W.laserKind[hand] * 100 + W.laserIdx[hand]; }
 void world_debug_mallet(int hand, int kind) { if (hand >= 0 && hand < 2 && kind >= 0 && kind < NMALLETS) W.mallet[hand] = kind; }
 void world_debug_insert(int cart) {
-	if (cart < W.ncart && W.carts[cart].state == CART_SHELF && !W.fw) cart_fly(&W.carts[cart], true);
+	if (cart >= W.ncart || W.carts[cart].state != CART_SHELF) return;
+	for (int j = 0; j < W.ncart; j++) if (W.carts[j].state == CART_INSERTED) { fw_eject(); cart_fly(&W.carts[j], false); }   // (swap out what's in)
+	cart_fly(&W.carts[cart], true);
 }
 
 // ---------------------------------------------------------------- drawing
@@ -1450,7 +1525,12 @@ static void dplate(float x0, float z0, float x1, float z1, float y, Col c) {
 
 // a tag floating over a control (device space p: the control's top), turned to face you, on a thin stem: its name
 // over what it's for. Brighter when a hand comes near.
+static void draw_float_tag_crop(int iName, const char *name, int iDesc, const char *desc, V3 p, float lift, uint32_t accent, const float *crop);
 static void draw_float_tag(int iName, const char *name, int iDesc, const char *desc, V3 p, float lift, uint32_t accent) {
+	draw_float_tag_crop(iName, name, iDesc, desc, p, lift, accent, NULL);
+}
+// crop: x, y, w, h of the firmware's screen (pixels) to show under the name, live, in place of desc
+static void draw_float_tag_crop(int iName, const char *name, int iDesc, const char *desc, V3 p, float lift, uint32_t accent, const float *crop) {
 	V3 top = dev(p), at = dev(v3(p.x, p.y + lift, p.z));
 	V3 d = vsub(gHeadW, at);
 	float yaw = atan2f(d.x, d.z), pitch = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z));
@@ -1460,7 +1540,9 @@ static void draw_float_tag(int iName, const char *name, int iDesc, const char *d
 	float k = near < 0.25f ? 1.0f : near < 0.6f ? 1.0f - (near - 0.25f) / 0.35f * 0.25f : 0.75f;
 	const float h = 0.046f;                                          // a cell's height: the name's capitals are 0.8 of it
 	float wn = h * (float)cv_text_w(name, 2) / CELL_H, wd = h * (float)cv_text_w(desc, 1) / CELL_H;
-	float bw = fmaxf(wn, wd) + 0.030f, bh = h * 0.8f + h * 0.4f + 0.022f;
+	float ch = 0.075f, cw = crop ? ch * crop[2] / crop[3] : 0;   // (the screen's part: 7.5 cm tall)
+	if (crop) wd = cw;
+	float bw = fmaxf(wn, wd) + 0.030f, bh = h * 0.8f + (crop ? ch + 0.012f : h * 0.4f) + 0.022f;
 	V3 c = at;
 	V3 nameAt = vadd(c, qrot(q, v3(0, bh / 2 - 0.006f - h * 0.4f, 0)));   // (the cell is centred on its text)
 	V3 descAt = vadd(c, qrot(q, v3(0, -bh / 2 + 0.007f + h * 0.2f - 0.002f, 0)));
@@ -1471,18 +1553,31 @@ static void draw_float_tag(int iName, const char *name, int iDesc, const char *d
 	Col ac = hexcol(accent, 1);
 	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(-bw / 2 + 0.0035f, 0, -0.001f))), q, v3(0.007f, bh, 1)), col(ac.r, ac.g, ac.b, 1), 0, NULL, 0.6f + 0.4f * k);
 	draw_label_at(iName, nameAt, q, h, col(k, k, k, 1));
-	draw_label_at(iDesc, descAt, q, h, col(k, k, k, 1));
+	if (crop) {
+		float uv[4] = { crop[0] / SCREEN_W, crop[1] / SCREEN_H, (crop[0] + crop[2]) / SCREEN_W, (crop[1] + crop[3]) / SCREEN_H };
+		V3 at2 = vadd(c, qrot(q, v3(0, -bh / 2 + 0.011f + ch / 2, 0.0005f)));
+		gfx_draw(MESH_QUAD, mtrs(at2, q, v3(cw, ch, 1)), col(1, 1, 1, 1), W.screenTex, uv, 1.0f);
+	} else draw_label_at(iDesc, descAt, q, h, col(k, k, k, 1));
 }
 static void draw_float_tags(void) {
+	relabel();
 	gfx_set_cull(false);
 	for (int b = 0; b < BTN_COUNT; b++) {
 		float x, z, w, d; btn_rect(b, &x, &z, &w, &d);
 		uint32_t acc = b == BTN_PLAY ? 0x5cd67a : b == BTN_REC ? 0xe0524a : b >= BTN_OCTDN ? 0x8fa3a8 : 0xf08a5d;
 		// the two rows step up so the back row's tags clear the front row's
-		draw_float_tag(lblFloatBtn[b], BTN_NAME[b], lblDescBtn[b], BTN_DESC[b], v3(x, BTN_TOP, z), b < 6 ? 0.17f : 0.07f, acc);
+		draw_float_tag(lblFloatBtn[b], BTN_NAME[b], lblDescBtn[b], curBtnDesc[b] ? curBtnDesc[b] : BTN_DESC[b], v3(x, BTN_TOP, z), b < 6 ? 0.17f : 0.07f, acc);
 	}
-	for (int e = 0; e < ENC_COUNT; e++)
-		draw_float_tag(lblFloatEnc[e], ENC_SHORT[e], lblDescEnc[e], ENC_DESC[e], v3(ENC_POS[e].x, 0.09f, ENC_POS[e].z), e == ENC_SELECT || e == ENC_MASTER || e >= ENC_K1 ? 0.20f : 0.07f, 0x5cc9b5);
+	const FwLabels *L = fw_labels(W.fw);
+	for (int e = 0; e < ENC_COUNT; e++) {
+		float crop[4], *cp = NULL;
+		if (L && L->kw && e >= ENC_K1 && e < ENC_K1 + 4) {   // a knob: its part of the firmware's screen, live
+			crop[0] = L->kx + (float)(e - ENC_K1) * L->kstep; crop[1] = L->ky; crop[2] = L->kw; crop[3] = L->kh;
+			cp = crop;
+		}
+		draw_float_tag_crop(lblFloatEnc[e], ENC_SHORT[e], lblDescEnc[e], curEncDesc[e] ? curEncDesc[e] : ENC_DESC[e], v3(ENC_POS[e].x, 0.09f, ENC_POS[e].z),
+		                    (e == ENC_SELECT || e == ENC_MASTER || e >= ENC_K1 ? 0.20f : 0.07f) + (cp ? 0.04f : 0), 0x5cc9b5, cp);
+	}
 	draw_float_tag(lblFloatDock, "FIRMWARE", lblDescDock, "PUT A CARTRIDGE IN", v3(SLOT.x, 0.0f, SLOT.z), W.fw ? 0.44f : 0.30f, 0xf08a5d);
 	gfx_set_cull(true);
 }
@@ -1796,6 +1891,365 @@ static void draw_hands(void) {
 	}
 }
 
+
+// ---------------------------------------------------------------- the old PC: a web browser (web.c), for looking up how a firmware works
+// It stands on a desk where the room has space for it (on your right if it can), facing where you stand. Its CRT shows
+// the browser live: point the laser at it and pull the trigger (or grip) to touch, drag to scroll, the right stick
+// scrolls too; or tap the glass with a mallet. Under the screen: BACK, HOME, RELOAD, KEYBOARD. A text box tapped, the
+// beige keyboard tapped, or KEYBOARD: a glass keyboard pops up over the desk, played with the laser or the mallets.
+// The PC's own frame: from the floor under the desk's middle, +z toward you.
+#define PC_DESK_H 0.74f
+#define PC_SCR_C v3(-0.05f, 1.105f, 0.172f)     // the screen: its middle, size (4:3)
+#define PC_SCR_W 0.50f
+#define PC_SCR_H 0.375f
+#define PC_BTN_Y 0.835f                          // the bezel's row of buttons under it
+#define PC_NBTN 4
+#define KB_C v3(-0.05f, 0.97f, 0.47f)            // the glass keyboard
+#define KB_TILT (-0.95f)
+#define KB_W 0.64f
+#define KB_H 0.25f
+#define KB_TW 1024
+#define KB_TH 400
+static V3 pcPos; static Q4 pcRot;
+static const char *const PC_BTN_NAME[PC_NBTN] = { "< BACK", "HOME", "RELOAD", "KEYBOARD" };
+static unsigned pcStripTex, kbTex;
+static uint32_t kbPx[KB_TW * KB_TH];
+typedef struct { const char *lab, *out; int code; float x, y, w; } GlassKey;   // code: 1 backspace, 2 enter, 3 shift, 4 hide
+#define NKEYS 64
+static GlassKey KB[NKEYS]; static int nKB;
+static struct {
+	bool kbOpen, shift; float kbAnim;
+	int toucher, touchMode;      // the hand touching the screen (-1: none); 1 by laser, 2 by a mallet's head
+	float tu, tv;                // where it touches
+	bool clickWas[2], tipNearBtn[2], tipNearKb[2];
+	float tipZ[2], kbTipZ[2], scrollAcc[2];
+	int kbHover[2], kbFlash; float kbFlashT; int kbDrawn;   // (what the keyboard's texture shows: redrawn when it changes)
+	float btnFlash[PC_NBTN];
+} PC = { .toucher = -1, .kbHover = { -1, -1 }, .kbFlash = -1, .kbDrawn = -1 };
+
+static V3 pc_w(V3 l) { return vadd(pcPos, qrot(pcRot, l)); }
+static Q4 kb_rot(void) { return qmul(pcRot, qaxis(v3(1, 0, 0), KB_TILT)); }
+static V3 pc_btn_l(int i) { return v3(PC_SCR_C.x - PC_SCR_W / 2 + PC_SCR_W * (i + 0.5f) / PC_NBTN, PC_BTN_Y, PC_SCR_C.z + 0.004f); }
+
+// what the PC there would cut into (-1: no place for it)
+static int pc_hits(V3 p, float yaw, V3 stand, int stop) {
+	Q4 q = qaxis(v3(0, 1, 0), yaw);
+	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.75f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
+	float px0 = 1e9f, px1 = -1e9f, pz0 = 1e9f, pz1 = -1e9f, sx0 = 1e9f, sx1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
+	for (int k = 0; k < 4; k++) {   // the desk and room to stand at it; the shelf and room to stand at it
+		V3 c = vadd(p, qrot(q, v3(k & 1 ? 0.58f : -0.58f, 0, k & 2 ? 0.95f : -0.36f)));
+		px0 = fminf(px0, c.x); px1 = fmaxf(px1, c.x); pz0 = fminf(pz0, c.z); pz1 = fmaxf(pz1, c.z);
+		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? 1.2f * shelfScale : -1.2f * shelfScale, 0, k & 2 ? 0.75f : -0.22f * shelfScale)));
+		sx0 = fminf(sx0, s.x); sx1 = fmaxf(sx1, s.x); sz0 = fminf(sz0, s.z); sz1 = fmaxf(sz1, s.z);
+	}
+	if (px1 > ax0 && px0 < ax1 && pz1 > az0 && pz0 < az1) return -1;
+	if (px1 > sx0 && px0 < sx1 && pz1 > sz0 && pz0 < sz1) return -1;
+	int n = room_box_hits(vadd(p, qrot(q, v3(0, 0.80f, -0.06f))), q, v3(0.63f, 0.53f, 0.43f), stop) * 4;   // (all of it: the tube's back, the tower, a margin)
+	if (n < stop) n += room_box_hits(vadd(p, qrot(q, v3(0, 1.05f, 0.70f))), q, v3(0.45f, 0.80f, 0.30f), stop) * 2;
+	if (n < stop) {
+		V3 eye = v3(stand.x, 1.25f, stand.z), front = vadd(p, qrot(q, v3(0, 1.1f, 0.30f))), d = vsub(front, eye);
+		float len = sqrtf(vdot(d, d));
+		if (len > 0.6f) n += room_box_hits(vmul(vadd(eye, front), 0.5f), qaxis(v3(0, 1, 0), atan2f(d.x, d.z)), v3(0.05f, 0.30f, len / 2 - 0.25f), stop);
+	}
+	return n;
+}
+static void place_pc(void) {
+	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
+	V3 home = v3(2.05f, 0.0f, 0.05f);
+	float best = 1e9f; int bestHits = 1 << 30; V3 bp = home; float by = atan2f(stand.x - home.x, stand.z - home.z);
+	static const float TURN[5] = { 0, 0.45f, -0.45f, 0.9f, -0.9f };   // facing you, or turned a little (square to a wall)
+	for (int r = 0; r < 14; r++)
+		for (int a = 0; a < 48; a++)
+		for (int ti = 0; ti < 5; ti++) {
+			float d = 1.45f + r * 0.20f, ang = a * (6.2831853f / 48);
+			V3 p = v3(stand.x + d * sinf(ang), 0.0f, stand.z + d * cosf(ang));
+			float yaw = atan2f(stand.x - p.x, stand.z - p.z) + TURN[ti];
+			V3 off = vsub(p, home);
+			float cost = sqrtf(off.x * off.x + off.z * off.z) + (p.x < 0 ? 0.6f : 0) + (p.z < DEV.z ? 0.8f : 0) + fabsf(TURN[ti]) * 0.4f;
+			if (bestHits == 0 && cost >= best) continue;
+			int n = pc_hits(p, yaw, stand, bestHits == (1 << 30) ? 1 << 30 : bestHits + 1);
+			if (n < 0 || n > bestHits || (n == bestHits && cost >= best)) continue;
+			best = cost; bestHits = n; bp = p; by = yaw;
+		}
+	pcPos = bp; pcRot = qaxis(v3(0, 1, 0), by);
+	LOGI("pc: at (%.2f, %.2f) facing %.0f deg, %d in the way", bp.x, bp.z, by * 57.29578f, bestHits);
+}
+
+// ---- the glass keyboard
+static void kb_layout(void) {
+	static const char *const R0[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" };
+	static const char *const R1[] = { "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "/", ":" };
+	static const char *const R2[] = { "a", "s", "d", "f", "g", "h", "j", "k", "l", "'" };
+	static const char *const R3[] = { "z", "x", "c", "v", "b", "n", "m", ",", ".", "?" };
+	nKB = 0;
+#define KEY(L, O, C, X, Y, W) KB[nKB++] = (GlassKey){ L, O, C, X, Y, W }
+	float x = 0;
+	for (int i = 0; i < 11; i++, x++) KEY(R0[i], R0[i], 0, x, 0, 1);
+	KEY("DEL", "", 1, x, 0, 2);
+	x = 0.5f; for (int i = 0; i < 12; i++, x++) KEY(R1[i], R1[i], 0, x, 1, 1);
+	x = 0.75f; for (int i = 0; i < 10; i++, x++) KEY(R2[i], R2[i], 0, x, 2, 1);
+	KEY("ENTER", "", 2, x, 2, 2.25f);
+	KEY("SHIFT", "", 3, 0, 3, 1.75f);
+	x = 1.75f; for (int i = 0; i < 10; i++, x++) KEY(R3[i], R3[i], 0, x, 3, 1);
+	KEY("@", "@", 0, x, 3, 1.25f);
+	KEY("HIDE", "", 4, 0, 4, 2);
+	KEY(".COM", ".com", 0, 2, 4, 2);
+	KEY("SPACE", " ", 0, 4, 4, 5);
+	KEY("&", "&", 0, 9, 4, 1); KEY("=", "=", 0, 10, 4, 1); KEY("_", "_", 0, 11, 4, 2);
+#undef KEY
+}
+// a key's rectangle in the keyboard's texture (13 keys across, 5 rows)
+static void kb_key_rect(int i, int *x, int *y, int *w, int *h) {
+	const float U = (KB_TW - 24) / 13.0f, V = (KB_TH - 24) / 5.0f;
+	*x = 12 + (int)(KB[i].x * U) + 4; *y = 12 + (int)(KB[i].y * V) + 4;
+	*w = (int)(KB[i].w * U) - 8; *h = (int)V - 8;
+}
+static void rrect(Canvas *c, int x, int y, int w, int h, int r, uint32_t px) {
+	cv_rect(c, x + r, y, w - 2 * r, h, px);
+	cv_rect(c, x, y + r, r, h - 2 * r, px); cv_rect(c, x + w - r, y + r, r, h - 2 * r, px);
+	cv_disc(c, x + r, y + r, r, px); cv_disc(c, x + w - r - 1, y + r, r, px);
+	cv_disc(c, x + r, y + h - r - 1, r, px); cv_disc(c, x + w - r - 1, y + h - r - 1, r, px);
+}
+static void kb_redraw(void) {
+	int state = (PC.kbHover[0] + 1) | (PC.kbHover[1] + 1) << 7 | (PC.kbFlash + 1) << 14 | PC.shift << 21;
+	if (state == PC.kbDrawn) return;
+	PC.kbDrawn = state;
+	Canvas c = { kbPx, KB_TW, KB_TH };
+	for (int y = 0; y < KB_TH; y++) {   // the glass: a cool tint, lighter toward the top
+		float t = (float)y / KB_TH;
+		int r = (int)(150 - 70 * t), g = (int)(178 - 70 * t), b = (int)(210 - 60 * t);
+		cv_rect(&c, 0, y, KB_TW, 1, rgb((uint32_t)(r << 16 | g << 8 | b)));
+	}
+	cv_rect(&c, 0, 0, KB_TW, 3, rgb(0xf4fbff)); cv_rect(&c, 0, KB_TH - 2, KB_TW, 2, rgb(0x6f86a0));
+	for (int i = 0; i < nKB; i++) {
+		int x, y, w, h; kb_key_rect(i, &x, &y, &w, &h);
+		bool hot = PC.kbHover[0] == i || PC.kbHover[1] == i, hit = PC.kbFlash == i, special = KB[i].code || KB[i].lab[1];
+		uint32_t face = hit ? 0xffffff : hot ? 0xe6f3ff : special ? 0xa9bed6 : 0xc3d5ea;
+		rrect(&c, x + 2, y + 4, w, h, 14, rgb(0x5d7189));                     // a soft shadow under it
+		rrect(&c, x, y, w, h, 14, rgb(face));
+		rrect(&c, x + 3, y + 3, w - 6, h / 2 - 2, 11, rgb(hit ? 0xffffff : 0xeef6ff));   // the light on its upper half
+		rrect(&c, x + 3, y + h / 2, w - 6, h / 2 - 3, 11, rgb(face));
+		if (KB[i].code == 3 && PC.shift) rrect(&c, x + 6, y + h - 12, w - 12, 6, 3, rgb(0x5cc9b5));
+		char lab[8]; const char *s = KB[i].lab;
+		if (PC.shift && !KB[i].code && s[0] >= 'a' && s[0] <= 'z' && !s[1]) { lab[0] = (char)(s[0] - 32); lab[1] = 0; s = lab; }
+		int sc = special ? 2 : 3;
+		cv_text(&c, s, x + w / 2, y + h / 2 - 8 * sc, sc, rgb(0x1d2b3c), 1);
+	}
+	gfx_tex_update(kbTex, KB_TW, KB_TH, kbPx);
+	gfx_tex_mipmap(kbTex);
+}
+// which key is at (lx, ly), metres across and up the keyboard from its middle (-1: none)
+static int kb_key_at(float lx, float ly) {
+	if (fabsf(lx) > KB_W / 2 || fabsf(ly) > KB_H / 2) return -1;
+	int px = (int)((lx / KB_W + 0.5f) * KB_TW), py = (int)((0.5f - ly / KB_H) * KB_TH);
+	for (int i = 0; i < nKB; i++) {
+		int x, y, w, h; kb_key_rect(i, &x, &y, &w, &h);
+		if (px >= x - 4 && px < x + w + 4 && py >= y - 4 && py < y + h + 4) return i;
+	}
+	return -1;
+}
+static void kb_press(int i, Haptic *hap) {
+	const GlassKey *k = &KB[i];
+	PC.kbFlash = i; PC.kbFlashT = 0.12f;
+	buzz(hap, 0.25f, 0.015f);
+	switch (k->code) {
+	case 1: web_type(NULL, 1); break;
+	case 2: web_type(NULL, 2); break;
+	case 3: PC.shift = !PC.shift; break;
+	case 4: PC.kbOpen = false; break;
+	default: {
+		char s[8]; snprintf(s, sizeof s, "%s", k->out);
+		if (PC.shift && s[0] >= 'a' && s[0] <= 'z' && !s[1]) s[0] = (char)(s[0] - 32);
+		web_type(s, 0);
+		PC.shift = false;
+	}
+	}
+}
+static void pc_button(int i, Haptic *hap) {
+	PC.btnFlash[i] = 1;
+	buzz(hap, 0.4f, 0.03f);
+	if (i == 0) web_back(); else if (i == 1) web_home(); else if (i == 2) web_reload(); else PC.kbOpen = !PC.kbOpen;
+}
+
+// the laser: the screen, its buttons, the beige keyboard, the glass keyboard's keys
+static void pc_laser(V3 o, V3 d, float *best, int *kind, int *idx, int h) {
+	float t = ray_box(o, d, pc_w(PC_SCR_C), pcRot, v3(PC_SCR_W / 2, PC_SCR_H / 2, 0.01f));
+	if (t >= 0 && t < *best) { *best = t; *kind = LZ_WEB; *idx = -1; }
+	for (int i = 0; i < PC_NBTN; i++) {
+		t = ray_box(o, d, pc_w(pc_btn_l(i)), pcRot, v3(PC_SCR_W / PC_NBTN / 2 - 0.004f, 0.026f, 0.015f));
+		if (t >= 0 && t < *best) { *best = t; *kind = LZ_PCBTN; *idx = i; }
+	}
+	t = ray_box(o, d, pc_w(v3(-0.05f, 0.775f, 0.33f)), pcRot, v3(0.24f, 0.03f, 0.09f));
+	if (t >= 0 && t < *best) { *best = t; *kind = LZ_PCKB; *idx = -1; }
+	PC.kbHover[h] = -1;
+	if (PC.kbOpen && PC.kbAnim > 0.9f) {
+		Q4 kq = kb_rot();
+		t = ray_box(o, d, pc_w(KB_C), kq, v3(KB_W / 2, KB_H / 2, 0.01f));
+		if (t >= 0 && t < *best) {
+			V3 l = qrot(qconj(kq), vsub(vadd(o, vmul(d, t)), pc_w(KB_C)));
+			int k = kb_key_at(l.x, l.y);
+			*best = t; *kind = LZ_GLASS; *idx = k;
+			PC.kbHover[h] = k;
+		}
+	}
+}
+// where on the screen a point is (u, v 0..1 across and down; z: metres in front of the glass)
+static void scr_uv(V3 p, float *u, float *v, float *z) {
+	V3 l = qrot(qconj(pcRot), vsub(p, pc_w(PC_SCR_C)));
+	*u = l.x / PC_SCR_W + 0.5f; *v = 0.5f - l.y / PC_SCR_H; *z = l.z;
+}
+// a free hand (holding only its mallet), after the laser's found what it points at
+static void pc_input(int h, float dt, Haptic *hap) {
+	const HandIn *H = &W.hands[h];
+	bool clk = H->trigger > 0.55f || H->squeeze > 0.6f, edge = clk && !PC.clickWas[h], up = !clk && PC.clickWas[h];
+	PC.clickWas[h] = clk;
+	int kind = W.laserKind[h], idx = W.laserIdx[h];
+	V3 o = H->aimPos, d = qrot(H->aimRot, v3(0, 0, -1));
+	// touching the screen by laser: down, drag, up
+	if (PC.toucher == h && PC.touchMode == 1) {
+		V3 n = qrot(pcRot, v3(0, 0, 1)), c = pc_w(PC_SCR_C);
+		float dn = vdot(d, n);
+		if (fabsf(dn) > 1e-4f) {
+			float t = vdot(vsub(c, o), n) / dn, u, v, z;
+			scr_uv(vadd(o, vmul(d, t)), &u, &v, &z);
+			u = clampf(u, 0, 1); v = clampf(v, 0, 1);
+			if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; web_touch(2, u, v); }
+		}
+		if (up) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+	} else if (edge && PC.toucher < 0) {
+		if (kind == LZ_WEB) {
+			float u, v, z; scr_uv(W.laserHit[h], &u, &v, &z);
+			PC.tu = clampf(u, 0, 1); PC.tv = clampf(v, 0, 1); PC.toucher = h; PC.touchMode = 1;
+			web_touch(0, PC.tu, PC.tv);
+			buzz(hap, 0.2f, 0.012f);
+		} else if (kind == LZ_PCBTN) pc_button(idx, hap);
+		else if (kind == LZ_PCKB) { PC.kbOpen = !PC.kbOpen; buzz(hap, 0.4f, 0.03f); }
+		else if (kind == LZ_GLASS && idx >= 0) kb_press(idx, hap);
+	}
+	// the stick, pointing at the screen: scroll
+	if (kind == LZ_WEB && fabsf(H->stickY) > 0.3f) {
+		PC.scrollAcc[h] += -H->stickY * 1600 * dt;
+		int dy = (int)PC.scrollAcc[h];
+		if (dy) { web_scroll(dy); PC.scrollAcc[h] -= (float)dy; }
+	} else PC.scrollAcc[h] = 0;
+	// the mallet's head on the glass: a touchscreen
+	V3 tip = W.tip[h];
+	float u, v, z; scr_uv(tip, &u, &v, &z);
+	bool inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+	if (PC.toucher == h && PC.touchMode == 2) {
+		if (!inside || z > 0.03f || z < -0.15f) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+		else if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; web_touch(2, u, v); }
+	} else if (PC.toucher < 0 && inside && z < TIP_R && PC.tipZ[h] >= TIP_R && z > -0.10f) {
+		PC.tu = u; PC.tv = v; PC.toucher = h; PC.touchMode = 2;
+		web_touch(0, u, v);
+		buzz(hap, 0.3f, 0.015f);
+	}
+	PC.tipZ[h] = z;
+	// the mallet's head on a bezel button or the beige keyboard
+	int nb = -1;
+	for (int i = 0; i < PC_NBTN; i++) if (vlen(vsub(tip, pc_w(pc_btn_l(i)))) < 0.035f) nb = i;
+	bool nearKb = vlen(vsub(tip, pc_w(v3(-0.05f, 0.79f, 0.33f)))) < 0.10f && tip.y - pcPos.y < 0.83f;
+	if (nb >= 0 && !PC.tipNearBtn[h]) pc_button(nb, hap);
+	if (nearKb && !PC.tipNearKb[h]) { PC.kbOpen = !PC.kbOpen; buzz(hap, 0.4f, 0.03f); }
+	PC.tipNearBtn[h] = nb >= 0; PC.tipNearKb[h] = nearKb;
+	// the mallet's head on the glass keyboard: a key struck as it goes in
+	if (PC.kbOpen && PC.kbAnim > 0.9f) {
+		Q4 kq = kb_rot();
+		V3 l = qrot(qconj(kq), vsub(tip, pc_w(KB_C)));
+		if (l.z < TIP_R && PC.kbTipZ[h] >= TIP_R && l.z > -0.06f) { int k = kb_key_at(l.x, l.y); if (k >= 0) kb_press(k, hap); }
+		if (fabsf(l.z) < 0.06f && PC.kbHover[h] < 0) PC.kbHover[h] = kb_key_at(l.x, l.y);
+		PC.kbTipZ[h] = l.z;
+	} else PC.kbTipZ[h] = 1;
+}
+static void pc_update(float dt) {
+	web_frame();
+	if (web_take_keys()) PC.kbOpen = true;
+	if (PC.toucher >= 0 && !W.hands[PC.toucher].valid) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+	PC.kbAnim += ((PC.kbOpen ? 1.0f : 0.0f) - PC.kbAnim) * fminf(1, dt * 12);
+	if (PC.kbFlashT > 0 && (PC.kbFlashT -= dt) <= 0) PC.kbFlash = -1;
+	for (int i = 0; i < PC_NBTN; i++) PC.btnFlash[i] = fmaxf(0, PC.btnFlash[i] - dt * 4);
+	if (PC.kbAnim > 0.01f) kb_redraw();
+}
+static void pc_init(void) {
+	kb_layout();
+	memset(kbPx, 0, sizeof kbPx);
+	kbTex = gfx_tex_create(KB_TW, KB_TH, kbPx, false);
+	static uint32_t sp[512 * 64];
+	Canvas c = { sp, 512, 64 };
+	cv_clear(&c, rgb(0xcfc6ad));
+	for (int i = 0; i < PC_NBTN; i++) {
+		int x = i * 128 + 6, w = 116;
+		cv_rect(&c, x, 8, w, 48, rgb(0x9d957f)); cv_rect(&c, x + 2, 10, w - 4, 44, rgb(0xddd5bd));
+		cv_text(&c, PC_BTN_NAME[i], x + w / 2, 24, 1, rgb(0x3a352b), 1);
+	}
+	pcStripTex = gfx_tex_create(512, 64, sp, false);
+}
+
+// ---- drawing
+static void pbox(V3 l, V3 s, uint32_t hex, float emit) { gfx_draw(MESH_BOX, mtrs(pc_w(l), pcRot, s), hexcol(hex, 1), 0, NULL, emit); }
+static void draw_pc(void) {
+	const uint32_t beige = 0xd8cfb4, beige2 = 0xc4bb9f, wood = 0x6b4a2f;
+	// the desk
+	pbox(v3(0, PC_DESK_H - 0.02f, 0), v3(1.16f, 0.04f, 0.64f), wood, 0);
+	for (int k = 0; k < 4; k++) pbox(v3(k & 1 ? 0.53f : -0.53f, (PC_DESK_H - 0.04f) / 2, k & 2 ? 0.27f : -0.27f), v3(0.05f, PC_DESK_H - 0.04f, 0.05f), 0x4a3320, 0);
+	// the CRT: its bezel, its body, the tube's back
+	pbox(v3(PC_SCR_C.x, 1.055f, 0.15f), v3(0.62f, 0.58f, 0.04f), beige, 0);
+	pbox(v3(PC_SCR_C.x, 1.055f, -0.03f), v3(0.58f, 0.54f, 0.34f), beige2, 0);
+	pbox(v3(PC_SCR_C.x, 1.08f, -0.31f), v3(0.40f, 0.36f, 0.24f), beige2, 0);
+	pbox(v3(PC_SCR_C.x, PC_SCR_C.y, 0.162f), v3(PC_SCR_W + 0.03f, PC_SCR_H + 0.03f, 0.008f), 0x2a2c2e, 0);   // the dark rim round the glass
+	// the screen: the browser, live (until it's up: a dark glass and a word)
+	unsigned wt = web_tex();
+	M4 sm = mtrs(pc_w(PC_SCR_C), pcRot, v3(PC_SCR_W, PC_SCR_H, 1));
+	if (wt) { float uv[4] = { 0, 0, 1, 1 }; gfx_draw_ext(MESH_QUAD, sm, wt, uv, col(1, 1, 1, 1), 0.0f); }
+	else gfx_draw(MESH_QUAD, sm, hexcol(0x0d1a14, 1), 0, NULL, 1.0f);
+	// the buttons under it
+	{
+		float uv[4] = { 0, 0, 1, 1 };
+		gfx_draw(MESH_QUAD, mtrs(pc_w(v3(PC_SCR_C.x, PC_BTN_Y, PC_SCR_C.z + 0.002f)), pcRot, v3(PC_SCR_W, PC_SCR_W / 8, 1)), col(1, 1, 1, 1), pcStripTex, uv, 0.35f);
+		for (int i = 0; i < PC_NBTN; i++) {
+			bool lit = PC.btnFlash[i] > 0 || (i == 3 && PC.kbOpen);
+			for (int h = 0; h < 2; h++) if (W.hands[h].valid && W.laserKind[h] == LZ_PCBTN && W.laserIdx[h] == i) lit = true;
+			if (lit) gfx_draw(MESH_QUAD, mtrs(pc_w(vadd(pc_btn_l(i), v3(0, -0.026f, 0.001f))), pcRot, v3(PC_SCR_W / PC_NBTN - 0.02f, 0.006f, 1)), hexcol(0x5cc9b5, 1), 0, NULL, 1.0f);
+		}
+	}
+	pbox(v3(PC_SCR_C.x + 0.26f, 0.80f, 0.172f), v3(0.012f, 0.012f, 0.004f), web_loading() ? 0xf0b040 : 0x5cd67a, 1.0f);   // the power light
+	// the tower beside it: a floppy slot, a light
+	pbox(v3(0.43f, PC_DESK_H + 0.23f, -0.05f), v3(0.20f, 0.46f, 0.46f), beige, 0);
+	pbox(v3(0.43f, PC_DESK_H + 0.36f, 0.181f), v3(0.13f, 0.012f, 0.004f), 0x2a2c2e, 0);
+	pbox(v3(0.43f, PC_DESK_H + 0.30f, 0.181f), v3(0.13f, 0.012f, 0.004f), 0x2a2c2e, 0);
+	pbox(v3(0.48f, PC_DESK_H + 0.08f, 0.181f), v3(0.012f, 0.012f, 0.004f), 0x5cd67a, 1.0f);
+	// the beige keyboard (tap it: the glass one) and the mouse
+	{
+		bool lit = PC.kbOpen;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && W.laserKind[h] == LZ_PCKB) lit = true;
+		pbox(v3(-0.05f, PC_DESK_H + 0.012f, 0.33f), v3(0.46f, 0.025f, 0.16f), lit ? 0xe6dcc0 : beige, lit ? 0.3f : 0);
+		for (int r = 0; r < 4; r++)
+			for (int k = 0; k < 13; k++)
+				pbox(v3(-0.05f - 0.198f + k * 0.033f + (r & 1) * 0.008f, PC_DESK_H + 0.028f, 0.28f + r * 0.032f), v3(0.027f, 0.010f, 0.026f), 0xb3aa90, 0);
+	}
+	pbox(v3(0.32f, PC_DESK_H + 0.015f, 0.33f), v3(0.06f, 0.03f, 0.10f), beige, 0);
+}
+static void draw_glass(void) {   // last: it's see-through
+	if (PC.kbAnim < 0.01f) return;
+	float a = PC.kbAnim, s = 0.85f + 0.15f * a;
+	Q4 kq = kb_rot();
+	V3 c = pc_w(vadd(KB_C, v3(0, -0.06f * (1 - a), 0)));
+	float uv[4] = { 0, 0, 1, 1 };
+	gfx_draw(MESH_QUAD, mtrs(c, kq, v3(KB_W * s, KB_H * s, 1)), col(1, 1, 1, 0.78f * a), kbTex, uv, 0.9f);
+	// its bright rim
+	V3 ex = qrot(kq, v3(KB_W * s / 2, 0, 0)), ey = qrot(kq, v3(0, KB_H * s / 2, 0));
+	Col rim = col(0.85f, 0.95f, 1.0f, 0.8f * a);
+	V3 p[4] = { vsub(vsub(c, ex), ey), vsub(vadd(c, ex), ey), vadd(vadd(c, ex), ey), vadd(vsub(c, ex), ey) };
+	for (int e = 0; e < 4; e++) draw_beam(p[e], p[(e + 1) % 4], rim, 0.003f, 1.0f);
+}
+void world_debug_pc(int openKb, const char *type) {
+	PC.kbOpen = openKb != 0;
+	if (type && *type && strcmp(type, "x")) {   // (tap the page's middle, half way down: Google's search box; then type)
+		web_touch(0, 0.5f, 0.52f); web_touch(1, 0.5f, 0.52f);
+		web_type(type, 0); web_type(NULL, 2);
+	}
+}
+
 void world_render(void) {
 	room_draw();
 	draw_fm1();
@@ -1806,6 +2260,8 @@ void world_render(void) {
 	draw_balls();
 	draw_toys();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
+	draw_pc();
 	draw_hands();
 	draw_lasers();
+	draw_glass();
 }

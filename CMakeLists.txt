@@ -12,7 +12,7 @@ set_target_properties(openxr_loader PROPERTIES IMPORTED_LOCATION
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openxr/lib/${ANDROID_ABI}/libopenxr_loader.so)
 
 option(PREVIEW "the flat-screen scripted preview, no OpenXR" OFF)
-set(SRC src/gfx.c src/canvas.c src/world.c src/room.c src/firmware.c src/fw_open.c)
+set(SRC src/gfx.c src/canvas.c src/world.c src/room.c src/firmware.c src/fw_open.c src/web.c)
 if(PREVIEW)
     list(APPEND SRC src/preview_main.c)
 else()

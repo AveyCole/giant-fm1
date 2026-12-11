@@ -1,5 +1,6 @@
 ﻿// Giant FM-1: the renderer
 #include <GLES3/gl3.h>
+#include <GLES2/gl2ext.h>
 #include <android/log.h>
 #include <stdlib.h>
 #include <string.h>
@@ -94,6 +95,22 @@ static const char *FS =
 	"  if (uEncode==1) col = pow(max(col, vec3(0.0)), vec3(1.0/2.2));\n"   // (a plain, non-sRGB target: the preview)
 	"  o = vec4(col, c.a);\n"
 	"}\n";
+
+// a picture from Android (the web browser's): a GL_TEXTURE_EXTERNAL_OES texture, shown as it is, a CRT's lines on it
+static const char *EXT_VS =
+	"#version 300 es\n"
+	"layout(location=0) in vec3 aPos; layout(location=2) in vec2 aUV; uniform mat4 uMVP; uniform vec4 uUV; out vec2 vT;\n"
+	"void main(){ vT = mix(uUV.xy, uUV.zw, aUV); gl_Position = uMVP*vec4(aPos,1.0); }\n";
+static const char *EXT_FS =
+	"#version 300 es\n"
+	"#extension GL_OES_EGL_image_external_essl3 : require\n"
+	"precision mediump float;\n"
+	"uniform samplerExternalOES uTex; uniform vec4 uColor; uniform int uEncode; uniform float uLines; in vec2 vT; out vec4 o;\n"
+	"void main(){ vec3 c = texture(uTex, vT).rgb;\n"
+	"  c *= 1.0 - uLines * (0.5 - 0.5*cos(vT.y * 6.2831853 * 384.0));\n"
+	"  if (uEncode==0) c = pow(c, vec3(2.2));\n"   // (it arrives sRGB-encoded; the eye buffer wants it linear)
+	"  o = vec4(c * uColor.rgb, uColor.a); }\n";
+static GLuint extProg; static GLint xMVP, xUV, xTex, xColor, xEncode, xLines;
 
 static GLuint compile(GLenum type, const char *src) {
 	GLuint s = glCreateShader(type);
@@ -262,6 +279,17 @@ bool gfx_init(void) {
 	}
 	uLP = glGetUniformLocation(prog, "uLP"); uLC = glGetUniformLocation(prog, "uLC"); uNL = glGetUniformLocation(prog, "uNL");
 	uRoom = glGetUniformLocation(prog, "uRoom"); uRoomH = glGetUniformLocation(prog, "uRoomH"); uSpec = glGetUniformLocation(prog, "uSpec");
+	{
+		GLuint xv = compile(GL_VERTEX_SHADER, EXT_VS), xf = compile(GL_FRAGMENT_SHADER, EXT_FS);
+		extProg = glCreateProgram();
+		glAttachShader(extProg, xv); glAttachShader(extProg, xf); glLinkProgram(extProg);
+		glGetProgramiv(extProg, GL_LINK_STATUS, &ok);
+		if (!ok) { char b[1024]; glGetProgramInfoLog(extProg, sizeof b, NULL, b); LOG("link (ext): %s", b); extProg = 0; }
+		else {
+			xMVP = glGetUniformLocation(extProg, "uMVP"); xUV = glGetUniformLocation(extProg, "uUV"); xTex = glGetUniformLocation(extProg, "uTex");
+			xColor = glGetUniformLocation(extProg, "uColor"); xEncode = glGetUniformLocation(extProg, "uEncode"); xLines = glGetUniformLocation(extProg, "uLines");
+		}
+	}
 	return true;
 }
 
@@ -327,6 +355,24 @@ void gfx_draw(int mesh, M4 model, Col c, unsigned tex, const float *uv, float em
 	glBindVertexArray(m->vao);
 	glDrawElements(GL_TRIANGLES, m->count, m->itype, 0);
 	if (mesh == MESH_QUAD && cullOn) glEnable(GL_CULL_FACE);
+}
+
+void gfx_draw_ext(int mesh, M4 model, unsigned tex, const float *uv, Col c, float lines) {
+	if (!extProg || !tex) return;
+	glUseProgram(extProg);
+	M4 mvp = mmul(PV, model);
+	glUniformMatrix4fv(xMVP, 1, GL_FALSE, mvp.m);
+	if (uv) glUniform4f(xUV, uv[0], uv[1], uv[2], uv[3]); else glUniform4f(xUV, 0, 0, 1, 1);
+	glUniform4f(xColor, c.r, c.g, c.b, c.a);
+	glUniform1i(xEncode, encodeOut); glUniform1f(xLines, lines);
+	glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_EXTERNAL_OES, tex); glUniform1i(xTex, 0);
+	if (mesh == MESH_QUAD) glDisable(GL_CULL_FACE);
+	const Mesh *m = &meshes[mesh];
+	glBindVertexArray(m->vao);
+	glDrawElements(GL_TRIANGLES, m->count, m->itype, 0);
+	if (mesh == MESH_QUAD && cullOn) glEnable(GL_CULL_FACE);
+	glBindTexture(GL_TEXTURE_EXTERNAL_OES, 0);
+	glUseProgram(prog);
 }
 
 int gfx_mesh_create(const GfxVtx *v, int nv, const uint32_t *idx, int ni) {

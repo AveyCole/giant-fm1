@@ -20,6 +20,8 @@ void gfx_begin_eye(M4 proj, M4 view, V3 eyePos);
 V3 gfx_eye(void);   // where the eye being drawn is
 // draws a mesh. tex = 0: plain colour. uv: x0, y0, x1, y1 of the texture used on a quad. emit: 0 lit .. 1 unlit glow
 void gfx_draw(int mesh, M4 model, Col c, unsigned tex, const float *uv, float emit);
+// an Android picture (GL_TEXTURE_EXTERNAL_OES, e.g. web_tex()), unlit; lines: how dark a CRT's scan lines (0: none)
+void gfx_draw_ext(int mesh, M4 model, unsigned tex, const float *uv, Col c, float lines);
 void gfx_set_encode(bool on);
 // the room's lamps (up to 8: where, colour times strength, reach in metres) and its box (x0, x1, z0, z1, ceiling),
 // for the darkening into corners, along the floor and under the ceiling

@@ -15,11 +15,13 @@ near the FM-1, clear of the walls and furniture. Each cartridge's label shows th
 | Grip a walker from the tray, twist to wind it | set it on the keys: it marches in time, playing each key it lands on, turning at the ends |
 | SETTINGS (on the bowl's stand) | opens a panel: tempo, sync (balls land on the beat), scale, bounce, gravity, gate, walk speed, clear |
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
+| The old PC (on a desk, your right if there's room) | a web browser, for looking up firmware tutorials: point the laser at its screen and pull the trigger (or grip) to touch, drag to scroll, right stick scrolls; or tap the glass with a mallet. Videos play on it |
+| BACK / HOME / RELOAD / KEYBOARD (under the PC's screen) | the browser's buttons; KEYBOARD (or tapping a text box, or the beige keyboard) pops up a glass keyboard over the desk, played with the laser or the mallets |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
 | B / Y | recentre |
 
-Floating tags over every control name it and say what it's for; they brighten as a mallet comes near.
+Floating tags over every control name it and say what it's for on the firmware in the dock; they brighten as a mallet comes near. KNOB 1-4's tags show the part of the firmware's own screen naming that knob, live, so they follow its pages.
 
 ## Building (Windows, no Gradle)
 Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
@@ -31,6 +33,7 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 ## Layout
 - `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, mallets), `room.c` (environments),
   `firmware.c` / `fw_open.c` (the firmware interface), `gfx.c`, `canvas.c`.
+- `java/` the PC's web browser (`WebPanel.java`: a WebView on a virtual display, its picture a texture `web.c` shows).
 - `tools/cart_art/` the cartridges' box art (`make_art.py` -> `src/cart_art.bin`).
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
 - `third_party/` OpenXR loader and the FM-1 firmware sources each cartridge wraps, under their own licences

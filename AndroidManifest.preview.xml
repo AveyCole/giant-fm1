@@ -6,11 +6,12 @@
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:glEsVersion="0x00030001" android:required="true" />
 
     <application
         android:label="Giant FM-1 Preview"
-        android:hasCode="false"
+        android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="false">
         <meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|questpro" />
