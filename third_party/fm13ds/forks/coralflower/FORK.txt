@@ -1,0 +1,2 @@
+﻿Upstream: https://github.com/FicusFicusov/CoralFlower @ 46790b943bdb5e4143212d83dc495c832eefdbb8
+Cloned 2026-11-30 for the FM13DS 3DS port, unchanged; trimmed to what the port builds from and the licence files.

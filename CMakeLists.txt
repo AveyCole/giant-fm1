@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(giantfm1 C)
+
+set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
+# (copied next to the build: Windows paths get too long for the NDK's own location)
+configure_file(${GLUE}/android_native_app_glue.c ${CMAKE_CURRENT_BINARY_DIR}/glue.c COPYONLY)
+add_library(native_app_glue STATIC ${CMAKE_CURRENT_BINARY_DIR}/glue.c)
+target_include_directories(native_app_glue PRIVATE ${GLUE})
+
+add_library(openxr_loader SHARED IMPORTED)
+set_target_properties(openxr_loader PROPERTIES IMPORTED_LOCATION
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openxr/lib/${ANDROID_ABI}/libopenxr_loader.so)
+
+option(PREVIEW "the flat-screen scripted preview, no OpenXR" OFF)
+set(SRC src/gfx.c src/canvas.c src/world.c src/room.c src/firmware.c src/fw_open.c)
+if(PREVIEW)
+    list(APPEND SRC src/preview_main.c)
+else()
+    list(APPEND SRC src/main.c)
+endif()
+add_library(giantfm1 SHARED ${SRC})
+target_include_directories(giantfm1 PRIVATE src ${GLUE} third_party/openxr/include)
+target_compile_options(giantfm1 PRIVATE -std=gnu11 -O2 -ffast-math -fno-strict-aliasing -Wall -Wno-unused-variable -Wno-missing-braces)
+set_target_properties(giantfm1 PROPERTIES LINK_FLAGS "-u ANativeActivity_onCreate")
+target_link_libraries(giantfm1 native_app_glue android log EGL GLESv3 aaudio m dl z)
+if(NOT PREVIEW)
+    target_link_libraries(giantfm1 openxr_loader)
+endif()

@@ -1,0 +1,12 @@
+{
+  "what": "Generative music for the FM-1: it composes as it plays, melody, bass, accompaniment and percussion shaped by music theory out of controlled randomness. Pick a composer or one of 86 genres across eight decades and it plays in that manner, endlessly and never twice the same.",
+  "author": "delirioux",
+  "kinds": [
+    "groove"
+  ],
+  "play": "https://delirioux.github.io/tuna/try/",
+  "cheat": "https://github.com/delirioux/tuna/blob/main/docs/CHEATSHEET.md",
+  "image": "docs/card.png",
+  "color": "#2BA6E8",
+  "sounds": "CC0: Versilian Studios' VSCO-2 CE and VCSL (Kawai piano, flute, tenor sax); drums synthesized by Felucca's tools/gen_waves.py (Hügelton Sample Pack, GPL-3.0-only)"
+}

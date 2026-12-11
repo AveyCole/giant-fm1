@@ -1,0 +1,30 @@
+# Giant FM-1
+
+A VR synthesizer for Meta Quest (OpenXR, native C, OpenGL ES 3): a room-sized FM-1 synthesizer you play with two
+mallets. Firmware cartridges stand on a shelf beside it; slot one into the dock and it boots on the FM-1's screen
+and big monitor.
+
+## Playing
+| | |
+|---|---|
+| Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip) |
+| Grip near the shelf | take a cartridge; put it in the dock to boot it |
+| Left stick / right stick | walk / snap turn |
+| A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
+| B / Y | recentre |
+
+Floating tags over every control name it and say what it's for; they brighten as a mallet comes near.
+
+## Building (Windows, no Gradle)
+Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
+```powershell
+.\build.ps1            # GiantFM1.apk for the Quest (also builds the firmware cartridges)
+.\build.ps1 -Preview   # GiantFM1-preview.apk: an x86-64 flat-screen build for the Android emulator
+```
+
+## Layout
+- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, hands), `room.c` (environments),
+  `firmware.c` / `fw_open.c` (the firmware interface), `gfx.c`, `canvas.c`.
+- `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
+- `third_party/` OpenXR loader and the FM-1 firmware sources each cartridge wraps, under their own licences
+  (see each folder's LICENSE).

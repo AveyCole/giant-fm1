@@ -1,0 +1,861 @@
+﻿// Giant FM-1: the room, the giant FM-1, the firmware shelf, and what the hands do to them.
+//
+// The FM-1 lies on a plinth with its top at about hip height, keys toward you. Its coordinates ("device space") have
+// the top surface at y = 0, x to the right and z toward the player. The shelf of firmware cartridges stands to the
+// right. Each controller holds a mallet: strike keys and buttons with its head; hold the grip near a knob and twist
+// your wrist (or push the thumbstick) to turn it; grip a cartridge to carry it, and let go over the slot to load it.
+#include <pthread.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "world.h"
+#include "gfx.h"
+#include "canvas.h"
+#include "room.h"
+#include "firmware.h"
+
+// ---------------------------------------------------------------- layout
+// The panel is the real FM-1's, measured off a photo of it and scaled up: PS metres a photo pixel, the photo's
+// centre (600, 207.5) at the device's centre. Left: MASTER and SELECT, PRESETS and ALGORITHM, OCT- and OCT+ under
+// them. Middle: the square screen. Right: KNOB 1-4, then two rows of six buttons. In front: 11 black keys in a
+// row of their own, and 16 white keys under them, F3 to G5. The top tilts up a little toward the back.
+static const V3 DEV = { 0.0f, 0.90f, -0.95f };   // the FM-1's top surface centre, in the world
+#define TILT 0.14f
+static Q4 DQ;                                      // the device's tilt
+#define PS 0.0034375f
+#define PX(x) (((x) - 600.0f) * PS)
+#define PZ(y) (((y) - 207.5f) * PS)
+#define BODY_W (640 * PS)
+#define BODY_D (365 * PS)
+#define WSTEP (37.7f * PS)
+#define KEY_W (30 * PS)
+#define BLACK_Z0 PZ(245)
+#define BLACK_Z1 PZ(300)
+#define WHITE_Z0 PZ(305)
+#define WHITE_Z1 PZ(375)
+#define KEY_TOP 0.03f
+#define TIP_R 0.035f        // the mallet head's radius
+#define MALLET_LEN 0.40f
+
+typedef struct { float x, z, r; } EncPos;
+static const EncPos ENC_POS[ENC_COUNT] = {
+	{ PX(321), PZ(138), 17 * PS }, { PX(392), PZ(140), 17 * PS }, { PX(392), PZ(70), 17 * PS },   // PRESETS ALGORITHM SELECT
+	{ PX(640), PZ(70), 17 * PS }, { PX(713), PZ(70), 17 * PS }, { PX(788), PZ(70), 17 * PS }, { PX(861), PZ(70), 17 * PS },
+	{ PX(323), PZ(70), 17 * PS },                                                                // MASTER
+};
+// a button's centre and size (device space)
+static void btn_rect(int b, float *x, float *z, float *w, float *d) {
+	if (b < BTN_OCTDN) { *x = PX(650 + (b % 6) * 41.2f); *z = PZ(b < 6 ? 141 : 182); *w = 36 * PS; *d = 30 * PS; }
+	else { *x = PX(b == BTN_OCTDN ? 330 : 382); *z = PZ(192); *w = 40 * PS; *d = 20 * PS; }
+}
+#define BTN_TOP 0.03f
+#define SCR_X PX(510)
+#define SCR_Z PZ(116)
+#define SCR_SIZE (115 * PS)
+static const V3 SLOT = { -(BODY_W / 2 + 0.28f), 0.0f, -0.30f };   // cartridge dock on the left, right next to the shelf
+#define CART_W 0.26f
+#define CART_H 0.32f
+#define CART_D 0.05f
+#define CART_SINK 0.13f                              // how far an inserted cartridge goes in
+// the big monitor over the FM-1 (world)
+static const V3 MON = { 0.0f, 1.74f, -1.85f };   // under the room's ceiling
+#define MON_SIZE 1.45f
+#define MON_TILT 0.12f
+
+static V3 dev(V3 p) { return vadd(DEV, qrot(DQ, p)); }
+static V3 to_dev(V3 w) { return qrot(qconj(DQ), vsub(w, DEV)); }
+static Q4 dq(Q4 q) { return qmul(DQ, q); }
+
+static bool is_white(int k) { return fm1_is_white(k); }
+static int whites_before(int k) { int w = 0; for (int i = 0; i < k; i++) if (is_white(i)) w++; return w; }
+// a key's footprint and top, in device space: the black keys sit midway between the white ones, a row behind
+static void key_rect(int k, float *x0, float *x1, float *z0, float *z1, float *top) {
+	int w = whites_before(k);
+	float cx = is_white(k) ? (w - 7.5f) * WSTEP : (w - 8.0f) * WSTEP;
+	*x0 = cx - KEY_W / 2; *x1 = cx + KEY_W / 2;
+	if (is_white(k)) { *z0 = WHITE_Z0; *z1 = WHITE_Z1; } else { *z0 = BLACK_Z0; *z1 = BLACK_Z1; }
+	*top = KEY_TOP;
+}
+
+// ---------------------------------------------------------------- the shelf (5 rows x 8 columns = 40 cartridges)
+#define SHELF_SLOTS 40
+static V3 shelfPos; static Q4 shelfRot;
+static void shelf_slot_pose(int i, V3 *p, Q4 *q) {
+	static const float BOARD[5] = { 1.72f, 1.35f, 0.98f, 0.61f, 0.24f };
+	float bx = -0.9625f + (i % 8) * 0.275f, by = BOARD[(i / 8) % 5] + 0.015f + CART_H / 2 + 0.002f;
+	*p = vadd(shelfPos, qrot(shelfRot, v3(bx, by, 0.0f)));
+	*q = shelfRot;
+}
+
+// ---------------------------------------------------------------- state
+enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
+typedef struct {
+	int fw, state, hand, slot;
+	V3 pos, fromP, offP; Q4 rot, fromR, offR;
+	float t; bool toSlot;
+	unsigned labelTex, backTex;
+} Cart;
+
+static struct {
+	char dataDir[256];
+	V3 rigPos; float rigYaw; bool centred;
+	Cart carts[SHELF_SLOTS]; int ncart;
+	const Firmware *fw;            // the firmware running (NULL: no cartridge)
+	int insertedCart;
+	pthread_mutex_t audioLock;
+	// controls
+	uint8_t keyBy[FM1_KEYS];       // bit h: hand h is pressing it
+	float keyAnim[FM1_KEYS];
+	uint8_t btnBy[BTN_COUNT];
+	float btnAnim[BTN_COUNT];
+	float encAngle[ENC_COUNT];     // the knob's drawn turn (radians)
+	int hoverEnc[2], grabEnc[2], rayEnc[2];   // near the hand; held; pointed at from afar
+	float master;                  // MASTER, 0..1
+	float masterShow;              // seconds left of the MASTER readout on the screen
+	// the audio thread's resampler (a firmware at another rate than the world's 32 kHz)
+	double rsPos; int16_t rsPrev[2]; const Firmware *rsFw;
+	V3 prevUp[2]; float twistAcc[2];
+	float stickRepeat[2];
+	bool squeezeWas[2], upperWas[2], lowerWas[2];
+	bool snapWas;
+	V3 tip[2], prevTip[2]; bool tipValid[2];
+	PanelLights lights;
+	HandIn hands[2];               // in the world
+	// textures
+	unsigned screenTex, atlasTex, floorTex, skyTex, logoTex;
+	uint32_t screenPx[SCREEN_W * SCREEN_H];
+	float blink;
+} W;
+
+// ---------------------------------------------------------------- labels: one atlas of text, 4 x 25 cells of 256 x 40
+#define ATLAS_W 1024
+#define ATLAS_H 1024
+#define CELL_W 256
+#define CELL_H 40
+static uint32_t atlasPx[ATLAS_W * ATLAS_H];
+static int nlabels;
+static int lblFloatBtn[BTN_COUNT], lblFloatEnc[ENC_COUNT], lblFloatDock, lblDescBtn[BTN_COUNT], lblDescEnc[ENC_COUNT], lblDescDock;
+static V3 gHeadW;
+static const char *const BTN_DESC[BTN_COUNT] = {
+	"EFFECTS", "SCALE", "ENVELOPE", "MODULATION", "EDIT SOUND", "GLOBAL",
+	"MAIN SCREEN", "SAVE", "ARPEGGIATOR", "SEQUENCER", "START / STOP", "RECORD",
+	"OCTAVE DOWN", "OCTAVE UP",
+};
+static const char *const ENC_SHORT[ENC_COUNT] = { "PRESETS", "ALGO", "SELECT", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4", "MASTER" };
+static const char *const ENC_DESC[ENC_COUNT] = {
+	"CHOOSE A SOUND", "FM ALGORITHM", "TURN TO PICK", "PARAMETER 1", "PARAMETER 2", "PARAMETER 3", "PARAMETER 4", "VOLUME",
+};
+   // the head in the world, for the floating labels to face
+static int lblBtn[BTN_COUNT], lblEnc[ENC_COUNT], lblSlot, lblShelf, lblShelfHint, lblEmpty;
+static int label_add_sc(const char *s, uint32_t hex, int force);
+static int label_add(const char *s, uint32_t hex) { return label_add_sc(s, hex, 0); }
+static int label_add_sc(const char *s, uint32_t hex, int force) {
+	int i = nlabels++;
+	Canvas c = { atlasPx, ATLAS_W, ATLAS_H };
+	int cx = (i % 4) * CELL_W, cy = (i / 4) * CELL_H;
+	Canvas cell = c; (void)cell;
+	// draw into the atlas at the cell's place (centred), scale 2: 16 x 32 px a character
+	int w = cv_text_w(s, 2), sc = 2;
+	if (w > CELL_W - 8 || force == 1) sc = 1;
+	cv_text(&c, s, cx + CELL_W / 2, cy + (sc == 2 ? 4 : 12), sc, rgb(hex), 1);
+	return i;
+}
+static void label_uv(int i, float uv[4]) {
+	float x = (float)(i % 4) * CELL_W, y = (float)(i / 4) * CELL_H;
+	uv[0] = x / ATLAS_W; uv[1] = y / ATLAS_H; uv[2] = (x + CELL_W) / ATLAS_W; uv[3] = (y + CELL_H) / ATLAS_H;
+}
+// a label lying flat on the panel (device space), h tall
+static void draw_label_flat(int i, V3 p, float h, Col c) {
+	float uv[4]; label_uv(i, uv);
+	M4 m = mtrs(dev(p), dq(qaxis(v3(1, 0, 0), -(float)M_PI / 2)), v3(h * CELL_W / CELL_H, h, 1));
+	gfx_draw(MESH_QUAD, m, c, W.atlasTex, uv, 1.0f);
+}
+static void draw_label_at(int i, V3 p, Q4 q, float h, Col c) {
+	float uv[4]; label_uv(i, uv);
+	gfx_draw(MESH_QUAD, mtrs(p, q, v3(h * CELL_W / CELL_H, h, 1)), c, W.atlasTex, uv, 1.0f);
+}
+
+// ---------------------------------------------------------------- generated pictures
+static unsigned make_cart_label(const Firmware *f) {
+	enum { LW = 220, LH = 240 };
+	static uint32_t px[LW * LH];
+	Canvas c = { px, LW, LH };
+	cv_clear(&c, rgb(0xe9dfc6));
+	cv_rect(&c, 0, 0, LW, 64, rgb(f->accent));
+	for (int i = 0; i < 5; i++) cv_rect(&c, 0, 70 + i * 7, LW, 3, rgb(f->accent));
+	// a small sun and hexagon, as on the boot screen
+	cv_disc(&c, LW / 2.0f, 150, 34, rgb(f->accent));
+	for (int y = 150; y < 186; y += 6) cv_rect(&c, LW / 2 - 40, y, 80, 3, rgb(0xe9dfc6));
+	cv_rect(&c, 0, 184, LW, 56, rgb(f->shell));
+	cv_text(&c, "FM-1", 10, 8, 2, rgb(0x0a1319), 0);
+	cv_text(&c, "FIRMWARE", LW - 10, 14, 1, rgb(0x0a1319), 2);
+	cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
+	cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
+	return gfx_tex_create(LW, LH, px, false);
+}
+// the cartridge's back: who made it and its licence ('|' starts a new line)
+static unsigned make_cart_back(const Firmware *f) {
+	enum { LW = 220, LH = 240 };
+	static uint32_t px[LW * LH];
+	Canvas c = { px, LW, LH };
+	cv_clear(&c, rgb(0xd8cdb2));
+	cv_rect(&c, 0, 0, LW, 40, rgb(f->shell));
+	cv_text(&c, f->name, LW / 2, 4, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
+	const char *s = f->credit ? f->credit : "";
+	int y = 62;
+	while (*s && y < LH - 20) {
+		char line[40]; int n = 0;
+		while (*s && *s != '|' && n < 26) line[n++] = *s++;
+		line[n] = 0;
+		if (*s == '|') s++;
+		cv_text(&c, line, LW / 2, y, 1, rgb(0x2b2f4a), 1);
+		y += 20;
+	}
+	cv_rect(&c, 0, LH - 30, LW, 30, rgb(f->accent));
+	cv_text(&c, "INSERT INTO THE DOCK", LW / 2, LH - 23, 1, rgb(0x0a1319), 1);
+	return gfx_tex_create(LW, LH, px, false);
+}
+static unsigned make_logo(void) {
+	enum { LW = 256, LH = 64 };
+	static uint32_t px[LW * LH];
+	Canvas c = { px, LW, LH };
+	cv_clear(&c, 0);
+	cv_text(&c, "FM-1", 4, 0, 4, rgb(0xe9dfc6), 0);
+	cv_text(&c, "GIANT", 156, 6, 2, rgb(0xf08a5d), 0);
+	cv_text(&c, "SYNTHESIZER", 156, 38, 1, rgb(0x8fa3a8), 0);
+	return gfx_tex_create(LW, LH, px, false);
+}
+
+// ---------------------------------------------------------------- firmware in and out
+static void fw_insert(int cartIdx) {
+	const Firmware *f = g_firmwares[W.carts[cartIdx].fw];
+	f->boot(W.dataDir);
+	pthread_mutex_lock(&W.audioLock);
+	W.fw = f; W.insertedCart = cartIdx;
+	pthread_mutex_unlock(&W.audioLock);
+}
+static void fw_eject(void) {
+	const Firmware *f = W.fw;
+	if (!f) return;
+	pthread_mutex_lock(&W.audioLock);
+	W.fw = NULL; W.insertedCart = -1;
+	pthread_mutex_unlock(&W.audioLock);
+	f->halt();
+	memset(&W.lights, 0, sizeof W.lights);
+}
+
+void world_init(const char *dataDir) {
+	memset(&W, 0, sizeof W);
+	snprintf(W.dataDir, sizeof W.dataDir, "%s", dataDir ? dataDir : ".");
+	pthread_mutex_init(&W.audioLock, NULL);
+	DQ = qaxis(v3(1, 0, 0), TILT);
+	W.insertedCart = -1;
+	W.master = 0.75f;
+	for (int h = 0; h < 2; h++) W.hoverEnc[h] = W.grabEnc[h] = W.rayEnc[h] = -1;
+	// the shelf: to the left, clear of the cartridge dock, turned to face where you stand
+	shelfPos = v3(-2.10f, 0.0f, 0.22f);
+	shelfRot = qaxis(v3(0, 1, 0), atan2f(1.85f, 0.28f));
+	// cartridges: one for each firmware, on the shelf
+	W.ncart = g_firmware_count < SHELF_SLOTS ? g_firmware_count : SHELF_SLOTS;
+	for (int i = 0; i < W.ncart; i++) {
+		Cart *c = &W.carts[i];
+		c->fw = i; c->slot = i; c->state = CART_SHELF; c->hand = -1;
+		shelf_slot_pose(i, &c->pos, &c->rot);
+		c->labelTex = make_cart_label(g_firmwares[i]);
+		c->backTex = make_cart_back(g_firmwares[i]);
+	}
+	// labels
+	memset(atlasPx, 0, sizeof atlasPx);
+	for (int b = 0; b < BTN_COUNT; b++) lblBtn[b] = label_add(BTN_NAME[b], 0xe9dfc6);
+	for (int e = 0; e < ENC_COUNT; e++) lblEnc[e] = label_add(ENC_NAME[e], 0x2a2c30);
+	lblSlot = label_add("FIRMWARE", 0xf08a5d);
+	lblShelf = label_add("FIRMWARE", 0xe9dfc6);
+	lblShelfHint = label_add("GRIP TO TAKE ONE", 0x8fa3a8);
+	lblEmpty = label_add("EMPTY", 0x22343f);
+	// the floating tags over the controls: the panel's name, then what it's for
+	for (int b = 0; b < BTN_COUNT; b++) { lblFloatBtn[b] = label_add(BTN_NAME[b], 0xf4ecd8); lblDescBtn[b] = label_add_sc(BTN_DESC[b], 0xa9bcc0, 1); }
+	for (int e = 0; e < ENC_COUNT; e++) {
+		lblFloatEnc[e] = label_add(ENC_SHORT[e], 0xf4ecd8); lblDescEnc[e] = label_add_sc(ENC_DESC[e], 0xa9bcc0, 1);
+	}
+	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PUT A CARTRIDGE IN", 0xa9bcc0, 1);
+	W.atlasTex = gfx_tex_create(ATLAS_W, ATLAS_H, atlasPx, false);
+	W.screenTex = gfx_tex_create(SCREEN_W, SCREEN_H, W.screenPx, true);
+	room_init();
+	W.logoTex = make_logo();
+}
+
+void world_rig(V3 *pos, Q4 *rot) { *pos = W.rigPos; *rot = qaxis(v3(0, 1, 0), W.rigYaw); }
+
+static float yaw_of(Q4 q) { V3 f = qrot(q, v3(0, 0, -1)); return atan2f(-f.x, -f.z); }
+static void recentre(V3 headStage, Q4 headRotStage) {
+	// stand 0.30 m in front of the FM-1's front edge, facing it
+	W.rigYaw = -yaw_of(headRotStage);
+	V3 target = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
+	V3 h = qrot(qaxis(v3(0, 1, 0), W.rigYaw), headStage);
+	W.rigPos = v3(target.x - h.x, 0, target.z - h.z);
+	W.centred = true;
+}
+
+// ---------------------------------------------------------------- the hands on the controls
+static void buzz(Haptic *h, float amp, float sec) { if (amp > h->amp) { h->amp = amp; h->sec = sec; } }
+
+static void press_keys(int hand, V3 tipW, V3 prevW, float dt, Haptic *hap) {
+	V3 t = to_dev(tipW), p = to_dev(prevW);
+	int hitKey = -1;
+	for (int k = 0; k < FM1_KEYS && hitKey < 0; k++) {
+		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+		if (t.x < x0 - 0.012f || t.x > x1 + 0.012f || t.z < z0 - 0.012f || t.z > z1 + 0.012f) continue;
+		if (t.y - TIP_R > top + 0.005f) continue;
+		if (t.y + TIP_R < top - 0.08f) continue;
+		hitKey = k;
+	}
+	for (int k = 0; k < FM1_KEYS; k++) {
+		uint8_t bit = (uint8_t)(1 << hand);
+		bool was = W.keyBy[k] & bit;
+		if (k == hitKey && !was) {
+			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+			if (p.y - TIP_R < top - 0.002f) continue;   // it has to come down onto the key from above
+			float speed = (p.y - t.y) / (dt > 0.001f ? dt : 0.001f);
+			int vel = (int)clampf(18 + speed * 55, 1, 127);
+			bool first = W.keyBy[k] == 0;
+			W.keyBy[k] |= bit;
+			if (first && W.fw) W.fw->key(k, true, vel);
+			buzz(hap, 0.25f + 0.6f * vel / 127.0f, 0.03f);
+		} else if (k != hitKey && was) {
+			W.keyBy[k] &= (uint8_t)~bit;
+			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
+		}
+	}
+}
+static void press_buttons(int hand, V3 tipW, V3 prevW, Haptic *hap) {
+	V3 t = to_dev(tipW), p = to_dev(prevW);
+	uint8_t bit = (uint8_t)(1 << hand);
+	for (int b = 0; b < BTN_COUNT; b++) {
+		float x, z, w, d; btn_rect(b, &x, &z, &w, &d);
+		bool in = fabsf(t.x - x) < w / 2 + 0.012f && fabsf(t.z - z) < d / 2 + 0.012f && t.y - TIP_R < BTN_TOP && t.y + TIP_R > BTN_TOP - 0.08f;
+		bool was = W.btnBy[b] & bit;
+		if (in && !was) {
+			if (p.y - TIP_R < BTN_TOP - 0.002f) continue;
+			bool first = W.btnBy[b] == 0;
+			W.btnBy[b] |= bit;
+			if (first && W.fw) W.fw->button(b, true);
+			buzz(hap, 0.5f, 0.025f);
+		} else if (!in && was) {
+			W.btnBy[b] &= (uint8_t)~bit;
+			if (!W.btnBy[b] && W.fw) W.fw->button(b, false);
+		}
+	}
+}
+static void turn(int e, int d, Haptic *hap) {
+	W.encAngle[e] -= d * (float)M_PI / 10;   // 18 degrees a detent, clockwise seen from above
+	if (e == ENC_MASTER && !(W.fw && W.fw->ownsMaster)) {
+		W.master = clampf(W.master + d * 0.05f, 0, 1);
+		W.masterShow = 1.2f;
+	}
+	if (W.fw) W.fw->encoder(e, d);
+	buzz(hap, 0.18f, 0.012f);
+}
+// which knob the hand is near (its grip point or the mallet's head), or -1
+static int near_enc(const HandIn *h, V3 tipW) {
+	int best = -1; float bd = 1e9f;
+	V3 pts[2] = { to_dev(h->gripPos), to_dev(tipW) };
+	for (int e = 0; e < ENC_COUNT; e++) {
+		V3 c = v3(ENC_POS[e].x, 0.05f, ENC_POS[e].z);
+		float r = ENC_POS[e].r + 0.06f;
+		for (int i = 0; i < 2; i++) {
+			V3 d = vsub(pts[i], c);
+			float horiz = sqrtf(d.x * d.x + d.z * d.z);
+			if (horiz < r && d.y > -0.06f && d.y < 0.25f && horiz + fabsf(d.y) * 0.3f < bd) { bd = horiz + fabsf(d.y) * 0.3f; best = e; }
+		}
+	}
+	return best;
+}
+// the knob the controller points at, from afar (so the back row needs no leaning), or -1
+static int ray_enc(const HandIn *h) {
+	V3 o = to_dev(h->aimPos), d = qrot(qconj(DQ), qrot(h->aimRot, v3(0, 0, -1)));
+	if (d.y > -0.08f) return -1;
+	float t = (0.085f - o.y) / d.y;
+	if (t < 0.05f || t > 3.0f) return -1;
+	V3 p = vadd(o, vmul(d, t));
+	int best = -1; float bd = 1e9f;
+	for (int e = 0; e < ENC_COUNT; e++) {
+		float dx = p.x - ENC_POS[e].x, dz = p.z - ENC_POS[e].z, dd = sqrtf(dx * dx + dz * dz);
+		if (dd < ENC_POS[e].r + 0.035f && dd < bd) { bd = dd; best = e; }
+	}
+	return best;
+}
+
+// ---------------------------------------------------------------- cartridges
+static V3 slot_pos(void) { return dev(v3(SLOT.x, CART_H / 2 - CART_SINK, SLOT.z)); }
+static int cart_near(V3 p) {
+	int best = -1; float bd = 1e9f;
+	for (int i = 0; i < W.ncart; i++) {
+		Cart *c = &W.carts[i];
+		if (c->state == CART_HELD) continue;
+		V3 l = qrot(qconj(c->rot), vsub(p, c->pos));
+		float ex = fmaxf(0, fabsf(l.x) - CART_W / 2), ey = fmaxf(0, fabsf(l.y) - CART_H / 2), ez = fmaxf(0, fabsf(l.z) - CART_D / 2);
+		float d = sqrtf(ex * ex + ey * ey + ez * ez);
+		if (d < 0.12f && d < bd) { bd = d; best = i; }
+	}
+	return best;
+}
+static void cart_fly(Cart *c, bool toSlot) {
+	c->state = CART_FLYING; c->fromP = c->pos; c->fromR = c->rot; c->t = 0; c->toSlot = toSlot; c->hand = -1;
+}
+static void carts_update(float dt) {
+	for (int i = 0; i < W.ncart; i++) {
+		Cart *c = &W.carts[i];
+		if (c->state == CART_HELD) {
+			const HandIn *h = &W.hands[c->hand];
+			c->rot = qmul(h->gripRot, c->offR);
+			c->pos = vadd(h->gripPos, qrot(h->gripRot, c->offP));
+		} else if (c->state == CART_FLYING) {
+			c->t += dt / (c->toSlot ? 0.28f : 0.55f);
+			V3 tp; Q4 tq;
+			if (c->toSlot) { tp = slot_pos(); tq = DQ; }
+			else shelf_slot_pose(c->slot, &tp, &tq);
+			float e = c->t >= 1 ? 1 : 1 - (1 - c->t) * (1 - c->t) * (1 - c->t);
+			c->pos = vlerp(c->fromP, tp, e);
+			if (!c->toSlot) c->pos.y += sinf(e * (float)M_PI) * 0.15f;   // a little arc back to the shelf
+			c->rot = qslerp(c->fromR, tq, e);
+			if (c->t >= 1) {
+				c->pos = tp; c->rot = tq;
+				if (c->toSlot) { c->state = CART_INSERTED; fw_insert(i); }
+				else c->state = CART_SHELF;
+			}
+		}
+	}
+}
+static bool try_grab_cart(int hand) {
+	const HandIn *h = &W.hands[hand];
+	int i = cart_near(h->gripPos);
+	if (i < 0) return false;
+	Cart *c = &W.carts[i];
+	if (c->state == CART_INSERTED) fw_eject();
+	c->state = CART_HELD; c->hand = hand;
+	c->offR = qmul(qconj(h->gripRot), c->rot);
+	c->offP = qrot(qconj(h->gripRot), vsub(c->pos, h->gripPos));
+	return true;
+}
+static void release_cart(int hand) {
+	for (int i = 0; i < W.ncart; i++) {
+		Cart *c = &W.carts[i];
+		if (c->state != CART_HELD || c->hand != hand) continue;
+		V3 mouth = vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.05f, 0)));
+		bool free = W.fw == NULL;
+		if (free && vlen(vsub(c->pos, mouth)) < 0.32f) cart_fly(c, true);
+		else cart_fly(c, false);
+	}
+}
+static bool holding(int hand) {
+	for (int i = 0; i < W.ncart; i++) if (W.carts[i].state == CART_HELD && W.carts[i].hand == hand) return true;
+	return false;
+}
+
+// ---------------------------------------------------------------- each frame
+void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
+	room_update(dt);
+	memset(out, 0, sizeof(Haptic) * 2);
+	if (!W.centred) recentre(headPos, headRot);
+	W.blink += dt;
+	// recentre on B / Y; cycle environment on A / X
+	for (int h = 0; h < 2; h++) {
+		bool u = stageHands[h].valid && stageHands[h].btnUpper;
+		if (u && !W.upperWas[h]) recentre(headPos, headRot);
+		W.upperWas[h] = u;
+		bool lo = stageHands[h].valid && stageHands[h].btnLower;
+		if (lo && !W.lowerWas[h]) { room_next_env(); buzz(&out[h], 0.55f, 0.06f); }
+		W.lowerWas[h] = lo;
+	}
+	// move: the left stick, the way you face; turn: the right stick, unless it's turning a knob
+	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
+	{
+		const HandIn *L = &stageHands[0];
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0) {
+			float yaw = yaw_of(qmul(rig, headRot));
+			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
+			W.rigPos = vadd(W.rigPos, vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * dt));
+		}
+		const HandIn *R = &stageHands[1];
+		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0;
+		if (snap && !W.snapWas) {
+			float a = R->stickX > 0 ? -(float)M_PI / 6 : (float)M_PI / 6;
+			V3 headW = vadd(W.rigPos, qrot(rig, headPos));
+			Q4 rq = qaxis(v3(0, 1, 0), a);
+			W.rigPos = vadd(headW, qrot(rq, vsub(W.rigPos, headW)));
+			W.rigYaw += a;
+		}
+		W.snapWas = R->valid && fabsf(R->stickX) > 0.5f;
+		rig = qaxis(v3(0, 1, 0), W.rigYaw);
+	}
+	// the hands, in the world
+	for (int h = 0; h < 2; h++) {
+		HandIn w = stageHands[h];
+		w.gripPos = vadd(W.rigPos, qrot(rig, w.gripPos)); w.gripRot = qmul(rig, w.gripRot);
+		w.aimPos = vadd(W.rigPos, qrot(rig, w.aimPos)); w.aimRot = qmul(rig, w.aimRot);
+		W.hands[h] = w;
+	}
+	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
+	for (int h = 0; h < 2; h++) {
+		const HandIn *H = &W.hands[h];
+		Haptic *hap = &out[h];
+		if (!H->valid) {
+			W.tipValid[h] = false;
+			// let go of anything it held
+			for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+			for (int b = 0; b < BTN_COUNT; b++) if (W.btnBy[b] & (1 << h)) { W.btnBy[b] &= (uint8_t)~(1 << h); if (!W.btnBy[b] && W.fw) W.fw->button(b, false); }
+			if (holding(h)) release_cart(h);
+			W.grabEnc[h] = W.hoverEnc[h] = W.rayEnc[h] = -1;
+			continue;
+		}
+		V3 tip = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN)));
+		if (!W.tipValid[h]) { W.prevTip[h] = tip; W.tip[h] = tip; W.tipValid[h] = true; }
+		W.prevTip[h] = W.tip[h];
+		W.tip[h] = tip;
+		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
+		W.squeezeWas[h] = sq;
+		bool held = holding(h);
+		if (held) {
+			W.rayEnc[h] = -1;
+			if (sqUp) release_cart(h);
+		} else {
+			W.hoverEnc[h] = W.grabEnc[h] >= 0 ? W.grabEnc[h] : near_enc(H, tip);
+			W.rayEnc[h] = W.hoverEnc[h] < 0 ? ray_enc(H) : -1;
+			if (sqEdge) {
+				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
+				if (!try_grab_cart(h) && e >= 0) {
+					W.grabEnc[h] = e;
+					W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
+					W.twistAcc[h] = 0;
+					buzz(hap, 0.3f, 0.02f);
+				}
+			}
+			if (sqUp) W.grabEnc[h] = -1;
+			if (W.grabEnc[h] >= 0) {   // twist the wrist: the roll about the controller's own forward axis
+				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
+				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
+				W.prevUp[h] = up;
+				W.twistAcc[h] += a;
+				const float det = (float)M_PI / 10;
+				while (W.twistAcc[h] >= det) { W.twistAcc[h] -= det; turn(W.grabEnc[h], 1, hap); }
+				while (W.twistAcc[h] <= -det) { W.twistAcc[h] += det; turn(W.grabEnc[h], -1, hap); }
+			}
+			// the thumbstick turns the knob you're near (or holding)
+			int e = W.hoverEnc[h];
+			if (e >= 0 && fabsf(H->stickX) > 0.55f) {
+				W.stickRepeat[h] -= dt;
+				if (W.stickRepeat[h] <= 0) { turn(e, H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
+			} else W.stickRepeat[h] = 0;
+			press_keys(h, tip, W.prevTip[h], dt, hap);
+			press_buttons(h, tip, W.prevTip[h], hap);
+		}
+	}
+	carts_update(dt);
+	// the firmware's frame, its screen and its lights
+	for (int k = 0; k < FM1_KEYS; k++) W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * fminf(1, dt * 30);
+	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += ((W.btnBy[b] ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
+	Canvas sc = { W.screenPx, SCREEN_W, SCREEN_H };
+	if (W.fw) {
+		W.fw->update(dt);
+		W.fw->draw(W.screenPx);
+		memset(&W.lights, 0, sizeof W.lights);
+		W.fw->lights(&W.lights);
+	} else {
+		cv_clear(&sc, rgb(0x05090c));
+		cv_text(&sc, "NO FIRMWARE", 120, 80, 2, rgb(0x5cc9b5), 1);
+		if (fmodf(W.blink, 1.2f) < 0.8f) cv_text(&sc, "INSERT A CARTRIDGE", 120, 124, 1, rgb(0xe9dfc6), 1);
+		cv_text(&sc, "THE SHELF IS ON", 120, 160, 1, rgb(0x8fa3a8), 1);
+		cv_text(&sc, "<<<  YOUR LEFT", 120, 178, 1, rgb(0x8fa3a8), 1);
+	}
+	if (W.masterShow > 0) {   // MASTER: a bar over the screen for a moment
+		W.masterShow -= dt;
+		cv_rect(&sc, 30, 196, 180, 34, rgba(0x05090c, 220));
+		cv_frame(&sc, 30, 196, 180, 34, rgb(0x5cc9b5));
+		cv_text(&sc, "MASTER", 38, 202, 1, rgb(0xe9dfc6), 0);
+		cv_rect(&sc, 96, 206, (int)(104 * W.master), 14, rgb(0xf08a5d));
+	}
+	gfx_tex_update(W.screenTex, SCREEN_W, SCREEN_H, W.screenPx);
+}
+
+// the audio thread: the firmware's sound at the world's 32 kHz, at MASTER's level
+#define WORLD_RATE 32000
+void world_audio(int16_t *out, int frames) {
+	static int16_t src[(4096 + 2) * 2];
+	if (pthread_mutex_trylock(&W.audioLock) != 0) { memset(out, 0, (size_t)frames * 4); return; }
+	const Firmware *f = W.fw;
+	if (!f) { pthread_mutex_unlock(&W.audioLock); memset(out, 0, (size_t)frames * 4); W.rsFw = NULL; return; }
+	if (W.rsFw != f) { W.rsFw = f; W.rsPos = 0; W.rsPrev[0] = W.rsPrev[1] = 0; }
+	int rate = f->rate > 0 ? f->rate : WORLD_RATE;
+	if (rate == WORLD_RATE) f->audio(out, frames);
+	else {
+		double step = (double)rate / WORLD_RATE;
+		int done = 0;
+		while (done < frames) {
+			int n_out = frames - done;
+			if ((int)(n_out * step) + 2 > 4000) n_out = (int)(4000 / step);
+			int need = (int)floor(W.rsPos + (n_out - 1) * step) + 1;   // new source frames (source frame 0 is the last one)
+			src[0] = W.rsPrev[0]; src[1] = W.rsPrev[1];
+			f->audio(src + 2, need);
+			for (int i = 0; i < n_out; i++) {
+				double p = W.rsPos + i * step;
+				int j = (int)p; float a = (float)(p - j);
+				for (int ch = 0; ch < 2; ch++) {
+					float s0 = src[j * 2 + ch], s1 = src[(j + 1) * 2 + ch];
+					out[(done + i) * 2 + ch] = (int16_t)(s0 + (s1 - s0) * a);
+				}
+			}
+			W.rsPos = W.rsPos + n_out * step - need;
+			W.rsPrev[0] = src[need * 2]; W.rsPrev[1] = src[need * 2 + 1];
+			done += n_out;
+		}
+	}
+	pthread_mutex_unlock(&W.audioLock);
+	if (!f->ownsMaster) {
+		float g = W.master * W.master * 1.6f;   // (a rough taper; 0.75 is about unity)
+		for (int i = 0; i < frames * 2; i++) { float v = out[i] * g; out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+	}
+}
+
+void world_pause(void) {
+	// a cartridge's work is kept when the app goes away: halt saves it, boot loads it
+	if (W.fw) {
+		for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k]) { W.keyBy[k] = 0; W.fw->key(k, false, 0); }
+		if (W.fw->suspend) {
+			pthread_mutex_lock(&W.audioLock);
+			W.fw->suspend();
+			pthread_mutex_unlock(&W.audioLock);
+		} else { W.fw->button(BTN_SAVE, true); W.fw->button(BTN_SAVE, false); }
+	}
+}
+
+V3 world_target(int kind, int idx) {
+	if (kind == TGT_KEY) {
+		float x0, x1, z0, z1, top; key_rect(idx, &x0, &x1, &z0, &z1, &top);
+		return dev(v3((x0 + x1) / 2, top, (z0 + z1) / 2 + 0.03f));
+	}
+	if (kind == TGT_BUTTON) { float x, z, w, d; btn_rect(idx, &x, &z, &w, &d); return dev(v3(x, BTN_TOP, z)); }
+	if (kind == TGT_ENCODER) return dev(v3(ENC_POS[idx].x, 0.09f, ENC_POS[idx].z));
+	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
+	return W.carts[idx].pos;
+}
+void world_debug_insert(int cart) {
+	if (cart < W.ncart && W.carts[cart].state == CART_SHELF && !W.fw) cart_fly(&W.carts[cart], true);
+}
+
+// ---------------------------------------------------------------- drawing
+// a box in device space (centre, size, turned by q within the device)
+static void dbox(V3 c, Q4 q, V3 s, Col col, float emit) { gfx_draw(MESH_BOX, mtrs(dev(c), dq(q), s), col, 0, NULL, emit); }
+static void dcyl(V3 c, Q4 q, V3 s, Col col, float emit) { gfx_draw(MESH_CYL, mtrs(dev(c), dq(q), s), col, 0, NULL, emit); }
+static void boxq(V3 c, Q4 q, V3 s, Col col, float emit) { gfx_draw(MESH_BOX, mtrs(c, q, s), col, 0, NULL, emit); }
+// a rounded slab, long along z (the FM-1's silicone keys): a box and a half-round at each end
+static void dpill(float x, float z, float w, float len, float y0, float h, Col c, float emit) {
+	float mid = len - w > 0 ? len - w : 0;
+	dbox(v3(x, y0 + h / 2, z), qident(), v3(w, h, mid), c, emit);
+	dcyl(v3(x, y0 + h / 2, z - mid / 2), qident(), v3(w, h, w), c, emit);
+	dcyl(v3(x, y0 + h / 2, z + mid / 2), qident(), v3(w, h, w), c, emit);
+}
+// a flat frame (a recess's dark surround) on the panel
+static void dplate(float x0, float z0, float x1, float z1, float y, Col c) {
+	dbox(v3((x0 + x1) / 2, y, (z0 + z1) / 2), qident(), v3(x1 - x0, 0.006f, z1 - z0), c, 0);
+}
+
+// a tag floating over a control (device space p: the control's top), turned to face you, on a thin stem: its name
+// over what it's for. Brighter when a hand comes near.
+static void draw_float_tag(int iName, const char *name, int iDesc, const char *desc, V3 p, float lift, uint32_t accent) {
+	V3 top = dev(p), at = dev(v3(p.x, p.y + lift, p.z));
+	V3 d = vsub(gHeadW, at);
+	float yaw = atan2f(d.x, d.z), pitch = atan2f(d.y, sqrtf(d.x * d.x + d.z * d.z));
+	Q4 q = qmul(qaxis(v3(0, 1, 0), yaw), qaxis(v3(1, 0, 0), -pitch));
+	float near = 9;
+	for (int h = 0; h < 2; h++) if (W.hands[h].valid) near = fminf(near, vlen(vsub(W.hands[h].aimPos, top)));
+	float k = near < 0.25f ? 1.0f : near < 0.6f ? 1.0f - (near - 0.25f) / 0.35f * 0.25f : 0.75f;
+	const float h = 0.046f;                                          // a cell's height: the name's capitals are 0.8 of it
+	float wn = h * (float)cv_text_w(name, 2) / CELL_H, wd = h * (float)cv_text_w(desc, 1) / CELL_H;
+	float bw = fmaxf(wn, wd) + 0.030f, bh = h * 0.8f + h * 0.4f + 0.022f;
+	V3 c = at;
+	V3 nameAt = vadd(c, qrot(q, v3(0, bh / 2 - 0.006f - h * 0.4f, 0)));   // (the cell is centred on its text)
+	V3 descAt = vadd(c, qrot(q, v3(0, -bh / 2 + 0.007f + h * 0.2f - 0.002f, 0)));
+	float stem = vlen(vsub(at, top)) - bh / 2;
+	if (stem > 0.002f)
+		gfx_draw(MESH_CYL, mtrs(vadd(top, vmul(vnorm(vsub(at, top)), stem / 2)), qident(), v3(0.0035f, stem, 0.0035f)), hexcol(0x2a2d33, 1), 0, NULL, 0.1f);
+	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(0, 0, -0.002f))), q, v3(bw, bh, 1)), col(0.055f, 0.06f, 0.07f, 0.93f), 0, NULL, 0.7f);
+	Col ac = hexcol(accent, 1);
+	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(-bw / 2 + 0.0035f, 0, -0.001f))), q, v3(0.007f, bh, 1)), col(ac.r, ac.g, ac.b, 1), 0, NULL, 0.6f + 0.4f * k);
+	draw_label_at(iName, nameAt, q, h, col(k, k, k, 1));
+	draw_label_at(iDesc, descAt, q, h, col(k, k, k, 1));
+}
+static void draw_float_tags(void) {
+	gfx_set_cull(false);
+	for (int b = 0; b < BTN_COUNT; b++) {
+		float x, z, w, d; btn_rect(b, &x, &z, &w, &d);
+		uint32_t acc = b == BTN_PLAY ? 0x5cd67a : b == BTN_REC ? 0xe0524a : b >= BTN_OCTDN ? 0x8fa3a8 : 0xf08a5d;
+		// the two rows step up so the back row's tags clear the front row's
+		draw_float_tag(lblFloatBtn[b], BTN_NAME[b], lblDescBtn[b], BTN_DESC[b], v3(x, BTN_TOP, z), b < 6 ? 0.17f : 0.07f, acc);
+	}
+	for (int e = 0; e < ENC_COUNT; e++)
+		draw_float_tag(lblFloatEnc[e], ENC_SHORT[e], lblDescEnc[e], ENC_DESC[e], v3(ENC_POS[e].x, 0.09f, ENC_POS[e].z), e == ENC_SELECT || e == ENC_MASTER || e >= ENC_K1 ? 0.20f : 0.07f, 0x5cc9b5);
+	draw_float_tag(lblFloatDock, "FIRMWARE", lblDescDock, "PUT A CARTRIDGE IN", v3(SLOT.x, 0.0f, SLOT.z), W.fw ? 0.44f : 0.30f, 0xf08a5d);
+	gfx_set_cull(true);
+}
+
+static void draw_fm1(void) {
+	Col body = hexcol(0x6c6f74, 1), frame = hexcol(0x2b2d31, 1), well = hexcol(0x3b3537, 1);
+	// the plinth (world) and the body
+	boxq(v3(DEV.x, (DEV.y - 0.25f) / 2, DEV.z), qident(), v3(BODY_W - 0.2f, DEV.y - 0.25f, BODY_D - 0.25f), hexcol(0x14181d, 1), 0);
+	dbox(v3(0, -0.10f, 0), qident(), v3(BODY_W, 0.20f, BODY_D), body, 0);
+	dbox(v3(0, -0.10f, 0), qident(), v3(BODY_W - 0.06f, 0.204f, BODY_D - 0.06f), body, 0);
+	// the recesses: under the left knobs' OCT keys, round the screen, the button field, the keyboard
+	dplate(PX(303), PZ(178), PX(408), PZ(208), 0.0f, frame);
+	dplate(PX(440), PZ(40), PX(578), PZ(193), 0.0f, frame);
+	dplate(PX(622), PZ(118), PX(885), PZ(208), 0.0f, frame);
+	dplate(PX(285), PZ(230), PX(912), PZ(382), 0.0f, well);
+	// the keys: silicone, a light strip down each
+	PanelLights *L = &W.lights;
+	for (int k = 0; k < FM1_KEYS; k++) {
+		bool white = is_white(k);
+		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+		float press = W.keyAnim[k] * 0.02f, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+		Col c = white ? hexcol(0x4c4648, 1) : hexcol(0x332e30, 1);
+		dpill(x, z, x1 - x0, z1 - z0, -0.01f, top + 0.01f - press, c, 0);
+		Col led = hexcol(0x1d1a1b, 1); float emit = 0;
+		if (L->keyLit2 & (1u << k)) { led = hexcol(0xf08a5d, 1); emit = 1.0f; }
+		else if (L->keyLit & (1u << k)) { led = hexcol(0x5cc9b5, 1); emit = 0.9f; }
+		dbox(v3(x, top - press + 0.001f, z), qident(), v3(0.012f, 0.004f, (z1 - z0) * 0.55f), led, emit);
+	}
+	// the buttons, their names on them, lit from inside
+	for (int b = 0; b < BTN_COUNT; b++) {
+		float x, z, w, d; btn_rect(b, &x, &z, &w, &d);
+		float press = W.btnAnim[b] * 0.016f;
+		bool lit = (L->btnLit >> b) & 1, dim = (L->btnDim >> b) & 1;
+		Col c = hexcol(0x43464b, 1); float emit = 0;
+		if (lit) {
+			c = b == BTN_REC ? hexcol(0xff4a4a, 1) : (b == BTN_PLAY && L->playGreen) ? hexcol(0x59d97a, 1) : hexcol(0xf08a5d, 1);
+			emit = 0.75f;
+		} else if (dim) { c = hexcol(0x6a5246, 1); emit = 0.25f; }
+		dpill(x, z, w * 0.98f, d, -0.01f, BTN_TOP + 0.01f - press, hexcol(0x2b2d31, 1), 0);   // (a rim)
+		dbox(v3(x, BTN_TOP - press - 0.004f, z), qident(), v3(w * 0.86f, 0.01f, d * 0.8f), c, emit);
+		draw_label_flat(lblBtn[b], v3(x, BTN_TOP - press + 0.002f, z), d * 0.42f, lit ? col(0.05f, 0.05f, 0.05f, 1) : col(1, 1, 1, 1));
+	}
+	// the knobs: a knurled skirt, a silver cap, a pointer; a ring when a hand is on it
+	for (int e = 0; e < ENC_COUNT; e++) {
+		const EncPos *p = &ENC_POS[e];
+		bool hot = W.hoverEnc[0] == e || W.hoverEnc[1] == e, grab = W.grabEnc[0] == e || W.grabEnc[1] == e;
+		bool ray = W.rayEnc[0] == e || W.rayEnc[1] == e;
+		if (hot || grab || ray)
+			dcyl(v3(p->x, 0.004f, p->z), qident(), v3(p->r * 2 + 0.035f, 0.008f, p->r * 2 + 0.035f),
+			     grab ? hexcol(0xf08a5d, 1) : hot ? hexcol(0x5cc9b5, 1) : hexcol(0x2f6e66, 1), grab || hot ? 0.9f : 0.5f);
+		Q4 q = qaxis(v3(0, 1, 0), W.encAngle[e]);
+		dcyl(v3(p->x, 0.04f, p->z), q, v3(p->r * 2, 0.08f, p->r * 2), hexcol(0x26282b, 1), 0);
+		for (int i = 0; i < 12; i++) {   // knurls
+			Q4 qi = qmul(q, qaxis(v3(0, 1, 0), i * (float)M_PI / 6));
+			V3 o = qrot(qi, v3(0, 0, -p->r));
+			dbox(v3(p->x + o.x, 0.035f, p->z + o.z), qi, v3(0.008f, 0.07f, 0.008f), hexcol(0x1c1e20, 1), 0);
+		}
+		dcyl(v3(p->x, 0.082f, p->z), q, v3(p->r * 1.7f, 0.006f, p->r * 1.7f), hexcol(0x9a9da2, 1), 0);
+		V3 ptr = qrot(q, v3(0, 0, -p->r * 0.5f));
+		dbox(v3(p->x + ptr.x, 0.086f, p->z + ptr.z), q, v3(0.01f, 0.004f, p->r * 0.7f), hexcol(0x1a1a1a, 1), 0);
+		draw_label_flat(lblEnc[e], v3(p->x, 0.002f, p->z - p->r - 0.03f), 0.028f, col(1, 1, 1, 1));
+	}
+	// the screen, flat in its frame
+	dbox(v3(SCR_X, 0.001f, SCR_Z), qident(), v3(SCR_SIZE + 0.03f, 0.004f, SCR_SIZE + 0.03f), hexcol(0x050607, 1), 0);
+	gfx_draw(MESH_QUAD, mtrs(dev(v3(SCR_X, 0.0045f, SCR_Z)), dq(qaxis(v3(1, 0, 0), -(float)M_PI / 2)), v3(SCR_SIZE, SCR_SIZE, 1)),
+	         col(1, 1, 1, 1), W.screenTex, NULL, 1.0f);
+	// the name, on the front
+	gfx_draw(MESH_QUAD, mtrs(dev(v3(0.0f, -0.10f, BODY_D / 2 + 0.003f)), DQ, v3(0.56f, 0.14f, 1)), col(1, 1, 1, 1), W.logoTex, NULL, 1.0f);
+	// the firmware dock, on the left (right next to the shelf)
+	dbox(v3(SLOT.x, -0.11f, SLOT.z), qident(), v3(0.40f, 0.22f, 0.40f), hexcol(0x2b2f36, 1), 0);
+	dbox(v3((-BODY_W / 2 + SLOT.x + 0.20f) / 2, -0.12f, SLOT.z), qident(), v3(-BODY_W / 2 - (SLOT.x + 0.20f) + 0.02f, 0.06f, 0.08f), hexcol(0x14171a, 1), 0);
+	dbox(v3(SLOT.x, 0.0f, SLOT.z), qident(), v3(CART_W + 0.05f, 0.012f, CART_D + 0.04f), hexcol(0x3a4047, 1), 0);
+	dbox(v3(SLOT.x, 0.003f, SLOT.z), qident(), v3(CART_W + 0.01f, 0.008f, CART_D + 0.008f), hexcol(0x020304, 1), 0);
+	draw_label_flat(lblSlot, v3(SLOT.x, 0.002f, SLOT.z + 0.10f), 0.028f, W.fw ? col(0.4f, 0.4f, 0.4f, 1) : col(1, 1, 1, 0.6f + 0.4f * sinf(W.blink * 4)));
+}
+
+// the big monitor over the FM-1: the same screen, on a stand behind it
+static void draw_monitor(void) {
+	Q4 q = qaxis(v3(1, 0, 0), MON_TILT);
+	V3 c = MON;
+	boxq(v3(c.x, c.y / 2, c.z - 0.12f), qident(), v3(0.10f, c.y, 0.10f), hexcol(0x1a1d21, 1), 0);          // the post
+	boxq(v3(c.x, 0.02f, c.z - 0.12f), qident(), v3(0.7f, 0.04f, 0.5f), hexcol(0x1a1d21, 1), 0);            // its foot
+	boxq(vadd(c, qrot(q, v3(0, 0, -0.06f))), q, v3(0.40f, 0.30f, 0.08f), hexcol(0x22262b, 1), 0);            // the mount
+	boxq(vadd(c, qrot(q, v3(0, -0.05f, -0.015f))), q, v3(MON_SIZE + 0.10f, MON_SIZE + 0.24f, 0.05f), hexcol(0x111417, 1), 0);
+	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(0, 0, 0.012f))), q, v3(MON_SIZE, MON_SIZE, 1)), col(1, 1, 1, 1), W.screenTex, NULL, 1.0f);
+	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(0, -MON_SIZE / 2 - 0.085f, 0.012f))), q, v3(0.40f, 0.10f, 1)), col(1, 1, 1, 1), W.logoTex, NULL, 1.0f);
+	boxq(vadd(c, qrot(q, v3(MON_SIZE / 2 - 0.02f, -MON_SIZE / 2 - 0.085f, 0.012f))), q, v3(0.02f, 0.02f, 0.004f),
+	     W.fw ? hexcol(0x59d97a, 1) : hexcol(0xf08a5d, 1), 1.0f);                                         // its power light
+}
+
+static void draw_cart(const Cart *c) {
+	const Firmware *f = g_firmwares[c->fw];
+	boxq(c->pos, c->rot, v3(CART_W, CART_H, CART_D), hexcol(f->shell, 1), 0);
+	for (int i = 0; i < 4; i++)   // grip ridges at the top
+		boxq(vadd(c->pos, qrot(c->rot, v3(0, CART_H / 2 - 0.02f - i * 0.012f, 0))), c->rot, v3(CART_W + 0.004f, 0.004f, CART_D + 0.004f), hexcol(f->shell, 1), 0.08f);
+	V3 front = qrot(c->rot, v3(0, -0.01f, CART_D / 2 + 0.002f));
+	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, front), c->rot, v3(0.22f, 0.24f, 1)), col(1, 1, 1, 1), c->labelTex, NULL, 0.35f);
+	V3 back = qrot(c->rot, v3(0, -0.01f, -CART_D / 2 - 0.002f));
+	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, back), qmul(c->rot, qaxis(v3(0, 1, 0), (float)M_PI)), v3(0.22f, 0.24f, 1)), col(1, 1, 1, 1), c->backTex, NULL, 0.35f);
+}
+
+static void draw_shelf(void) {
+	Col wood = hexcol(0x2a2420, 1), edge = hexcol(0x5cc9b5, 1);
+	#define SP(x, y, z) vadd(shelfPos, qrot(shelfRot, v3(x, y, z)))
+	boxq(SP(-1.14f, 1.07f, 0), shelfRot, v3(0.04f, 2.14f, 0.36f), wood, 0);
+	boxq(SP( 1.14f, 1.07f, 0), shelfRot, v3(0.04f, 2.14f, 0.36f), wood, 0);
+	boxq(SP(0, 1.07f, -0.17f), shelfRot, v3(2.28f, 2.14f, 0.02f), hexcol(0x1a1614, 1), 0);
+	boxq(SP(0, 0.02f, 0), shelfRot, v3(2.28f, 0.04f, 0.36f), wood, 0);
+	for (int i = 0; i < 5; i++) {
+		float y = 0.24f + i * 0.37f;
+		boxq(SP(0, y, 0), shelfRot, v3(2.28f, 0.03f, 0.36f), wood, 0);
+		boxq(SP(0, y + 0.017f, 0.181f), shelfRot, v3(2.28f, 0.004f, 0.004f), edge, 1.0f);
+	}
+	boxq(SP(0, 2.14f, 0), shelfRot, v3(2.32f, 0.04f, 0.38f), wood, 0);
+	draw_label_at(lblShelf, SP(0, 2.22f, 0.0f), shelfRot, 0.09f, col(1, 1, 1, 1));
+	draw_label_at(lblShelfHint, SP(0, 0.13f, 0.19f), shelfRot, 0.04f, col(1, 1, 1, 0.8f));
+	// the empty places
+	for (int s = 0; s < SHELF_SLOTS; s++) {
+		bool used = false;
+		for (int i = 0; i < W.ncart; i++) if (W.carts[i].slot == s) used = true;
+		if (used) continue;
+		V3 p; Q4 q; shelf_slot_pose(s, &p, &q);
+		draw_label_at(lblEmpty, vadd(p, qrot(q, v3(0, -CART_H / 2 + 0.03f, 0.0f))), q, 0.04f, col(1, 1, 1, 1));
+	}
+	#undef SP
+}
+
+static void draw_hands(void) {
+	for (int h = 0; h < 2; h++) {
+		const HandIn *H = &W.hands[h];
+		if (!H->valid) continue;
+		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
+		if (holding(h)) {   // a small grip puck while carrying a cartridge
+			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
+			continue;
+		}
+		Q4 along = qmul(H->aimRot, qaxis(v3(1, 0, 0), -(float)M_PI / 2));   // the cylinder's y onto the aim's -z
+		V3 mid = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN * 0.45f)));
+		gfx_draw(MESH_CYL, mtrs(mid, along, v3(0.022f, MALLET_LEN * 0.9f, 0.022f)), hexcol(0xc8b89a, 1), 0, NULL, 0);
+		gfx_draw(MESH_CYL, mtrs(vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, 0.02f))), along, v3(0.04f, 0.11f, 0.04f)), hexcol(0x22262b, 1), 0, NULL, 0);
+		gfx_draw(MESH_SPHERE, mtrs(W.tip[h], H->aimRot, v3(TIP_R * 2, TIP_R * 2, TIP_R * 2)), tint, 0, NULL, 0.25f);
+		// pointing at a far knob: a thin beam from the head to it (grip to take it)
+		int e = W.grabEnc[h] >= 0 && W.hoverEnc[h] < 0 ? W.grabEnc[h] : W.rayEnc[h];
+		if (e >= 0 && W.hoverEnc[h] < 0) {
+			V3 to = dev(v3(ENC_POS[e].x, 0.085f, ENC_POS[e].z)), from = W.tip[h], d = vsub(to, from);
+			float len = vlen(d);
+			if (len > 0.02f) {
+				V3 n = vmul(d, 1 / len), y = v3(0, 1, 0), ax = vcross(y, n);
+				float ang = acosf(clampf(vdot(y, n), -1, 1));
+				Q4 qb = vlen(ax) > 1e-5f ? qaxis(ax, ang) : qident();
+				gfx_draw(MESH_CYL, mtrs(vadd(from, vmul(d, 0.5f)), qb, v3(0.006f, len, 0.006f)), tint, 0, NULL, 0.9f);
+			}
+		}
+	}
+}
+
+void world_render(void) {
+	room_draw();
+	draw_fm1();
+	draw_monitor();
+	draw_float_tags();
+	draw_shelf();
+	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
+	draw_hands();
+}

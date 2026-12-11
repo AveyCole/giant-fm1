@@ -1,0 +1,21 @@
+﻿Hortator 3DS port patches (applied by kit/tools/gen_unity.py to build/fw, never to the fork).
+
+The knobs: Hortator decodes the encoders itself from raw matrix-scan frames
+(enc.c enc_frame on the TIMER5 scan). The 3DS has no matrix scan, so enc_take
+reads the kit's encoder steps (Circle Pad / touch knobs) instead.
+@@ enc.c
+<<<<
+static int32_t enc_take(uint32_t e)
+{
+    uint32_t t = enc_st.total[e];
+    int32_t s = (int32_t)(t - enc_seen[e]);
+    enc_seen[e] = t;
+    return s;
+}
+====
+static int32_t enc_take(uint32_t e)      /* 3DS port: the kit's encoder steps (fm1_3ds_enc_add) */
+{
+    (void)enc_seen;
+    return fm1_enc_take(e);
+}
+>>>>

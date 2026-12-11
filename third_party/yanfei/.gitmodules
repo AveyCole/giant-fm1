@@ -1,0 +1,5 @@
+# Yanfei engine library (MIT); upstream: hugelton/Felucca-Engines.
+[submodule "firmware/engines"]
+	path = firmware/engines
+	url = https://github.com/izumoe/yanfei-engines.git
+	branch = main

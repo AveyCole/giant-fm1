@@ -1,0 +1,460 @@
+<title>WitchBox Looks</title>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&family=Special+Elite&family=Permanent+Marker&family=Anton&family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:wght@400;600&family=Barlow+Condensed:wght@500;700&family=Rubik+Mono+One&family=Share+Tech+Mono&family=Caveat:wght@600&family=Bungee&family=Silkscreen&family=Major+Mono+Display&family=Nunito:wght@600;800&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Oswald:wght@500&family=Archivo+Black&family=Courier+Prime&family=Libre+Barcode+39+Text&display=swap">
+<style>
+/* Layout: a dark gallery wall of 240x240 screens, four across on a desktop, one on a phone. Each screen is drawn
+   as inline SVG from a style spec, so every look shares the same content (the HOME mixer while a DROP plays). */
+:root {
+  --bg: #0b0a0c; --fg: #e8e2d6; --mute: #8d8578; --line: #24211f; --card: #121113; --acc: #f0a23c;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #f1ede6; --fg: #17151a; --mute: #6a6358; --line: #d9d2c6; --card: #faf7f2; --acc: #c7701a; color-scheme: light; } }
+:root[data-theme="light"] { --bg: #f1ede6; --fg: #17151a; --mute: #6a6358; --line: #d9d2c6; --card: #faf7f2; --acc: #c7701a; color-scheme: light; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; }
+header { max-width: 1120px; margin: 0 auto 28px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 5vw, 56px); letter-spacing: 0.01em; margin: 0 0 6px; text-wrap: balance; line-height: 1; }
+header p { max-width: 62ch; color: var(--mute); line-height: 1.5; margin: 0; font-size: 14px; }
+.grid { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 22px; }
+.card { background: var(--card); border: 1px solid var(--line); padding: 8px 8px 12px; display: grid; gap: 8px; min-width: 0; }
+.card svg { width: 100%; height: auto; display: block; image-rendering: pixelated; }
+.card h2 { font-family: var(--display); font-weight: 700; font-size: 20px; margin: 4px 0 0; letter-spacing: 0.02em; display: flex; justify-content: space-between; align-items: baseline; }
+.card h2 small { font-family: var(--body); font-size: 11px; color: var(--mute); letter-spacing: 0.08em; }
+.card p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--mute); }
+.sw { display: flex; gap: 3px; height: 8px; }
+.sw i { flex: 1; display: block; }
+footer { max-width: 1120px; margin: 36px auto 0; color: var(--mute); font-size: 12px; line-height: 1.5; }
+@media (prefers-reduced-motion: no-preference) { .card { transition: transform .15s ease; } .card:hover { transform: translateY(-2px); } }
+</style>
+<header>
+  <h1>WitchBox Looks</h1>
+  <p>Forty visual identities for the same 240×240 screen: the HOME mixer during a DROP, bar 14, 134 BPM, two tracks muted. Pick one, or point at pieces of several. The type here stands in for a bitmap font the firmware would render at 16 px.</p>
+</header>
+<div class="grid" id="grid"></div>
+<footer>Rendered from one content model so the looks compare fairly. Numbers 01–40 are just for pointing at them; 21–40 were added second. The current firmware is number 1.</footer>
+<script>
+const TR = [["GHOST", .36, 190, 0], ["SUB", .58, 230, 0], ["PADS", .22, 200, 1], ["KEYS", .14, 200, 0], ["DRUMS", .62, 200, 0], ["WEATHER", .11, 150, 1]];
+const KN = [["BPM", 134, .53], ["SWING", 56, .56], ["LOOSE", 55, .55], ["LOPASS", 255, 1]];
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-family="${o.f}" font-size="${o.sz || 12}" fill="${o.c}" ${o.w ? `font-weight="${o.w}"` : ""} ${o.a ? `text-anchor="${o.a}"` : ""} ${o.ls ? `letter-spacing="${o.ls}"` : ""} ${o.it ? 'font-style="italic"' : ""} ${o.op ? `opacity="${o.op}"` : ""}>${esc(s)}</text>`;
+const R = (x, y, w, h, c, o = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" ${o.rx ? `rx="${o.rx}"` : ""} ${o.op ? `opacity="${o.op}"` : ""} ${o.st ? `stroke="${o.st}" stroke-width="${o.sw || 1}"` : ""}/>`;
+const seeded = (s) => () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return ((s >>> 0) % 10000) / 10000; };
+
+/* meters, by kind */
+function meter(k, x, y, w, h, v, c, dim, S) {
+  const vw = Math.round(w * v);
+  if (k === "seg") { let o = ""; const n = Math.floor(w / 7); for (let i = 0; i < n; i++) o += R(x + i * 7, y, 5, h, i < n * v ? c : dim, { op: i < n * v ? 1 : .5 }); return o; }
+  if (k === "dots") { let o = ""; const n = Math.floor(w / 9); for (let i = 0; i < n; i++) o += `<circle cx="${x + 4 + i * 9}" cy="${y + h / 2}" r="${i < n * v ? 3 : 1.5}" fill="${i < n * v ? c : dim}"/>`; return o; }
+  if (k === "line") return `<line x1="${x}" y1="${y + h / 2}" x2="${x + w}" y2="${y + h / 2}" stroke="${dim}" stroke-width="1"/>` + `<line x1="${x}" y1="${y + h / 2}" x2="${x + vw}" y2="${y + h / 2}" stroke="${c}" stroke-width="${h}"/>`;
+  if (k === "ink") return R(x, y + h - 2, w, 1, dim) + R(x, y, vw, h, c, { rx: h / 2 });
+  if (k === "needle") return R(x, y, w, h, dim, { op: .35 }) + R(x + vw - 1, y - 2, 2, h + 4, c);
+  if (k === "hollow") return R(x, y, w, h, "none", { st: dim }) + R(x + 1, y + 1, Math.max(0, vw - 2), h - 2, c);
+  if (k === "bars") { let o = ""; const n = Math.floor(w / 4); for (let i = 0; i < n; i++) { const hh = 2 + Math.round((h - 2) * (0.4 + 0.6 * Math.abs(Math.sin(i * 1.7 + v * 9)))); o += R(x + i * 4, y + h - hh, 3, hh, i < n * v ? c : dim, { op: i < n * v ? 1 : .35 }); } return o; }
+  return R(x, y, w, h, dim) + R(x, y, vw, h, c);
+}
+
+/* the shared content in several layouts; each style says which */
+function layoutList(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = "";
+  o += T(6, 18, up(S.title || "WITCHBOX"), { f, sz: S.hsz || 14, c: S.hi, w: S.w, ls: S.ls });
+  o += T(234, 18, up("DRUMS  A"), { f, sz: 12, c: S.acc, a: "end", w: S.w });
+  o += T(6, 34, up("DROP   14   134 BPM"), { f, sz: 12, c: S.fg, w: S.w });
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 46 + i * 22, c = m ? S.dim : S.fg;
+    o += T(6, y + 14, up(n), { f, sz: 13, c, w: S.w, ls: S.ls });
+    o += meter(S.meter, 86, y + 5, 100, 8, v, m ? S.dim : S.acc, S.line, S);
+    o += T(234, y + 14, String(l), { f, sz: 12, c: S.dim, a: "end" });
+  });
+  o += T(6, 192, up("DROP BUILD BREAK FILL THROW"), { f, sz: S.msz || 11, c: S.dim, w: S.w, ls: S.ls });
+  o += T(6, 206, up("CATCH SONG") + "     " + up("DUCK"), { f, sz: 11, c: S.dim, w: S.w });
+  o += meter(S.meter, 164, 199, 70, 7, .7, S.acc, S.line, S);
+  KN.forEach(([n, v, b], i) => { const x = 6 + i * 59; o += T(x, 224, up(n), { f, sz: 11, c: S.dim, w: S.w }); o += meter(S.meter === "seg" ? "seg" : "ink", x, 228, 52, 3, b, S.hi, S.line, S); o += T(x, 239, String(v), { f, sz: 10, c: S.hi }); });
+  return o;
+}
+function layoutTiles(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = T(8, 20, up("WITCHBOX"), { f, sz: 14, c: S.hi, w: S.w, ls: S.ls }) + T(232, 20, up("DROP 14 · 134"), { f, sz: 11, c: S.acc, a: "end", w: S.w });
+  TR.forEach(([n, v, l, m], i) => {
+    const x = 8 + (i % 3) * 76, y = 30 + Math.floor(i / 3) * 76, c = S.tile[i % S.tile.length];
+    o += R(x, y, 70, 70, m ? S.line : c, { rx: S.rx, op: m ? .6 : 1 });
+    o += T(x + 6, y + 16, up(n.slice(0, 7)), { f, sz: 11, c: m ? S.dim : S.tileFg, w: S.w });
+    o += meter("hollow", x + 6, y + 48, 58, 8, v, m ? S.dim : S.tileFg, m ? S.dim : S.tileFg, S);
+    o += T(x + 64, y + 36, String(l), { f, sz: 16, c: m ? S.dim : S.tileFg, a: "end", w: S.w });
+  });
+  o += T(8, 198, up("drop  build  break  fill  throw"), { f, sz: 10, c: S.dim });
+  KN.forEach(([n, v, b], i) => { const x = 8 + i * 58; o += T(x, 218, up(n), { f, sz: 10, c: S.dim }); o += T(x, 236, String(v), { f, sz: 15, c: S.fg, w: S.w }); });
+  return o;
+}
+function layoutColumns(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = T(6, 16, up("WITCHBOX  ·  DROP  ·  BAR 14  ·  134"), { f, sz: 10, c: S.dim, ls: S.ls });
+  TR.forEach(([n, v, l, m], i) => {
+    const x = 8 + i * 38, c = m ? S.dim : S.acc;
+    const segs = 14; for (let k = 0; k < segs; k++) { const on = k < segs * v; o += R(x, 160 - k * 9, 28, 6, on ? (k > 10 ? S.hi : c) : S.line, { op: on ? 1 : .5 }); }
+    o += T(x + 14, 180, up(n.slice(0, 5)), { f, sz: 10, c: m ? S.dim : S.fg, a: "middle", w: S.w });
+    o += T(x + 14, 194, String(l), { f, sz: 10, c: S.dim, a: "middle" });
+  });
+  o += R(6, 204, 228, 1, S.line);
+  KN.forEach(([n, v, b], i) => { const x = 8 + i * 58; o += T(x, 220, up(n), { f, sz: 10, c: S.dim }); o += T(x, 236, String(v), { f, sz: 14, c: S.hi, w: S.w }); });
+  return o;
+}
+function layoutRing(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = "";
+  for (let r = 112; r > 40; r -= 6) o += `<circle cx="120" cy="120" r="${r}" fill="none" stroke="${S.line}" stroke-width="${r % 12 === 0 ? 1.2 : .5}" opacity=".9"/>`;
+  o += `<circle cx="120" cy="120" r="38" fill="${S.acc}"/><circle cx="120" cy="120" r="3" fill="${S.bg}"/>`;
+  o += `<defs><path id="arc" d="M 120 120 m -30 0 a 30 30 0 1 1 60 0 a 30 30 0 1 1 -60 0"/></defs>`;
+  o += `<text font-family="${f}" font-size="9" fill="${S.bg}" letter-spacing="1"><textPath href="#arc">${esc(up("WITCHBOX · SIDE A · 134 BPM · DROP · "))}</textPath></text>`;
+  TR.forEach(([n, v, l, m], i) => {
+    const a = -Math.PI / 2 + i * Math.PI / 3, x = 120 + Math.cos(a) * 86, y = 120 + Math.sin(a) * 86;
+    o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(8 + v * 14).toFixed(1)}" fill="${m ? S.line : S.hi}" opacity="${m ? .6 : .9}"/>`;
+    o += T(x.toFixed(1), (y + 3).toFixed(1), up(n.slice(0, 2)), { f, sz: 9, c: S.bg, a: "middle", w: S.w });
+    o += T((120 + Math.cos(a) * 110).toFixed(1), (120 + Math.sin(a) * 110 + 4).toFixed(1), up(n), { f, sz: 9, c: S.dim, a: "middle" });
+  });
+  o += T(6, 14, up("bpm 134  swing 56  loose 55"), { f, sz: 9, c: S.dim });
+  return o;
+}
+function layoutReceipt(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = R(28, 0, 184, 240, S.paper) + T(120, 22, up("* WITCHBOX *"), { f, sz: 13, c: S.fg, a: "middle", w: S.w }) + T(120, 36, up("DROP   BAR 14   134 BPM"), { f, sz: 10, c: S.fg, a: "middle" });
+  o += T(120, 48, "- - - - - - - - - - - - - -", { f, sz: 10, c: S.dim, a: "middle" });
+  TR.forEach(([n, v, l, m], i) => { const y = 66 + i * 17; o += T(36, y, up(n), { f, sz: 11, c: m ? S.dim : S.fg }); o += T(130, y, "·".repeat(Math.round(v * 14)), { f, sz: 11, c: S.fg }); o += T(204, y, String(l), { f, sz: 11, c: m ? S.dim : S.fg, a: "end" }); });
+  o += T(120, 176, "- - - - - - - - - - - - - -", { f, sz: 10, c: S.dim, a: "middle" });
+  o += T(36, 192, up("DUCK"), { f, sz: 10, c: S.fg }) + T(204, 192, "||||||||||....", { f, sz: 10, c: S.fg, a: "end" });
+  o += T(36, 208, up("BPM 134  SWING 56"), { f, sz: 10, c: S.fg }) + T(36, 222, up("LOOSE 55  LOPASS 255"), { f, sz: 10, c: S.fg });
+  o += T(120, 236, "||| || ||||| | ||| |||| ||", { f, sz: 9, c: S.fg, a: "middle" });
+  return o;
+}
+function layoutTube(S) {
+  const f = S.font, up = s => S.lower ? s.toLowerCase() : s;
+  let o = T(10, 24, "WITCHBOX", { f, sz: 18, c: S.fg, w: 700 }) + T(230, 24, "DROP · 14", { f, sz: 11, c: S.dim, a: "end", w: 700 });
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 48 + i * 24, c = m ? S.line : S.tile[i];
+    o += `<line x1="18" y1="${y}" x2="222" y2="${y}" stroke="${c}" stroke-width="7" stroke-linecap="round"/>`;
+    for (let k = 0; k <= 8; k++) { const x = 18 + k * 25.5, on = k / 8 <= v; o += `<circle cx="${x}" cy="${y}" r="${on ? 4 : 2.5}" fill="${S.bg}" stroke="${c}" stroke-width="2"/>`; }
+    o += T(18, y - 7, up(n), { f, sz: 9, c: m ? S.dim : S.fg, w: 700 });
+    o += T(222, y - 7, String(l), { f, sz: 9, c: S.dim, a: "end", w: 700 });
+  });
+  o += R(10, 196, 220, 1, S.line);
+  KN.forEach(([n, v, b], i) => { const x = 10 + i * 56; o += T(x, 214, up(n), { f, sz: 9, c: S.dim, w: 700 }); o += T(x, 232, String(v), { f, sz: 14, c: S.fg, w: 700 }); });
+  return o;
+}
+function layoutRadar(S) {
+  const f = S.font;
+  let o = "";
+  for (let r = 100; r > 0; r -= 25) o += `<circle cx="120" cy="128" r="${r}" fill="none" stroke="${S.line}" stroke-width=".8"/>`;
+  o += `<line x1="20" y1="128" x2="220" y2="128" stroke="${S.line}" stroke-width=".8"/><line x1="120" y1="28" x2="120" y2="228" stroke="${S.line}" stroke-width=".8"/>`;
+  const rnd = seeded(7);
+  TR.forEach(([n, v, l, m], i) => {
+    const a = -Math.PI / 2 + i * Math.PI / 3;
+    for (let k = 0; k < 6; k++) { const d = 20 + rnd() * 80 * v + 10, aa = a + (rnd() - .5) * .8, x = 120 + Math.cos(aa) * d, y = 128 + Math.sin(aa) * d, lv = v * (0.5 + rnd()); o += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(3 + lv * 9).toFixed(1)}" fill="${m ? S.line : lv > .6 ? S.hi : lv > .35 ? S.acc : S.acc2}" opacity="${m ? .5 : .85}"/>`; }
+    o += T((120 + Math.cos(a) * 108).toFixed(1), (128 + Math.sin(a) * 108 + 3).toFixed(1), n.slice(0, 3), { f, sz: 9, c: S.dim, a: "middle" });
+  });
+  o += `<path d="M120 128 L120 28 A100 100 0 0 1 206 78 Z" fill="${S.hi}" opacity=".12"/>`;
+  o += T(6, 14, "WITCHBOX  DROP  BAR 14", { f, sz: 10, c: S.fg }) + T(234, 14, "134", { f, sz: 10, c: S.hi, a: "end" });
+  o += T(6, 236, "BPM 134  SWING 56  LOOSE 55", { f, sz: 9, c: S.dim });
+  return o;
+}
+
+
+/* ---- more layouts for looks 21..40 */
+const SEG = { 0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
+function seg7(x, y, str, h, on, off) {
+  const w = h * .55, t = Math.max(1.2, h / 9); let o = "";
+  const parts = { a: [x + t, y, w - 2 * t, t], b: [x + w - t, y + t, t, h / 2 - t * 1.5], c: [x + w - t, y + h / 2 + t / 2, t, h / 2 - t * 1.5], d: [x + t, y + h - t, w - 2 * t, t], e: [x, y + h / 2 + t / 2, t, h / 2 - t * 1.5], f: [x, y + t, t, h / 2 - t * 1.5], g: [x + t, y + h / 2 - t / 2, w - 2 * t, t] };
+  for (const ch of str) {
+    if (ch === " ") { x += w + t * 2; continue; }
+    const lit = SEG[ch] || "";
+    for (const k in parts) { const [px, py, pw, ph] = parts[k]; o += R((px + x - parts.a[0] + t).toFixed(1), py.toFixed(1), pw.toFixed(1), ph.toFixed(1), lit.includes(k) ? on : off, { op: lit.includes(k) ? 1 : .18 }); }
+    x += w + t * 2;
+  }
+  return o;
+}
+function layoutTeletext(S) {
+  const f = S.font; let o = "";
+  const cols = ["#ff0", "#0ff", "#0f0", "#f0f", "#f00", "#fff"];
+  o += R(0, 0, 240, 20, "#00f") + T(4, 15, "P100  WITCHBOX   DROP 14  134", { f, sz: 10, c: "#fff" });
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 28 + i * 24, c = m ? "#777" : cols[i];
+    o += T(4, y + 14, n, { f, sz: 12, c, w: 700 });
+    for (let k = 0; k < 20; k++) o += R(88 + k * 6, y + 3, 5, 12, k < 20 * v ? c : "#222");
+    o += T(236, y + 14, String(l), { f, sz: 12, c: "#fff", a: "end" });
+  });
+  o += R(0, 176, 240, 20, "#0f0") + T(4, 190, "DROP BUILD BREAK FILL THROW", { f, sz: 10, c: "#000", w: 700 });
+  o += T(4, 214, "BPM 134  SWING 56", { f, sz: 12, c: "#0ff" }) + T(4, 232, "LOOSE 55  LOPASS 255", { f, sz: 12, c: "#ff0" });
+  o += T(236, 232, "SEED 168", { f, sz: 10, c: "#f0f", a: "end" });
+  return o;
+}
+function layoutScope(S) {
+  const f = S.font; let o = D.grid(S, 20);
+  o += T(6, 14, "WITCHBOX  DROP  14  134 BPM", { f, sz: 10, c: S.dim });
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 36 + i * 28, amp = m ? 1 : 3 + v * 9; let d = `M 60 ${y}`;
+    for (let x = 60; x <= 234; x += 2) { const ph = (x - 60) / (6 + i * 2); d += ` L ${x} ${(y + Math.sin(ph) * amp * (0.6 + 0.4 * Math.sin(ph / 5))).toFixed(1)}`; }
+    o += `<path d="${d}" fill="none" stroke="${m ? S.dim : S.acc}" stroke-width="1.2" opacity="${m ? .5 : 1}"/>`;
+    o += T(6, y + 4, n.slice(0, 5), { f, sz: 10, c: m ? S.dim : S.fg });
+  });
+  o += R(6, 208, 228, 1, S.line);
+  KN.forEach(([n, v], i) => { const x = 6 + i * 58; o += T(x, 222, n, { f, sz: 9, c: S.dim }); o += T(x, 236, String(v), { f, sz: 12, c: S.hi }); });
+  return o;
+}
+function layoutFlap(S) {
+  const f = S.font; let o = "";
+  const cell = (x, y, ch, c) => R(x, y, 11, 16, "#1a1a1a", { rx: 1 }) + R(x, y + 8, 11, .6, "#000") + T(x + 5.5, y + 12.5, ch, { f, sz: 11, c, a: "middle", w: 700 });
+  const row = (x, y, txt, c) => { let r = ""; [...txt].forEach((ch, k) => { r += cell(x + k * 12, y, ch, c); }); return r; };
+  o += row(6, 6, "WITCHBOX  DROP  14", S.hi);
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 30 + i * 22, bar = "#".repeat(Math.round(v * 8)).padEnd(8, "-");
+    o += row(6, y, n.padEnd(7).slice(0, 7), m ? S.dim : S.fg) + row(96, y, bar, m ? S.dim : S.acc) + row(198, y, String(l), S.fg);
+  });
+  o += row(6, 166, "BPM 134  SWING 56", S.dim) + row(6, 188, "LOOSE 55 LOPASS 255", S.dim);
+  o += row(6, 212, "DROP BUILD BREAK", S.acc);
+  return o;
+}
+function layoutCCTV(S) {
+  const f = S.font; let o = `<rect width="240" height="240" filter="url(#g25)" opacity=".7"/>` + D.scan(S);
+  o += T(6, 14, "CAM 02  WITCHBOX", { f, sz: 10, c: S.fg }) + T(234, 14, "21-10-26 02:14:36", { f, sz: 9, c: S.fg, a: "end" });
+  o += `<circle cx="226" cy="30" r="3" fill="#ff2b2b"/>` + T(220, 34, "REC", { f, sz: 9, c: S.fg, a: "end" });
+  o += `<path d="M 120 100 L 120 140 M 100 120 L 140 120" stroke="${S.fg}" stroke-width=".8" opacity=".6"/><rect x="90" y="90" width="60" height="60" fill="none" stroke="${S.fg}" stroke-width=".8" opacity=".5"/>`;
+  TR.forEach(([n, v, l, m], i) => { const y = 48 + i * 15; o += T(6, y, n, { f, sz: 10, c: m ? S.dim : S.fg }); o += meter("seg", 70, y - 8, 70, 7, v, m ? S.dim : S.fg, S.line, S); o += T(160, y, String(l), { f, sz: 10, c: S.fg }); });
+  o += T(6, 222, "DROP 14  134 BPM  SW 56  LOOSE 55", { f, sz: 9, c: S.fg });
+  o += T(234, 236, "DUCK ||||||||..", { f, sz: 9, c: S.fg, a: "end" });
+  return o;
+}
+function layoutPolaroid(S) {
+  const f = S.font; let o = R(14, 10, 212, 220, "#f4f1ea") + R(24, 20, 192, 160, "#0c0e14");
+  o += `<clipPath id="ph"><rect x="24" y="20" width="192" height="160"/></clipPath><g clip-path="url(#ph)">` + D.bokeh({ acc: "#ffb547" }, 13) + D.rain({ line: "#2b3550" }, 4, 40) + `</g>`;
+  TR.forEach(([n, v, l, m], i) => { const y = 36 + i * 22; o += T(32, y + 10, n.toLowerCase(), { f: "Share Tech Mono", sz: 10, c: m ? "#5a6378" : "#e6dccb" }); o += meter("ink", 110, y + 3, 80, 5, v, m ? "#5a6378" : "#ffb547", "#242a3a", S); o += T(208, y + 10, String(l), { f: "Share Tech Mono", sz: 9, c: "#8a94a8", a: "end" }); });
+  o += T(120, 206, "night bus, 134, drop at 14", { f, sz: 15, c: "#2a2420", a: "middle" });
+  o += T(120, 222, "swing 56 · loose 55", { f, sz: 12, c: "#6a6058", a: "middle" });
+  return o;
+}
+function layoutHymn(S) {
+  const f = S.font; let o = R(0, 0, 240, 240, S.bg) + R(10, 10, 220, 220, "none", { st: S.acc, sw: 1.5 }) + R(14, 14, 212, 212, "none", { st: S.acc, sw: .5 });
+  o += T(120, 32, "W I T C H B O X", { f, sz: 12, c: S.acc, a: "middle" }) + T(120, 46, "drop · bar 14 · 134", { f, sz: 10, c: S.dim, a: "middle", it: 1 });
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 66 + i * 24;
+    o += R(26, y - 14, 188, 20, "#000", { op: .35 }) + T(34, y, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 13, c: m ? S.dim : S.fg });
+    for (let k = 0; k < 10; k++) o += `<circle cx="${130 + k * 8}" cy="${y - 4}" r="2.2" fill="${k < 10 * v ? S.acc : "none"}" stroke="${S.acc}" stroke-width=".6" opacity="${m ? .4 : 1}"/>`;
+    o += T(208, y, String(l), { f, sz: 12, c: S.acc, a: "end" });
+  });
+  o += T(120, 222, "bpm 134   swing 56   loose 55", { f, sz: 10, c: S.dim, a: "middle", it: 1 });
+  return o;
+}
+function layoutCasio(S) {
+  const f = S.font; let o = D.lcdPix(S);
+  o += T(6, 14, "WITCHBOX", { f, sz: 8, c: S.fg }) + T(234, 14, "DROP 14", { f, sz: 8, c: S.fg, a: "end" });
+  o += seg7(60, 22, "134", 34, S.fg, S.dim) + T(150, 54, "BPM", { f, sz: 8, c: S.fg });
+  TR.forEach(([n, v, l, m], i) => { const x = 6 + i * 39, y = 72; o += T(x, y, n.slice(0, 4), { f, sz: 7, c: m ? S.dim : S.fg }); o += seg7(x, y + 4, String(l), 18, m ? S.dim : S.fg, S.dim); for (let k = 0; k < 8; k++) o += R(x + k * 4, y + 28, 3, 4, k < 8 * v ? S.fg : S.dim, { op: k < 8 * v ? 1 : .25 }); });
+  o += R(6, 114, 228, 1, S.fg);
+  o += T(6, 130, "SWING", { f, sz: 7, c: S.fg }) + seg7(6, 134, "56", 22, S.fg, S.dim) + T(66, 130, "LOOSE", { f, sz: 7, c: S.fg }) + seg7(66, 134, "55", 22, S.fg, S.dim) + T(126, 130, "LOPASS", { f, sz: 7, c: S.fg }) + seg7(126, 134, "255", 22, S.fg, S.dim);
+  o += T(6, 176, "DUCK", { f, sz: 7, c: S.fg }); for (let k = 0; k < 20; k++) o += R(40 + k * 9, 170, 7, 6, k < 14 ? S.fg : S.dim, { op: k < 14 ? 1 : .25 });
+  o += T(6, 196, "MODE  LIGHT  ADJ", { f, sz: 7, c: S.dim }) + T(234, 196, "ALARM CHRONO", { f, sz: 7, c: S.dim, a: "end" });
+  o += T(6, 226, "DROP BUILD BREAK FILL", { f, sz: 8, c: S.fg });
+  return o;
+}
+function layoutTicket(S) {
+  const f = S.font; let o = R(8, 24, 224, 192, S.card, { rx: 8 }) + R(8, 24, 224, 34, S.acc, { rx: 8 }) + R(8, 46, 224, 12, S.acc);
+  o += T(18, 46, "WITCHBOX", { f, sz: 14, c: "#fff", w: 800 }) + T(222, 46, "SINGLE", { f, sz: 9, c: "#fff", a: "end", w: 800 });
+  o += T(18, 74, "FROM  INTRO", { f, sz: 9, c: S.dim, w: 700 }) + T(18, 88, "TO    DROP · BAR 14", { f, sz: 9, c: S.dim, w: 700 });
+  o += T(222, 88, "134 BPM", { f, sz: 12, c: S.fg, a: "end", w: 800 });
+  TR.forEach(([n, v, l, m], i) => { const y = 108 + i * 15; o += T(18, y, n, { f, sz: 9, c: m ? S.dim : S.fg, w: 700 }); o += R(90, y - 7, 100, 6, S.line, { rx: 3 }) + R(90, y - 7, 100 * v, 6, m ? S.dim : S.acc2, { rx: 3 }); o += T(222, y, String(l), { f, sz: 9, c: S.dim, a: "end" }); });
+  o += `<line x1="8" y1="200" x2="232" y2="200" stroke="${S.line}" stroke-dasharray="3 3"/>`;
+  o += T(18, 211, "SWING 56   LOOSE 55   VALID 1 BAR", { f, sz: 8, c: S.dim, w: 700 });
+  o += T(120, 234, "T O U C H   I N   ·   T O U C H   O U T", { f, sz: 8, c: S.dim, a: "middle" });
+  return o;
+}
+function layoutArcade(S) {
+  const f = S.font; let o = "";
+  o += T(120, 22, "HIGH SCORES", { f, sz: 12, c: S.hi, a: "middle" }) + T(120, 38, "WITCHBOX  DROP  14", { f, sz: 8, c: S.acc, a: "middle" });
+  TR.forEach(([n, v, l, m], i) => { const y = 62 + i * 22, c = m ? S.dim : [S.hi, S.acc, S.fg][i % 3]; o += T(14, y, String(i + 1) + ".", { f, sz: 9, c }); o += T(40, y, n.slice(0, 5), { f, sz: 9, c }); o += T(150, y, String(Math.round(v * 99900)).padStart(6, "0"), { f, sz: 9, c }); o += T(226, y, String(l), { f, sz: 9, c, a: "end" }); });
+  o += T(120, 206, "INSERT COIN", { f, sz: 10, c: S.hi, a: "middle" }) + T(120, 226, "134 BPM  SW 56  LS 55", { f, sz: 8, c: S.dim, a: "middle" });
+  return o;
+}
+function layoutDials(S) {
+  const f = S.font; let o = T(12, 22, "WitchBox", { f, sz: 14, c: S.fg, w: 600 }) + T(228, 22, "DROP  14", { f, sz: 10, c: S.dim, a: "end" }) + R(12, 30, 216, 1, S.line);
+  TR.forEach(([n, v, l, m], i) => {
+    const cx = 44 + (i % 3) * 76, cy = 72 + Math.floor(i / 3) * 76, a = -Math.PI * .75 + v * Math.PI * 1.5;
+    o += `<circle cx="${cx}" cy="${cy}" r="24" fill="${S.card}" stroke="${S.line}"/>`;
+    for (let k = 0; k <= 10; k++) { const aa = -Math.PI * .75 + k * Math.PI * .15; o += `<line x1="${(cx + Math.cos(aa) * 20).toFixed(1)}" y1="${(cy + Math.sin(aa) * 20).toFixed(1)}" x2="${(cx + Math.cos(aa) * 23).toFixed(1)}" y2="${(cy + Math.sin(aa) * 23).toFixed(1)}" stroke="${S.dim}" stroke-width=".8"/>`; }
+    o += `<line x1="${cx}" y1="${cy}" x2="${(cx + Math.cos(a) * 18).toFixed(1)}" y2="${(cy + Math.sin(a) * 18).toFixed(1)}" stroke="${m ? S.dim : S.acc}" stroke-width="2" stroke-linecap="round"/><circle cx="${cx}" cy="${cy}" r="3" fill="${m ? S.dim : S.acc}"/>`;
+    o += T(cx, cy + 38, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 9, c: m ? S.dim : S.fg, a: "middle" }) + T(cx, cy + 48, String(l), { f, sz: 8, c: S.dim, a: "middle" });
+  });
+  o += R(12, 204, 216, 1, S.line);
+  KN.forEach(([n, v], i) => { const x = 12 + i * 55; o += T(x, 220, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 8, c: S.dim }); o += T(x, 234, String(v), { f, sz: 12, c: S.fg, w: 600 }); });
+  return o;
+}
+function layoutTarot(S) {
+  const f = S.font; let o = R(8, 8, 224, 224, "none", { st: S.acc, sw: 1 }) + R(12, 12, 216, 216, "none", { st: S.acc, sw: .4 });
+  o += `<path d="M 120 14 l 4 8 l -8 0 z M 120 226 l 4 -8 l -8 0 z" fill="${S.acc}"/>`;
+  o += T(120, 34, "✦ WITCHBOX ✦", { f, sz: 12, c: S.acc, a: "middle" }) + T(120, 48, "the drop · bar xiv · 134", { f, sz: 10, c: S.dim, a: "middle", it: 1 });
+  TR.forEach(([n, v, l, m], i) => {
+    const cx = 44 + (i % 3) * 76, cy = 86 + Math.floor(i / 3) * 62, r = 16, k = v;
+    o += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${S.card}" stroke="${S.acc}" stroke-width=".8"/>`;
+    const sx = r * (1 - 2 * k);
+    o += `<path d="M ${cx} ${cy - r} A ${r} ${r} 0 0 1 ${cx} ${cy + r} A ${Math.abs(sx).toFixed(1)} ${r} 0 0 ${k > .5 ? 1 : 0} ${cx} ${cy - r} Z" fill="${m ? S.dim : S.hi}" opacity="${m ? .4 : .95}"/>`;
+    o += T(cx, cy + 30, n.toLowerCase(), { f, sz: 10, c: m ? S.dim : S.fg, a: "middle", it: 1 }) + T(cx, cy + 40, String(l), { f, sz: 8, c: S.acc, a: "middle" });
+  });
+  o += T(120, 222, "swing lvi · loose lv · lopass cclv", { f, sz: 9, c: S.dim, a: "middle", it: 1 });
+  return o;
+}
+function layoutContour(S) {
+  const f = S.font; const r = seeded(31); let o = "";
+  for (let k = 0; k < 14; k++) { let d = `M -10 ${20 + k * 16}`; for (let x = 0; x <= 250; x += 10) d += ` Q ${x + 5} ${(20 + k * 16 + Math.sin(x / 30 + k) * 9 + (r() - .5) * 4).toFixed(1)} ${x + 10} ${(20 + k * 16 + Math.sin((x + 10) / 30 + k) * 9).toFixed(1)}`; o += `<path d="${d}" fill="none" stroke="${k % 5 === 0 ? S.acc : S.line}" stroke-width="${k % 5 === 0 ? 1 : .6}" opacity=".9"/>`; }
+  o += R(6, 6, 118, 18, S.bg, { op: .9 }) + T(10, 19, "WITCHBOX  SHEET 14", { f, sz: 9, c: S.fg, w: 700 });
+  TR.forEach(([n, v, l, m], i) => { const y = 40 + i * 24; o += R(6, y - 11, 124, 15, S.bg, { op: .92 }); o += `<circle cx="14" cy="${y - 4}" r="3" fill="${m ? S.dim : S.acc2}"/>` + T(22, y, n, { f, sz: 9, c: m ? S.dim : S.fg, w: 700 }); o += T(126, y, String(l), { f, sz: 9, c: S.dim, a: "end" }); for (let k = 0; k < 8; k++) o += `<circle cx="${150 + k * 11}" cy="${y - 4}" r="${k < 8 * v ? 3.5 : 1.2}" fill="${m ? S.dim : S.acc2}" stroke="${S.bg}" stroke-width=".6"/>`; });
+  o += R(6, 196, 228, 36, S.bg, { op: .92 }) + T(10, 210, "134 BPM   SWING 56   LOOSE 55", { f, sz: 9, c: S.fg, w: 700 }) + T(10, 224, "DROP · BUILD · BREAK · FILL · THROW", { f, sz: 8, c: S.dim });
+  return o;
+}
+function layoutSpectro(S) {
+  const f = S.font; const r = seeded(17); let o = "";
+  const ramp = ["#12003a", "#4b0a7a", "#9b1c7a", "#e04a3a", "#ffa426", "#fff2a8"];
+  TR.forEach(([n, v, l, m], i) => {
+    const y = 26 + i * 30;
+    for (let x = 0; x < 42; x++) { const e = m ? r() * .15 : Math.min(1, v * (0.6 + r()) * (1 - Math.abs(x - 24) / 60)); o += R(60 + x * 4, y, 4, 22, ramp[Math.min(5, Math.floor(e * 5.99))]); }
+    o += T(6, y + 15, n.slice(0, 6), { f, sz: 9, c: m ? S.dim : S.fg });
+    o += R(226, y, 14, 22, S.bg) + T(238, y + 15, String(l), { f, sz: 8, c: S.dim, a: "end" });
+  });
+  o += T(6, 16, "WITCHBOX  DROP 14  134", { f, sz: 9, c: S.fg }) + T(234, 16, "0-11k", { f, sz: 8, c: S.dim, a: "end" });
+  o += R(6, 208, 228, 1, S.line) + T(6, 224, "SWING 56  LOOSE 55  LOPASS 255", { f, sz: 9, c: S.dim }) + T(6, 236, "DUCK", { f, sz: 8, c: S.dim }); for (let k = 0; k < 5; k++) o += R(40 + k * 12, 231, 10, 5, k < 4 ? ramp[k + 1] : S.line);
+  return o;
+}
+function layoutDesk(S) {
+  const f = S.font; let o = R(0, 0, 240, 240, S.bg);
+  TR.forEach(([n, v, l, m], i) => {
+    const x = 8 + i * 39;
+    o += R(x, 10, 34, 220, S.card) + R(x + 15, 22, 4, 150, "#000", { op: .6 });
+    for (let k = 0; k <= 10; k++) o += R(x + 6, 24 + k * 15, 5, 1, S.dim) + R(x + 23, 24 + k * 15, 5, 1, S.dim);
+    const fy = 172 - v * 150; o += R(x + 8, fy - 6, 18, 12, m ? S.dim : S.fg, { rx: 1 }) + R(x + 8, fy - .5, 18, 1, S.acc);
+    o += R(x + 2, 182, 30, 16, S.tape) + T(x + 17, 194, n.slice(0, 5), { f, sz: 8, c: "#2a2a2a", a: "middle" });
+    o += `<circle cx="${x + 17}" cy="212" r="7" fill="${S.knob}" stroke="${S.line}"/><line x1="${x + 17}" y1="212" x2="${(x + 17 + Math.cos(-Math.PI * .75 + l / 255 * Math.PI * 1.5) * 6).toFixed(1)}" y2="${(212 + Math.sin(-Math.PI * .75 + l / 255 * Math.PI * 1.5) * 6).toFixed(1)}" stroke="${S.fg}" stroke-width="1.5"/>`;
+    o += `<circle cx="${x + 17}" cy="226" r="2.5" fill="${m ? "#ff3b3b" : "#2ecc71"}"/>`;
+  });
+  return o;
+}
+function layoutEink(S) {
+  const f = S.font; let o = R(0, 0, 240, 240, S.bg);
+  o += T(120, 34, "WitchBox", { f, sz: 22, c: S.fg, a: "middle" }) + T(120, 50, "the drop, bar fourteen, 134 beats", { f, sz: 10, c: S.dim, a: "middle", it: 1 });
+  o += R(40, 58, 160, .6, S.fg);
+  TR.forEach(([n, v, l, m], i) => { const y = 80 + i * 22; o += T(40, y, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 12, c: m ? S.dim : S.fg }); let dots = ""; for (let k = 0; k < 16; k++) dots += R(118 + k * 5, y - 5, 3, 3, k < 16 * v ? S.fg : S.dim, { op: k < 16 * v ? 1 : .35 }); o += dots + T(200, y, String(l), { f, sz: 10, c: S.dim, a: "end" }); });
+  o += R(40, 216, 160, .6, S.fg) + T(120, 232, "swing 56 · loose 55 · lopass open", { f, sz: 9, c: S.dim, a: "middle", it: 1 });
+  return o;
+}
+function layoutFilm(S) {
+  const f = S.font; const r = seeded(41); let o = R(0, 0, 240, 240, S.bg);
+  for (let i = 0; i < 12; i++) o += R((r() * 240).toFixed(1), 0, .8, 240, S.fg, { op: (.1 + r() * .3).toFixed(2) });
+  o += `<circle cx="120" cy="112" r="92" fill="none" stroke="${S.fg}" stroke-width="1.5"/><circle cx="120" cy="112" r="80" fill="none" stroke="${S.fg}" stroke-width="1"/><line x1="120" y1="12" x2="120" y2="212" stroke="${S.fg}" stroke-width="1"/><line x1="20" y1="112" x2="220" y2="112" stroke="${S.fg}" stroke-width="1"/>`;
+  o += `<path d="M 120 112 L 120 32 A 80 80 0 0 1 189 72 Z" fill="${S.fg}" opacity=".85"/>`;
+  o += T(120, 136, "14", { f, sz: 64, c: S.fg, a: "middle", w: 700 });
+  o += R(0, 0, 240, 14, S.fg) + T(4, 11, "WITCHBOX   PICTURE START   134 BPM", { f, sz: 8, c: S.bg, w: 700 });
+  TR.forEach(([n, v, l, m], i) => { const x = 6 + i * 39; o += T(x, 232, n.slice(0, 5), { f, sz: 7, c: m ? S.dim : S.fg }); o += R(x, 220, 34, 4, S.dim, { op: .4 }) + R(x, 220, 34 * v, 4, m ? S.dim : S.fg); });
+  return o;
+}
+function layoutPager(S) {
+  const f = S.font; let o = R(0, 0, 240, 240, S.bg) + R(14, 70, 212, 100, S.lcd, { rx: 4 }) + R(14, 70, 212, 100, "none", { st: "#000", sw: 3 });
+  o += T(24, 92, "WITCHBOX  DROP 14", { f, sz: 10, c: S.fg }) + T(24, 118, "134 BPM", { f, sz: 20, c: S.fg }) + T(24, 140, "GH36 SU58 PA22 KE14", { f, sz: 10, c: S.fg }) + T(24, 156, "DR62 WE11  SW56 LS55", { f, sz: 10, c: S.fg });
+  o += T(216, 92, "▌▌▌", { f, sz: 10, c: S.fg, a: "end" });
+  o += T(120, 40, "W I T C H B O X", { f, sz: 10, c: S.dim, a: "middle" });
+  [["DROP", 40], ["BUILD", 90], ["BREAK", 140], ["FILL", 190]].forEach(([n, x]) => { o += R(x - 20, 190, 40, 22, S.btn, { rx: 4 }) + T(x, 205, n, { f, sz: 8, c: S.dim, a: "middle" }); });
+  o += T(120, 232, "1 MSG · SEED 168", { f, sz: 8, c: S.dim, a: "middle" });
+  return o;
+}
+function layoutSlate(S) {
+  const f = S.font; let o = T(16, 28, "WitchBox", { f, sz: 18, c: S.fg, w: 800 }) + R(176, 14, 48, 20, S.acc, { rx: 10 }) + T(200, 28, "DROP", { f, sz: 9, c: "#fff", a: "middle", w: 800 });
+  TR.forEach(([n, v, l, m], i) => { const y = 46 + i * 24; o += T(16, y + 12, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 11, c: m ? S.dim : S.fg, w: 600 }); o += R(96, y + 5, 100, 6, S.line, { rx: 3 }) + R(96, y + 5, 100 * v, 6, m ? S.dim : S.acc, { rx: 3 }) + `<circle cx="${96 + 100 * v}" cy="${y + 8}" r="6" fill="${S.card}" stroke="${m ? S.dim : S.acc}" stroke-width="2"/>`; o += T(224, y + 12, String(l), { f, sz: 10, c: S.dim, a: "end", w: 600 }); });
+  o += R(16, 196, 208, 36, S.card, { rx: 10 });
+  KN.forEach(([n, v], i) => { const x = 28 + i * 52; o += T(x, 211, n.charAt(0) + n.slice(1).toLowerCase(), { f, sz: 8, c: S.dim, w: 600 }); o += T(x, 226, String(v), { f, sz: 13, c: S.fg, w: 800 }); });
+  return o;
+}
+function layoutGraphPaper(S) {
+  const f = S.font; let o = D.grid(S, 10);
+  for (let i = 0; i <= 240; i += 50) o += `<line x1="${i}" y1="0" x2="${i}" y2="240" stroke="${S.dim}" stroke-width=".5" opacity=".6"/><line x1="0" y1="${i}" x2="240" y2="${i}" stroke="${S.dim}" stroke-width=".5" opacity=".6"/>`;
+  o += T(12, 24, "WitchBox — drop, bar 14, 134 bpm", { f, sz: 13, c: S.fg });
+  TR.forEach(([n, v, l, m], i) => { const y = 54 + i * 24; o += T(12, y, n.toLowerCase(), { f, sz: 13, c: m ? S.dim : S.fg }); o += `<path d="M 100 ${y - 4} l ${100 * v} 0" stroke="${m ? S.dim : S.acc}" stroke-width="2.5" stroke-linecap="round"/><path d="M 100 ${y - 8} l 0 8" stroke="${S.fg}" stroke-width="1"/>`; o += T(226, y, String(l), { f, sz: 12, c: S.dim, a: "end" }); });
+  o += `<path d="M 60 212 c 20 -16, 40 12, 60 -4 s 40 10, 60 -2" fill="none" stroke="${S.acc}" stroke-width="1.5"/>`;
+  o += T(12, 234, "swing 56   loose 55   lopass 255", { f, sz: 12, c: S.fg });
+  return o;
+}
+
+/* decorations drawn under the content */
+const D = {
+  rain(S, seed = 3, n = 60) { const r = seeded(seed); let o = ""; for (let i = 0; i < n; i++) { const x = r() * 240, y = r() * 240, l = 6 + r() * 22; o += `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x - l * .25).toFixed(1)}" y2="${(y + l).toFixed(1)}" stroke="${S.rain || S.line}" stroke-width=".8" opacity="${(.2 + r() * .5).toFixed(2)}"/>`; } return o; },
+  scan(S) { let o = ""; for (let y = 0; y < 240; y += 3) o += R(0, y, 240, 1, "#000", { op: .28 }); return o; },
+  halftone(S, c) { let o = ""; for (let y = 4; y < 240; y += 8) for (let x = 4; x < 240; x += 8) o += `<circle cx="${x}" cy="${y}" r="${(1 + 1.6 * ((x + y) % 24) / 24).toFixed(1)}" fill="${c}" opacity=".35"/>`; return o; },
+  grid(S, step = 12) { let o = ""; for (let i = 0; i <= 240; i += step) o += `<line x1="${i}" y1="0" x2="${i}" y2="240" stroke="${S.line}" stroke-width=".5"/><line x1="0" y1="${i}" x2="240" y2="${i}" stroke="${S.line}" stroke-width=".5"/>`; return o; },
+  grain(id) { return `<filter id="${id}"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .18"/></feComponentTransfer></filter><rect width="240" height="240" filter="url(#${id})"/>`; },
+  tunnel(S) { let o = ""; for (let k = 0; k < 9; k++) { const s = 240 - k * 26; o += R(120 - s / 2, 120 - s / 2 + k * 2, s, s, "none", { st: S.line }); } for (const [x, y] of [[0, 0], [240, 0], [0, 240], [240, 240]]) o += `<line x1="${x}" y1="${y}" x2="120" y2="128" stroke="${S.line}" stroke-width=".6"/>`; return o; },
+  bokeh(S, seed = 11) { const r = seeded(seed); let o = ""; for (let i = 0; i < 28; i++) o += `<circle cx="${(r() * 240).toFixed(1)}" cy="${(r() * 240).toFixed(1)}" r="${(3 + r() * 14).toFixed(1)}" fill="${S.acc}" opacity="${(.04 + r() * .12).toFixed(2)}"/>`; return o; },
+  rings(S) { let o = ""; const cols = ["#ff5c8a", "#ffb84d", "#7dffb3", "#5ad1ff", "#b48cff"]; for (let r = 150; r > 10; r -= 7) o += `<circle cx="200" cy="40" r="${r}" fill="none" stroke="${cols[(r / 7 | 0) % 5]}" stroke-width="2.5" opacity=".18"/>`; return o; },
+  slab(S) { return R(0, 0, 240, 240, S.bg) + R(0, 0, 240, 40, S.acc) + R(0, 236, 240, 4, S.acc) + `<polygon points="0,40 240,40 240,52 0,46" fill="#000" opacity=".25"/>`; },
+  lcdPix(S) { let o = ""; for (let y = 0; y < 240; y += 4) for (let x = 0; x < 240; x += 4) o += R(x, y, 3, 3, S.line, { op: .35 }); return o; },
+  chalk(S) { const r = seeded(21); let o = ""; for (let i = 0; i < 120; i++) o += R((r() * 240).toFixed(1), (r() * 240).toFixed(1), 1 + r() * 2, 1, S.dim, { op: .25 }); return o; },
+  pattern(S) { let o = ""; for (let i = -240; i < 240; i += 14) o += `<line x1="${i}" y1="0" x2="${i + 240}" y2="240" stroke="${S.line}" stroke-width="5"/>`; return o; },
+};
+
+const LOOKS = [
+  { name: "Amber Terminus", note: "What ships today. Five-step amber ramp, 16 px bitmap font, everything on a black ground.", bg: "#000", fg: "#e17808", dim: "#aa5200", hi: "#ffa628", acc: "#e17808", line: "#3c1a00", font: "VT323", hsz: 16, meter: "bar", layout: layoutList, w: 400 },
+  { name: "Night Bus", note: "Rain on the top deck window. Sodium-amber type over a blue-black with streaks; meters as glowing strips.", bg: "#070a12", fg: "#f2b45c", dim: "#6c5a3c", hi: "#ffd27a", acc: "#ff9f2e", line: "#1a2238", rain: "#2a3a5c", font: "Share Tech Mono", meter: "ink", layout: layoutList, deco: S => D.rain(S, 3, 70) + D.bokeh(S, 5) },
+  { name: "Cassette J-Card", note: "A dubbed tape, cream card stock and one red. Handwritten feel, dotted meters, lower-case labels.", bg: "#efe6d3", fg: "#1f1a16", dim: "#8a7b68", hi: "#c8102e", acc: "#c8102e", line: "#d8ccb6", font: "Special Elite", meter: "dots", layout: layoutList, lower: true, deco: S => `<rect width="240" height="240" filter="url(#g3)" opacity=".5"/>`, defs: D.grain("g3") },
+  { name: "Pirate Radio", note: "Green phosphor and scanlines, a transmitter in a tower block. Segment meters, all caps, nothing soft.", bg: "#020804", fg: "#5dff7a", dim: "#1f7a33", hi: "#c9ffd2", acc: "#5dff7a", line: "#0b2a12", font: "VT323", hsz: 16, meter: "seg", layout: layoutList, deco: D.scan, w: 400 },
+  { name: "Rave Flyer 1998", note: "Photocopied flyer: black on acid yellow with a magenta hit, halftone dots, heavy condensed type.", bg: "#f6ec1a", fg: "#111", dim: "#5a5410", hi: "#ff2bb0", acc: "#111", line: "#d9cf12", font: "Anton", meter: "bar", layout: layoutTiles, tile: ["#111", "#ff2bb0", "#111"], tileFg: "#f6ec1a", rx: 0, deco: S => D.halftone(S, "#111") },
+  { name: "Oil-Slick Vinyl", note: "Iridescent grooves on black. The accent is a rainbow sheen, type is a thin mono; everything else stays dark.", bg: "#050507", fg: "#e9e7f0", dim: "#6a6675", hi: "#b48cff", acc: "#5ad1ff", line: "#17161c", font: "Major Mono Display", meter: "line", layout: layoutList, lower: true, deco: D.rings },
+  { name: "Tube Map", note: "Each track is a line in its own colour with stations as the meter. Bold humanist sans, white ground.", bg: "#fff", fg: "#111", dim: "#777", hi: "#111", acc: "#dc241f", line: "#dcdcdc", font: "Nunito", meter: "bar", layout: layoutTube, tile: ["#dc241f", "#0019a8", "#ffd300", "#00782a", "#f3a9bb", "#9b0056"] },
+  { name: "Thermal Receipt", note: "A till roll from the night shop. Monospace, dotted leaders, faded ink, a barcode for the seed.", bg: "#1b1a18", paper: "#f3efe6", fg: "#2b2722", dim: "#9a9389", hi: "#2b2722", acc: "#2b2722", line: "#d7d1c5", font: "Courier Prime", meter: "dots", layout: layoutReceipt },
+  { name: "Portable Minidisc", note: "A 2001 player's LCD: grey-green panel, pixel grid, cyan highlight, segmented level meters.", bg: "#aab59b", fg: "#1c2419", dim: "#55634f", hi: "#0a3f55", acc: "#0a3f55", line: "#93a087", font: "Silkscreen", meter: "seg", layout: layoutList, deco: D.lcdPix },
+  { name: "Blueprint", note: "White hairlines on Prussian blue with a drafting grid; stencil-ish caps, meters as needles on a scale.", bg: "#0e2a5c", fg: "#e9f1ff", dim: "#8aa4d6", hi: "#fff", acc: "#ffd166", line: "#1d3f7d", font: "Oswald", meter: "needle", layout: layoutList, deco: S => D.grid(S, 12), ls: 1 },
+  { name: "Fog Film", note: "A blurred still from a VHS of a rainy street. Soft serif, pale type over fog grey, meters as thin ink.", bg: "#2a2c30", fg: "#e6e3dc", dim: "#8e8c86", hi: "#fff", acc: "#cfc6b4", line: "#3c3e44", font: "Cormorant Garamond", hsz: 17, meter: "ink", layout: layoutList, lower: true, deco: S => `<rect width="240" height="240" filter="url(#g11)"/>` + D.bokeh({ acc: "#fff" }, 9), defs: D.grain("g11") },
+  { name: "Concrete Estate", note: "Brutalist: raw grey slab, a red band, stencil caps. Values huge in tiles, no curves anywhere.", bg: "#6f6f6a", fg: "#f2f2ee", dim: "#c9c9c2", hi: "#fff", acc: "#c8102e", line: "#55554f", font: "Archivo Black", meter: "hollow", layout: layoutTiles, tile: ["#4a4a46", "#4a4a46", "#c8102e"], tileFg: "#f2f2ee", rx: 0, deco: D.slab },
+  { name: "Orange LED Grid", note: "Hardware-sequencer look: dark panel, orange LED segments, condensed caps. Columns of light per track.", bg: "#101010", fg: "#f0f0f0", dim: "#6b6b6b", hi: "#ffe08a", acc: "#ff7a00", line: "#262626", font: "Barlow Condensed", meter: "seg", layout: layoutColumns, w: 700, ls: .5 },
+  { name: "Pastel Flat", note: "Colour-coded tracks on white, rounded tiles, friendly sans. Reads from across the room.", bg: "#fbfbf8", fg: "#1e1e24", dim: "#8a8a94", hi: "#1e1e24", acc: "#1e1e24", line: "#e8e8e2", font: "Nunito", meter: "hollow", layout: layoutTiles, tile: ["#9ad0ec", "#f6b8b8", "#c9e4a6", "#ffd98a", "#d7c4f0", "#bfe7e3"], tileFg: "#1e1e24", rx: 8, w: 800 },
+  { name: "Garage 12 Inch", note: "A white-label record: the mixer is the label, tracks sit around it, grooves run to the edge.", bg: "#0a0a0a", fg: "#eee", dim: "#8a8a8a", hi: "#f2f2f2", acc: "#e8e3d4", line: "#1e1e1e", font: "Space Mono", meter: "bar", layout: layoutRing, w: 700 },
+  { name: "Weather Radar", note: "Precipitation blobs for levels, a sweeping beam, green to yellow to red. The WEATHER track made literal.", bg: "#03110b", fg: "#bfe7cf", dim: "#4f8a66", hi: "#ff3b30", acc: "#ffd60a", acc2: "#34c759", line: "#0f3a24", font: "Share Tech Mono", meter: "bar", layout: layoutRadar },
+  { name: "Sodium Tunnel", note: "Underpass perspective lines and sodium-orange glow bars on black; wide type sits in the vanishing point.", bg: "#000", fg: "#ffb15c", dim: "#7a4a1c", hi: "#ffd9a3", acc: "#ff8c1a", line: "#2a1706", font: "Rubik Mono One", hsz: 11, msz: 8, meter: "ink", layout: layoutList, deco: D.tunnel },
+  { name: "Dubplate Chalk", note: "Matte acetate and chalk marker. Handwriting, dusty speckle, meters as rough strokes.", bg: "#151312", fg: "#f1ebe0", dim: "#8c857a", hi: "#fff", acc: "#f1ebe0", line: "#2b2825", font: "Caveat", hsz: 18, meter: "line", layout: layoutList, lower: true, deco: D.chalk, w: 600 },
+  { name: "Nokia LCD", note: "One-bit olive LCD, 8 px pixel font, nothing but black and backlight. The gameboy of grooveboxes.", bg: "#9db24a", fg: "#1a2510", dim: "#4c5d2a", hi: "#1a2510", acc: "#1a2510", line: "#86993d", font: "Press Start 2P", hsz: 9, meter: "seg", layout: layoutList, deco: D.lcdPix },
+  { name: "Hazard Stripe", note: "Warehouse night: black and warning-yellow diagonals behind the mixer, wide display type. Loud on purpose.", bg: "#0d0d0d", fg: "#f5f5f0", dim: "#8a8a80", hi: "#ffd400", acc: "#ffd400", line: "#2a2600", font: "Bungee", hsz: 12, meter: "bar", layout: layoutList, deco: D.pattern },
+];
+for (const S of LOOKS) if (S.font === "Press Start 2P") S.ls = 0;
+
+const LOOKS2 = [
+  { name: "Teletext", note: "Ceefax page 100: block colours on black, double-height caps, a green status bar. Everything is a cell.", bg: "#000", fg: "#fff", dim: "#777", hi: "#ff0", acc: "#0ff", line: "#222", font: "VT323", layout: layoutTeletext },
+  { name: "Oscilloscope", note: "Each track is a trace on a green graticule; louder is wider. Lab-bench honesty.", bg: "#06120a", fg: "#b9ffd0", dim: "#3f7a53", hi: "#e9ffef", acc: "#49ff8c", line: "#123a20", font: "Share Tech Mono", layout: layoutScope },
+  { name: "Departure Board", note: "Split-flap cells, one character each, amber on black. Meters are hash marks in the flaps.", bg: "#080808", fg: "#f2e8c9", dim: "#6b6250", hi: "#ffc84a", acc: "#ffc84a", line: "#222", font: "IBM Plex Mono", layout: layoutFlap },
+  { name: "CCTV Night", note: "Night-vision grey-green, timestamp, a REC dot, a crosshair. Grain and scanlines over everything.", bg: "#1e2a22", fg: "#cfe4d2", dim: "#6f8a74", hi: "#fff", acc: "#cfe4d2", line: "#2e3f33", font: "Share Tech Mono", layout: layoutCCTV, defs: D.grain("g25") },
+  { name: "Instant Photo", note: "A white instant-film frame around a dark rainy picture; the caption is handwritten underneath.", bg: "#2b2a28", fg: "#2a2420", dim: "#6a6058", hi: "#ffb547", acc: "#ffb547", line: "#242a3a", font: "Caveat", layout: layoutPolaroid },
+  { name: "Hymn Board", note: "Dark wood and brass for the CHURCH mood: small caps, a double rule, numbers in gold. Meters as beads.", bg: "#2a1a12", fg: "#efe2c4", dim: "#8c7a5a", hi: "#ffd98a", acc: "#d4a84b", line: "#3a2719", font: "Cormorant Garamond", layout: layoutHymn },
+  { name: "Casio Watch", note: "Seven-segment everything on a grey LCD, tiny mode labels. BPM is the time, levels are the lap counters.", bg: "#b8c2a6", fg: "#1c2418", dim: "#8c9a7e", hi: "#1c2418", acc: "#1c2418", line: "#a5b093", font: "Silkscreen", layout: layoutCasio },
+  { name: "Travel Card", note: "A transit ticket: a rounded card, a bold blue band, journey FROM intro TO drop, touch in, touch out.", bg: "#e9ecf2", fg: "#102447", dim: "#6f7d99", hi: "#102447", acc: "#1d3fa0", acc2: "#f2b900", line: "#cdd4e3", card: "#fff", font: "Nunito", layout: layoutTicket },
+  { name: "Attract Mode", note: "An arcade high-score table: 8 px pixel caps, three alternating colours, INSERT COIN at the bottom.", bg: "#000", fg: "#fff", dim: "#555", hi: "#ffd400", acc: "#19c5ff", line: "#222", font: "Press Start 2P", layout: layoutArcade },
+  { name: "Rams Dials", note: "Warm grey, precise sans, six round dials with a single orange needle each. Nothing shouts.", bg: "#dcd8cf", fg: "#1f1f1f", dim: "#7a776f", hi: "#1f1f1f", acc: "#f05a1a", line: "#c2bdb2", card: "#eae6de", font: "Nunito", layout: layoutDials },
+  { name: "Tarot Moons", note: "Black, gold line art, a moon phase per track as its level. Roman numerals. The name made literal.", bg: "#0a0908", fg: "#efe6d2", dim: "#7d7364", hi: "#f3e2b0", acc: "#c9a24e", line: "#2a2520", card: "#15120f", font: "Cormorant Garamond", layout: layoutTarot },
+  { name: "Contour Map", note: "Walking-map contours in brown, a blue for water, legend boxes over the lines. Sheet 14.", bg: "#f3eee2", fg: "#2b2419", dim: "#8c7f6a", hi: "#2b2419", acc: "#b5651d", acc2: "#1f6fb2", line: "#d8ccb4", font: "Nunito", layout: layoutContour },
+  { name: "Spectrogram", note: "A heat strip per track, violet to white, like the analyser view in an editor. Dark and clinical.", bg: "#07060c", fg: "#e6e0f2", dim: "#5f5878", hi: "#fff", acc: "#ffa426", line: "#1c1830", font: "IBM Plex Mono", layout: layoutSpectro },
+  { name: "Mixing Desk", note: "Six channel strips with faders, scribble-strip tape and a pan pot each, a status LED at the bottom.", bg: "#2b2c2e", fg: "#e9e9e6", dim: "#6c6e70", hi: "#fff", acc: "#ff7a00", line: "#1a1b1c", card: "#3a3b3e", tape: "#e7e0c2", knob: "#1e1f21", font: "Barlow Condensed", layout: layoutDesk },
+  { name: "E-Ink Page", note: "Paper white, a book serif, no colour at all. Levels are dotted lines. Reads like a page, not a panel.", bg: "#f7f5ef", fg: "#1a1917", dim: "#8f8b83", hi: "#1a1917", acc: "#1a1917", line: "#e2ded5", font: "Cormorant Garamond", layout: layoutEink },
+  { name: "Film Leader", note: "The countdown leader: a huge bar number inside the crosshair circle, scratches down the frame.", bg: "#101010", fg: "#e8e4dc", dim: "#5e5b55", hi: "#fff", acc: "#e8e4dc", line: "#2a2a2a", font: "Oswald", layout: layoutFilm },
+  { name: "Pager", note: "A beeper: a small backlit LCD strip inside a plastic shell, the whole state as one message. Four buttons.", bg: "#3b3e46", fg: "#1b2a18", dim: "#9ba1ac", hi: "#1b2a18", acc: "#1b2a18", line: "#2a2d33", lcd: "#9fd36b", btn: "#2c2f36", font: "Share Tech Mono", layout: layoutPager },
+  { name: "Slate App", note: "A phone-app treatment: deep slate, one indigo accent, pill sliders with thumbs, a rounded footer card.", bg: "#14161c", fg: "#f1f2f6", dim: "#7b8090", hi: "#fff", acc: "#6c7bff", line: "#262a35", card: "#1d2029", font: "Nunito", layout: layoutSlate },
+  { name: "Graph Paper", note: "Pencil on squared paper: a 10 px grid, handwriting, levels as ruled strokes, a sketched waveform.", bg: "#f8f6ee", fg: "#2f3a4a", dim: "#9aa3b2", hi: "#2f3a4a", acc: "#d64545", line: "#dfe6ea", font: "Caveat", layout: layoutGraphPaper },
+  { name: "Night Bus Noir", note: "Number 2 in monochrome: white rain on black, no amber at all, levels as pale strips. The quiet option.", bg: "#050506", fg: "#e9e9ee", dim: "#5e5e66", hi: "#fff", acc: "#cfcfd8", line: "#1c1c22", rain: "#3a3a44", font: "Share Tech Mono", meter: "ink", layout: layoutList, lower: true, deco: S => D.rain(S, 8, 90) },
+];
+for (const S of LOOKS2) if (S.font === "Press Start 2P") S.ls = 0;
+
+function screen(S) {
+  const defs = S.defs ? `<defs>${S.defs}</defs>` : "";
+  const deco = S.deco ? `<g>${S.deco(S)}</g>` : "";
+  const body = S.layout(S);
+  return `<svg viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="${esc(S.name)}">${defs}<rect width="240" height="240" fill="${S.bg}"/>${deco}${body}</svg>`;
+}
+const grid = document.getElementById("grid");
+LOOKS.concat(LOOKS2).forEach((S, i) => {
+  const c = document.createElement("div");
+  c.className = "card";
+  const sw = [S.bg, S.fg, S.dim, S.acc, S.hi, S.line].map(x => `<i style="background:${x}"></i>`).join("");
+  c.innerHTML = `${screen(S)}<h2><span>${esc(S.name)}</span><small>${String(i + 1).padStart(2, "0")}</small></h2><p>${esc(S.note)}</p><div class="sw">${sw}</div>`;
+  grid.appendChild(c);
+});
+</script>

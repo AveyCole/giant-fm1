@@ -1,0 +1,474 @@
+# an upgrade (1.3.0): a piece never changed takes today's recipe; one you changed keeps your settings.
+# tests/host/proj-1.2.0*.bin are 1.2.0's own saves (made by its project code: every piece its 1.2.0 recipe; the second
+# with Basic's Stabs set by hand to 77)
+storefile tests/host/proj-1.2.0.bin
+reboot
+wait 500
+expect format 43
+expect piece 0
+# Basic as today has it (Stabs 3, a count since format 32: 1.2.0's 30; Feedback 62, 1.2.0's 60), its noise Vinyl
+expect par28 3
+expect par11 62
+expect par4 30
+turn PRESET 3
+wait 300
+expect piece 3
+# Fog too (its chord 50, its kick's Density 75)
+expect par0 50
+expect par116 75
+turn PRESET -3
+storefile tests/host/proj-1.2.0-basic-changed.bin
+reboot
+wait 500
+# Basic changed by hand: kept as it was (its Stabs 77, five stabs a bar: 5 now; its Feedback still 1.2.0's 60); Fog, untouched, today's
+expect par28 5
+expect par11 60
+turn PRESET 3
+wait 300
+expect par0 50
+# a 1.3.0 test build's save (format 14, every piece its recipe then), and the same converted and saved again as 15
+# (its first values that build's recipe, the new ones today's): today's recipe either way
+storefile tests/host/proj-1.3.0-test14.bin
+reboot
+wait 500
+expect format 43
+expect par11 62
+expect par29 8
+storefile tests/host/proj-1.3.0-test14-resaved15.bin
+reboot
+wait 500
+expect par11 62
+expect par29 8
+# (1.4.0) a 1.4.0 test build's save (format 18, tests/host/proj-1.4.0-test18.bin: every piece its recipe then, as the
+# user's FM-1 holds them): today's recipe, the LFOs' rates with it (Basic's 4 bars; Fog's chord, since the variety study, a wave of 35 over 32 bars on its drift, 90),
+# the noise's LFO as the recipe has it (25: not converted, as a changed piece's would be)
+storefile tests/host/proj-1.4.0-test18.bin
+reboot
+wait 500
+expect format 43
+expect piece 0
+expect par125 25
+expect par127 2
+expect par128 2
+turn PRESET 3
+wait 300
+expect piece 3
+expect par55 35
+expect par127 5
+expect par128 2
+expect par131 90
+# (1.4.0, the user's: the Chord's pages) a 1.4.0 LFO pages save (format 20, as the user's FM-1 holds it): a piece
+# changed kept as it is (Fog's Change, 16 bars), the chord's Vary as Evolve alone turned it (its trim 0, step 5b),
+# its LFO's Destination from the recipe (Cutoff); one never changed (Basic), today's recipe
+expect par134 0
+tap ENV
+wait 300
+spin K3 -2
+wait 300
+expect par6 3
+store20
+reboot
+wait 500
+expect format 43
+expect piece 3
+expect par6 3
+expect par133 0
+expect par134 0
+turn PRESET -3
+wait 300
+expect piece 0
+expect par133 0
+expect par6 5
+# (1.4.0, the user's: the layers' pages) a 1.4.0 Chord pages save (format 21, as the user's FM-1 holds it): a piece
+# changed kept, its Cutoff (then the knob itself) the knob's offset from the recipe's (Fog's 46: 54 is +8; the knob stops a moment at 0), the layers'
+# Vary as Evolve alone turned them (trims 0, step 5b); one never changed (Basic), today's recipe (its Cutoff knob 0, its base 40)
+turn PRESET 3
+wait 300
+expect piece 3
+tap ENV
+tap ENV
+tap ENV
+wait 300
+expect view 31
+spin K1 10
+wait 300
+expect par139 8
+store21
+reboot
+wait 500
+expect format 43
+expect piece 3
+expect par6 3
+expect par12 46
+expect par139 8
+expect par135 0
+expect par136 0
+expect par137 0
+expect par138 0
+turn PRESET -3
+wait 300
+expect piece 0
+expect par12 40
+expect par139 0
+expect par6 5
+# (1.4.0, the user's: the noise LFO's Destination) a 1.4.0 six strips save (format 24): a piece changed kept (Fog's
+# Change, 16 bars), the Destination from the recipe (Filter: 24 had none, so Air set here is not kept); one never
+# changed (Basic), today's recipe
+turn PRESET 3
+wait 300
+expect piece 3
+tap SAVE
+tap SAVE
+tap SAVE
+wait 300
+expect view 23
+turn ALGO 2
+wait 300
+expect par157 2
+store24
+reboot
+wait 500
+expect format 43
+expect piece 3
+expect par6 3
+expect par157 0
+turn PRESET -3
+wait 300
+expect piece 0
+expect par157 0
+expect par6 5
+# (1.4.0, the user's: song structure) a 1.4.0 noise LFO Destination save (format 25): a piece changed kept (Fog's
+# Change, 16 bars, its Destination Air), its song from the recipe (Intro 32, Main 160, Outro 32 bars, Ambient first;
+# 25 had none, so the Outro set here is not kept); Song mode Endless (the player's, global); one never changed (Basic),
+# today's recipe
+turn PRESET 3
+wait 300
+expect piece 3
+tap SAVE
+tap SAVE
+tap SAVE
+wait 300
+expect view 23
+turn ALGO 2
+wait 300
+expect par157 2
+tap HOME
+wait 200
+tap HOME
+wait 300
+expect view 27
+spin K3 3
+wait 300
+expect par161 7
+store25
+reboot
+wait 500
+expect format 43
+expect piece 3
+expect par6 3
+expect par157 2
+expect par158 0
+expect par159 4
+expect par160 20
+expect par161 4
+expect par162 0
+turn PRESET -3
+wait 300
+expect piece 0
+expect par162 1
+expect par6 5
+# (1.4.0, the user's: the dub mixer) a 1.4.0 song structure save (format 26): a piece changed kept as it is (Basic's
+# Outro, 3 phrases), the Mixer from the recipe (Basic 25; Fog's 60); one never changed (Fog), today's recipe
+tap HOME
+wait 300
+expect view 27
+spin K3 -1
+wait 300
+expect par161 3
+store26
+reboot
+wait 500
+expect format 43
+expect piece 0
+expect par161 3
+# (the variety study: Basic's Mixer 45, Fog's 90)
+expect par163 45
+turn PRESET 3
+wait 300
+expect piece 3
+expect par163 90
+# (1.4.0, format 28, KellyOffski's) a dub mixer project (format 27): each strip's Low cut (0..100) read as its Filter's
+# high-pass, the same cutoff as near as a step goes (+28, ~290 Hz, saved as 27's 78 and read back +28); a low-pass,
+# which 27 had not, saved as none
+turn PRESET -3
+wait 300
+tap SEL
+wait 300
+key w0 down
+wait 700
+spin K4 30
+wait 300
+expect par148 28
+key w0 up
+wait 300
+key w1 down
+wait 700
+spin K4 -10
+wait 300
+expect par149 <0
+key w1 up
+wait 300
+store27
+reboot
+wait 1000
+expect format 43
+expect par148 28
+expect par149 0
+# (1.4.0, format 29, the variety plan's step 1) a Filter project (format 28): Evolve Form's Vary, as it was; each
+# layer's Vary (0..100, a factor on Evolve) the trim that gives the same amount (Vary 60, the chord's trim -18:
+# saved as 28's 13 and 27 on the old scale, read back 60 and -16: its whole steps); a layer's Vary at 0 Hold; the
+# piece's looseness the recipe's (Basic's 100). (Basic's Vary 84 here: 1.2.0's 45, changed, on the new scale)
+tap FX
+wait 300
+tap HOME
+wait 300
+expect view 0
+spin K2 -24
+wait 300
+expect par5 60
+tap ENV
+wait 300
+spin K4 -20
+wait 300
+expect par133 -18
+tap ARP
+wait 300
+spin K2 -60
+wait 300
+expect par135 -50
+store28
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par5 60
+expect par133 -16
+expect par135 -50
+expect par164 100
+# (1.4.0, format 30, the variety plan's step 2) a step 1 project (format 29): the LFOs' Depth and Drift and the Mixer's
+# rides as Form's Drift and the LFOs' Trims (Basic's: Drift 41, the chord's Trim -2, the noise's +5); the throws set
+# at the chord's amount as saved, on the old scale (13 and -6: 7; Fog's 40, its trim 0 since the format 20 save)
+store29
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par5 60
+expect par133 -16
+expect par165 41
+expect par166 -2
+expect par167 5
+expect par168 7
+# (layout B) each LFO's Wave the share its Depth and Drift gave (Basic's chord 51, its noise 56)
+expect par129 51
+expect par130 56
+turn PRESET 3
+wait 300
+expect piece 3
+expect par165 72
+expect par166 -12
+expect par167 -15
+expect par168 40
+expect par129 48
+expect par130 0
+# (format 30, layout B) a step 2 test build's project (zzo, zzp: the LFOs' Shape in the Wave's slots, no mark): a
+# Shape Sine Wave 50, Wander 0, on a piece changed (Basic: Vary 60; Fog: played, its walk's chords written); a piece
+# never changed (Night Drive) today's recipe (its chord's Wave 63, its noise's 62)
+turn PRESET -3
+wait 300
+expect piece 0
+# (step 5b) Night Drive back to its recipe, unplayed: the host's older stores can't write a piece as every old
+# build's recipe had it (the variety studies moved more than the stores fold back), so the older saves above left it
+# changed; this one wants it never changed
+recipe 5
+store30s
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par5 60
+expect par165 41
+expect par129 50
+expect par130 50
+turn PRESET 3
+wait 300
+expect piece 3
+expect par129 50
+expect par130 0
+turn PRESET 2
+wait 300
+expect piece 5
+expect par129 63
+expect par130 62
+# and saved again, as layout B: kept as it is (Basic's 50, not taken for a Shape)
+turn PRESET -5
+wait 300
+expect piece 0
+press GLO
+wait 600
+release GLO
+wait 300
+reboot
+wait 1000
+expect piece 0
+expect par129 50
+expect par130 50
+# (format 31, the variety plan's step 3) a step 2 project (format 30): Motion the arrangement only, the Mixer's moves
+# in it. A changed piece's Motion under 40 (Full only then) 0.4 of its Mixer (Basic, Motion 30 and Mixer 60: 24, its
+# Breathes), the Mixer kept (unread); one at 55 (Sections then) 58, as often a Thin or a Groove; a piece never changed
+# (Pressure: its 25 then) today's recipe (8)
+expect view 0
+expect par15 18
+spin K3 12
+wait 300
+expect par15 30
+# (step 5b) Pressure back to its recipe, unplayed, as Night Drive above
+recipe 6
+store30 60
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par15 24
+expect par163 60
+turn PRESET 6
+wait 300
+expect piece 6
+expect par15 8
+turn PRESET -6
+wait 300
+expect piece 0
+spin K3 31
+wait 300
+expect par15 55
+store30
+reboot
+wait 1000
+expect piece 0
+expect par15 58
+# (format 32, the variety plan's step 4) a step 3 project (format 31): the knobs whose steps did nothing rescaled, as
+# near as they sounded. Basic changed: its Hits 45 (then five shaker steps, rounded, with four open hats) 41 now (up
+# to five, the fifth at 92%); its bass's Density 60 (then three of Offbeat's four notes) 67 now (the first and two
+# more); its pings' Tone +30 (76 of the tone's 100: 31 saved it as +36, 40 + 36) +30 again (six tenths of the room
+# above its 40); Stabs 3 (31's 30); Fog (its walk's slots moved by playing: changed) as its recipe has it now (Hits
+# 41 from 42, its noise's Tone -13 from Tape's -10, Stabs 1 from 5)
+tap SEQ
+wait 300
+expect view 4
+spin K2 37
+wait 300
+expect par7 45
+tap LFO
+wait 300
+spin K3 -40
+wait 300
+expect par113 60
+tap ARP
+wait 300
+tap ARP
+wait 300
+expect view 9
+expect par40 0
+spin K2 32
+wait 300
+expect par40 30
+tap HOME
+wait 300
+turn PRESET 3
+wait 300
+expect par106 -13
+turn PRESET -3
+wait 300
+store31
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par7 41
+expect par113 67
+expect par40 30
+expect par28 3
+turn PRESET 3
+wait 300
+expect piece 3
+expect par7 41
+expect par106 -13
+expect par28 1
+turn PRESET -3
+wait 300
+# (format 35, the variety plan's step 5b) a step 5 project (format 34): Vary and its trims on the old scale (the knob
+# the amount itself), read on the new one as near as they sounded (en_vary34: Basic's Vary 60 and its chord's trim -18,
+# saved as 13 and -6, read back 60 and -16: the old scale's whole steps); a piece changed keeps the sweep's old pace
+# (0); one never changed (Pressure) today's recipe (its Vary 76, the slower sweep)
+tap FX
+wait 300
+tap HOME
+wait 300
+expect view 0
+spin K2 -100
+wait 300
+spin K2 60
+wait 300
+expect par5 60
+tap ENV
+wait 300
+spin K4 -100
+wait 300
+spin K4 32
+wait 300
+expect par133 -18
+# (Pressure back to its recipe, unplayed: never changed)
+recipe 6
+store34
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par5 60
+expect par133 -16
+expect par169 0
+turn PRESET 6
+wait 300
+expect piece 6
+expect par5 76
+expect par169 1
+# (format 36, REPORT-stabenv) a 1.4.2 project (format 35): Env decay's slot the bass's old LFO's, unread (the playing
+# piece a stray 37 there): read as 0; a piece changed (Basic, its Vary) keeps the envelope it had (Env amount 0, Env
+# decay 0: the tie to Decay); the pieces never changed (Pressure, Steppers) today's recipe, their new envelope
+turn PRESET -6
+wait 300
+expect piece 0
+# (Pressure and Steppers back to their recipes, unplayed: never changed)
+recipe 6
+recipe 2
+store35
+reboot
+wait 1000
+expect format 43
+expect piece 0
+expect par5 60
+expect par39 0
+expect par63 0
+turn PRESET 6
+wait 300
+expect piece 6
+expect par39 50
+expect par63 12
+# (1.5.1-beta9: Steppers' recipe Duck 60 -> 70, the user's. `recipe 2` writes today's recipe, which no 1.4.2 had: as
+# format 35 it matches none of the past prints and reads as a changed piece, its envelope 0 as Basic's. A real 1.4.2
+# FM-1 stored the Duck 60 one, which matches its print and takes today's; Pressure above checks that path)
+turn PRESET -4
+wait 300
+expect piece 2
+expect par39 0
+expect par63 0

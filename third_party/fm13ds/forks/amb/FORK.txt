@@ -1,0 +1,3 @@
+﻿Upstream: https://github.com/charlesvestal/fm1-amb @ 9157f7687812ac7128564d96264036e701131587
+fm1-base (base/): https://github.com/charlesvestal/fm1-base @ 97bb325e54d1f5a2187228956a350a2416f1c9f7
+Cloned 2026-11-30 for the FM13DS 3DS port, unchanged; trimmed to what the port builds from and the licence files.

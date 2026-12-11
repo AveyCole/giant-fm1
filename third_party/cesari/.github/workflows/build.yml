@@ -1,0 +1,142 @@
+# Builds the firmware package on every push, so no computer needs the JieLi toolchain.
+# The result (felucca.fwsc) is attached to each run under "Artifacts".
+name: Build firmware
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      JIELI_TOOLCHAIN: ${{ github.workspace }}/../jieli/toolchain
+      AC79_SDK: ${{ github.workspace }}/../ac79-sdk
+      SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Python packages
+        run: pip install Pillow fonttools
+
+      - name: Cache JieLi toolchain
+        id: tc-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../jieli
+          key: jieli-toolchain-v1
+
+      - name: Get JieLi toolchain
+        if: steps.tc-cache.outputs.cache-hit != 'true'
+        run: tools/get_toolchain.sh "$GITHUB_WORKSPACE/../jieli"
+
+      - name: Cache AC79 SDK files
+        id: sdk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../ac79-sdk
+          key: ac79-sdk-${{ env.SDK_TAG }}
+
+      - name: Get AC79 SDK files (only the three the package needs)
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3 4; do
+            rm -rf "$AC79_SDK"
+            git clone --depth 1 --filter=blob:none --sparse --branch "$SDK_TAG" \
+                https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$AC79_SDK" && break
+            echo "gitee clone failed, retrying"; sleep 20
+          done
+          git -C "$AC79_SDK" sparse-checkout set cpu/wl82/tools
+          ls -l "$AC79_SDK/cpu/wl82/tools/uboot.boot"
+
+      - name: Build
+        run: |
+          export CESARI_VERSION="c-$(git rev-parse --short HEAD)"   # (shown on ABOUT: which build this is)
+          mkdir -p build
+          if ! ./build.sh > build/build.log 2>&1; then
+            python3 -c 'import sys; L=open("build/build.log", errors="replace").read().splitlines(); bad=[x for x in L if any(k in x.lower() for k in ("error", "overflow", "undefined", "budget", "too big", "exceed"))]; print("::error title=Build errors::" + "%0A".join(x.replace("%", "%25")[:200] for x in bad[:60])); print("::error title=Build log tail::" + "%0A".join(x.replace("%", "%25")[:200] for x in L[-40:]))'
+            exit 1
+          fi
+          echo "::notice title=Firmware size::app $(stat -c %s build/felucca.bin) of $((0x8DFBC)) bytes, package $(stat -c %s build/felucca.fwsc) bytes"
+          ./build.sh 2>&1 | grep -iE "ram|bss|pool|free|bytes|warning" | head -20 | while read -r l; do echo "::notice title=Build::$l"; done || true
+
+      - name: Host tests
+        run: |
+          sh tests/run_tests.sh > build/tests.log 2>&1 && exit 0
+          python3 - <<'PY'
+          import re
+          L = open("build/tests.log", errors="replace").read().splitlines()
+          bad = []
+          for i, l in enumerate(L):
+              if l.startswith("RUN FAILED") or re.search(r"\bFAIL\b|FAILED \(|OVER BUDGET|Segmentation|Assertion", l):
+                  bad += L[max(0, i - 12):i + 1] + ["----"]
+          print("::error title=Failing lines::" + "%0A".join(x.replace("%", "%25")[:200] for x in bad[:80]))
+          print("::error title=Log tail::" + "%0A".join(x.replace("%", "%25")[:200] for x in L[-40:]))
+          PY
+          exit 1
+
+      - name: Size report
+        run: |
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -t build/felucca.elf > build/syms.txt
+          python3 - <<'PY'
+          import re
+          rows = []
+          for l in open("build/syms.txt"):
+              m = re.match(r"^([0-9a-f]+)\s.*\s(\.\S+)\s+([0-9a-f]+)\s+(\S+)$", l.strip())
+              if m and int(m[3], 16) > 0:
+                  rows.append((int(m[3], 16), m[2], m[4]))
+          rows.sort(reverse=True)
+          by = {}
+          for sz, sec, _ in rows:
+              by[sec] = by.get(sec, 0) + sz
+          print("::notice title=Sections::" + ", ".join(f"{k} {v}" for k, v in sorted(by.items(), key=lambda x: -x[1])))
+          soft = sorted({nm for _, _, nm in rows if re.match(r"__(add|sub|mul|div|neg|cmp|eq|ne|lt|le|gt|ge|un|extend|trunc|fix|float)\w*[sd]f", nm)})
+          if soft:
+              print("::error title=Soft float::the float code calls software float helpers: " + " ".join(soft))
+              raise SystemExit(1)
+          top = [f"{sz} {sec} {nm}" for sz, sec, nm in rows[:60]]
+          for i in range(0, 60, 15):
+              print("::notice title=Largest symbols " + str(i) + "::" + "%0A".join(top[i:i + 15]))
+          PY
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: felucca-${{ github.sha }}
+          path: |
+            build/felucca.fwsc
+            build/felucca.bin
+          if-no-files-found: error
+
+      - name: Installer site (main only)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          v="dev-$(git rev-parse --short HEAD)"
+          cp build/felucca.fwsc "build/felucca-$v.fwsc"
+          python3 web/make_site.py "build/felucca-$v.fwsc" "$v" build/site
+
+      - name: Upload the site
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/site
+
+  pages:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

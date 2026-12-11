@@ -1,0 +1,189 @@
+// Giant FM-1: a flat-screen preview with no headset. The same world, firmware and sound, but the camera and the two
+// mallets follow a script: the cartridge goes in, the groove starts, a tune is played, steps are set, a knob turns.
+// Built only with build.ps1 -Preview (an x86-64 APK for the Android emulator).
+#include <sys/system_properties.h>
+#include <stdio.h>
+#include <android_native_app_glue.h>
+#include <android/log.h>
+#include <aaudio/AAudio.h>
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include <string.h>
+#include <time.h>
+#include <sys/stat.h>
+#include "gfx.h"
+#include "world.h"
+#include "firmware.h"
+
+#define LOG(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
+
+static EGLDisplay dpy = EGL_NO_DISPLAY; static EGLSurface surf = EGL_NO_SURFACE; static EGLContext ctx = EGL_NO_CONTEXT;
+static EGLConfig cfg; static int winW, winH; static bool ready;
+
+static bool egl_up(ANativeWindow *w) {
+	if (dpy == EGL_NO_DISPLAY) {
+		dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+		eglInitialize(dpy, NULL, NULL);
+		const EGLint a[] = { EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24,
+		                     EGL_RENDERABLE_TYPE, 0x40, EGL_SURFACE_TYPE, EGL_WINDOW_BIT, EGL_NONE };
+		EGLint n = 0;
+		if (!eglChooseConfig(dpy, a, &cfg, 1, &n) || n < 1) { LOG("no config"); return false; }
+		const EGLint ca[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
+		ctx = eglCreateContext(dpy, cfg, EGL_NO_CONTEXT, ca);
+	}
+	surf = eglCreateWindowSurface(dpy, cfg, w, NULL);
+	if (!eglMakeCurrent(dpy, surf, surf, ctx)) { LOG("make current"); return false; }
+	eglQuerySurface(dpy, surf, EGL_WIDTH, &winW); eglQuerySurface(dpy, surf, EGL_HEIGHT, &winH);
+	return true;
+}
+
+static aaudio_data_callback_result_t on_audio(AAudioStream *s, void *ud, void *data, int32_t n) {
+	(void)s; (void)ud; world_audio((int16_t *)data, n); return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+static void audio_open(void) {
+	AAudioStreamBuilder *b; AAudioStream *s;
+	if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
+	AAudioStreamBuilder_setSampleRate(b, 32000); AAudioStreamBuilder_setChannelCount(b, 2);
+	AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16); AAudioStreamBuilder_setDataCallback(b, on_audio, NULL);
+	if (AAudioStreamBuilder_openStream(b, &s) == AAUDIO_OK) AAudioStream_requestStart(s);
+	AAudioStreamBuilder_delete(b);
+}
+
+// ---------------------------------------------------------------- the script
+typedef struct { float t, hold; int kind, idx; } Hit;
+static int wkey(int w) { int n = 0; for (int k = 0; k < FM1_KEYS; k++) if (fm1_is_white(k) && n++ == w) return k; return 0; }
+
+#define L_HITS 4
+#define R_HITS 15
+static Hit lh[L_HITS], rh[R_HITS];
+static void script(void) {
+	Hit l[L_HITS] = { { 6.4f, 0.05f, TGT_BUTTON, BTN_PLAY }, { 11.0f, 0.05f, TGT_BUTTON, BTN_SEQ }, { 13.6f, 0.05f, TGT_BUTTON, BTN_SEQ }, { 17.3f, 0.05f, TGT_BUTTON, BTN_FX } };
+	memcpy(lh, l, sizeof l);
+	const int tune[8] = { 7, 9, 10, 11, 9, 7, 5, 4 };
+	for (int i = 0; i < 8; i++) rh[i] = (Hit){ 6.9f + i * 0.42f, 0.12f, TGT_KEY, wkey(tune[i]) };
+	const int steps[4] = { 2, 6, 10, 14 };
+	for (int i = 0; i < 4; i++) rh[8 + i] = (Hit){ 11.6f + i * 0.4f, 0.05f, TGT_KEY, wkey(steps[i]) };
+	rh[12] = (Hit){ 17.9f, 1.2f, TGT_KEY, wkey(5) };    // FX: RADIO, held
+	rh[13] = (Hit){ 19.6f, 0.9f, TGT_KEY, wkey(0) };    // FX: STUTTER, held
+	rh[14] = (Hit){ 99, 0, TGT_KEY, 0 };
+}
+static float smooth(float x) { x = clampf(x, 0, 1); return x * x * (3 - 2 * x); }
+static V3 hover_of(const Hit *h) { return vadd(world_target(h->kind, h->idx), v3(0, 0.13f, 0.06f)); }
+// the mallet head's place at time t, for one hand's list of hits
+static V3 tip_at(const Hit *hits, int n, float t, V3 rest, float from) {
+	V3 prev = rest; float prevEnd = from;
+	for (int i = 0; i < n; i++) {
+		const Hit *h = &hits[i];
+		V3 tgt = vadd(world_target(h->kind, h->idx), v3(0, h->kind == TGT_KEY ? 0.02f : 0.025f, 0));
+		V3 hov = hover_of(h);
+		float a = h->t - 0.12f, b = h->t + h->hold, c = b + 0.16f;
+		if (t < a) {   // on the way from the last place to above this one
+			float span = a - prevEnd;
+			return vlerp(prev, hov, span > 0.01f ? smooth((t - prevEnd) / span) : 1);
+		}
+		if (t < h->t) return vlerp(hov, vsub(tgt, v3(0, 0.0f, 0)), (t - a) / 0.12f);   // down, fast
+		if (t < b) return vsub(tgt, v3(0, 0.012f, 0));
+		if (t < c) return vlerp(vsub(tgt, v3(0, 0.012f, 0)), hov, smooth((t - b) / 0.16f));
+		prev = hov; prevEnd = c;
+	}
+	return prev;
+}
+
+static void pose_mallet(HandIn *h, V3 tipW, V3 rig, float pitch) {
+	Q4 q = qaxis(v3(1, 0, 0), pitch);
+	V3 aim = vsub(tipW, qrot(q, v3(0, 0, -0.27f)));
+	h->valid = true;
+	h->aimRot = h->gripRot = q;
+	h->aimPos = vsub(aim, rig);
+	h->gripPos = vsub(vadd(aim, qrot(q, v3(0, -0.02f, 0.05f))), rig);
+}
+
+static bool camSet; static V3 camP; static Q4 camQ;
+void android_main(struct android_app *app) {
+	const char *dir = app->activity->internalDataPath;
+	if (dir) mkdir(dir, 0777);
+	bool started = false;
+	struct timespec t0, now, last;
+	script();
+	while (!app->destroyRequested) {
+		int ev; struct android_poll_source *src;
+		while (ALooper_pollOnce(ready ? 0 : 100, NULL, &ev, (void **)&src) >= 0) {
+			if (src) src->process(app, src);
+			if (app->destroyRequested) return;
+		}
+		if (!app->window) { ready = false; continue; }
+		if (!ready) {
+			if (!egl_up(app->window)) return;
+			ready = true;
+			if (!started) {
+				gfx_init(); gfx_set_encode(true);
+				world_init(dir);
+				audio_open();
+				clock_gettime(CLOCK_MONOTONIC, &t0); last = t0;
+				started = true;
+			}
+		}
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		float t = (float)(now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) * 1e-9f - 0.5f;
+		float dt = (float)(now.tv_sec - last.tv_sec) + (now.tv_nsec - last.tv_nsec) * 1e-9f;
+		last = now;
+		if (dt <= 0 || dt > 0.1f) dt = 1.0f / 60;
+
+		// the head: first toward the shelf, then round to the FM-1
+		float yaw = t < 0 ? 0 : -1.15f * (1 - smooth((t - 1.6f) / 1.6f)) * smooth(t / 0.8f);
+		float pitch = -0.18f - 0.32f * smooth((t - 1.8f) / 1.4f);
+		V3 headP = v3(0.02f * sinf(t * 0.7f), 1.62f + 0.01f * sinf(t * 1.3f), 0);
+		Q4 headQ = qmul(qaxis(v3(0, 1, 0), yaw), qaxis(v3(1, 0, 0), pitch));
+		{   // adb shell setprop debug.gfm.cam "x y z yaw pitch" (degrees): look from there instead (for screenshots)
+			char pv[PROP_VALUE_MAX] = "";
+			float cx, cy, cz, cyaw, cpit;
+			camSet = false;
+			if (__system_property_get("debug.gfm.cam", pv) > 0 && sscanf(pv, "%f %f %f %f %f", &cx, &cy, &cz, &cyaw, &cpit) == 5) {
+				camQ = qmul(qaxis(v3(0, 1, 0), cyaw * 0.0174533f), qaxis(v3(1, 0, 0), cpit * 0.0174533f));
+				camP = v3(cx, cy, cz);
+				camSet = true;
+			}
+		}
+		V3 rig; Q4 rigQ; world_rig(&rig, &rigQ);
+		if (camSet && started) { headP = qrot(qconj(rigQ), vsub(camP, rig)); headQ = qmul(qconj(rigQ), camQ); }   // the debug camera is the head too
+
+		HandIn hands[2]; memset(hands, 0, sizeof hands);
+		// the left mallet: the buttons
+		pose_mallet(&hands[0], tip_at(lh, L_HITS, t, v3(-0.45f, 1.18f, -0.2f), 3.0f), rig, -0.95f);
+		// the right hand: carries the cartridge in, then plays
+		if (t < 3.6f) {
+			V3 cart = world_target(TGT_SHELF_CART, 0), slot = world_target(TGT_SLOT, 0);
+			V3 rest = v3(0.6f, 1.2f, -0.1f), p;
+			if (t < 1.4f) p = vlerp(rest, cart, smooth((t - 0.2f) / 1.1f));
+			else if (t < 3.3f) { float u = smooth((t - 1.5f) / 1.7f); p = vlerp(cart, slot, u); p.y += sinf(u * (float)M_PI) * 0.25f; }
+			else p = slot;
+			hands[1].valid = true;
+			hands[1].gripRot = hands[1].aimRot = qaxis(v3(1, 0, 0), -0.4f);
+			hands[1].gripPos = hands[1].aimPos = vsub(p, rig);
+			hands[1].squeeze = (t > 1.35f && t < 3.35f) ? 1.0f : 0.0f;
+		} else if (t > 14.2f && t < 16.9f) {   // grab PRESETS and twist the wrist
+			V3 e = vadd(world_target(TGT_ENCODER, ENC_PRESETS), v3(0, 0.05f, 0.02f));
+			float roll = 1.6f * smooth((t - 14.6f) / 2.0f);
+			Q4 q = qmul(qaxis(v3(1, 0, 0), -1.1f), qaxis(v3(0, 0, -1), roll));
+			hands[1].valid = true;
+			hands[1].gripRot = hands[1].aimRot = q;
+			hands[1].gripPos = vsub(e, rig);
+			hands[1].aimPos = vsub(vadd(e, qrot(q, v3(0, 0, 0.3f))), rig);   // (mallet held back, clear of the keys)
+			hands[1].squeeze = t > 14.45f && t < 16.7f ? 1.0f : 0.0f;
+		} else {
+			pose_mallet(&hands[1], tip_at(rh, R_HITS, t, v3(0.55f, 1.2f, -0.15f), 3.8f), rig, -0.95f);
+		}
+		Haptic hap[2];
+		world_update(dt, hands, headP, headQ, hap);
+
+		glViewport(0, 0, winW, winH);
+		glClearColor(0.018f, 0.014f, 0.04f, 1);
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+		float hx = 0.95f, vy = atanf(tanf(hx) * winH / winW);
+		V3 ep = vadd(rig, qrot(rigQ, headP)); Q4 eq = qmul(rigQ, headQ);
+		if (camSet) { ep = camP; eq = camQ; }   // (the world, not the rig: the room as it stands)
+		gfx_begin_eye(mfrustum(-hx, hx, -vy, vy, 0.05f, 100), mview(ep, eq), ep);
+		world_render();
+		eglSwapBuffers(dpy, surf);
+	}
+}

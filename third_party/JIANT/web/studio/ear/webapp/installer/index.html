@@ -1,0 +1,1276 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     Portions Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant) -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JIANT EAR</title>
+<style>
+  :root { --bg: #fff; --fg: #000; --dim: #777; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #000; --fg: #fff; --dim: #888; }
+  }
+  :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
+  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
+  p { margin: 0 0 16px; }
+  button { font: inherit; background: var(--fg); color: var(--bg); border: 0; padding: 8px 20px; cursor: pointer; }
+  button:disabled { opacity: .3; cursor: default; }
+  #status { margin-top: 16px; min-height: 1.6em; }
+  .small { color: var(--dim); font-size: 13px; }
+  progress { width: 100%; height: 4px; margin-top: 16px; }
+  pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+</style>
+<style id="ear-skin">
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant)
+ * (JIANT EAR) NOIR: the site as the receiver's screen. Pure black night, white text and white planes, no greys, no colour.
+ * Emphasis by inversion (white block, black text) or a 1px white line. Type: JetBrains Mono (SIL OFL 1.1,
+ * fonts/OFL-JetBrainsMono.txt), cut to Latin, as "EAR Mono"; bold uppercase for labels. Put into every page before </head>
+ * (installer, editor, emulator, velocity, guide, front page), the faces inlined. */
+@font-face { font-family: "EAR Mono"; font-weight: 400; font-display: swap; src: url(data:font/woff;base64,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) format("woff"); }
+@font-face { font-family: "EAR Mono"; font-weight: 800; font-display: swap; src: url(data:font/woff;base64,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) format("woff"); }
+:root, :root[data-theme], :root[data-skin] {
+  --e-cream: #000; --e-ink: #fff; --e-cobalt: #000; --e-red: #000; --e-yel: #000; --e-pink: #000;
+  --e-green: #000; --e-sky: #000; --e-lilac: #000;
+  --bg: #000 !important; --fg: #fff !important; --dim: #fff !important; --line: #fff !important; --hi: #fff !important;
+  --rule: #fff; --card: #000; --ink: #fff; --acc: #fff; --sk-panel: #000; --sk-accent: #fff; --sk-rs: 0; --sk-b: 1px;
+  --sk-body: "EAR Mono", ui-monospace, Menlo, Consolas, monospace; --sk-mono: "EAR Mono", ui-monospace, monospace;
+  /* the emulator's drawn FM-1: a black body, white lines */
+  --body: #000; --tray: #000; --part: #000; --edge: #fff; --label: #fff; --lit: #fff;
+  color-scheme: dark !important;
+}
+html, body { background: #000 !important; color: #fff !important; }
+body { margin: 0; }
+body { font-family: "EAR Mono", ui-monospace, Menlo, Consolas, monospace !important; font-weight: 400 !important;
+       letter-spacing: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body * { font-family: inherit; }
+.ic, .ic * { font-family: "Fukiai" !important; }
+b, strong { font-weight: 800; }
+::selection { background: #fff; color: #000; }
+h1, h2, h3, .jiant-wordmark { font-weight: 800 !important; text-transform: uppercase; letter-spacing: .02em; }
+h1 { font-size: 30px !important; line-height: 1.05 !important; margin: 0 0 14px !important; letter-spacing: .04em; }
+h2 { font-size: 13px !important; margin: 22px 0 8px !important; border: 0 !important; padding: 0 !important; letter-spacing: .08em; }
+h2::before { content: ""; display: inline-block; width: .62em; height: .62em; background: #fff; margin-right: .55em; vertical-align: .02em; }
+h3 { color: #fff !important; }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { background: #fff; color: #000 !important; text-decoration: none; }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, textarea:focus-visible {
+  outline: 1px solid #fff !important; outline-offset: 3px !important; }
+
+/* the dial: a band of station ticks over every page, a fixed needle at the centre */
+.ear-band { position: relative; height: 22px; margin: 0; border-bottom: 1px solid #fff;
+  background: repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 10px) bottom / 100% 6px no-repeat,
+              repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 50px) bottom / 100% 12px no-repeat; }
+.ear-band i { position: absolute; left: 50%; bottom: -1px; width: 3px; height: 21px; margin-left: -1px; background: #fff; }
+.ear-band b { position: absolute; left: 50%; top: 3px; margin-left: 10px; font: 800 10px/1 "EAR Mono", monospace; letter-spacing: .12em;
+  background: #000; padding: 0 5px; }
+
+/* buttons: a white line, inverted on hover; the main ones a white block */
+button, .btn, input[type=button], input[type=submit] {
+  font: 800 13px/1.2 "EAR Mono", ui-monospace, monospace !important; text-transform: uppercase; letter-spacing: .05em;
+  background: #000 !important; color: #fff !important; border: 1px solid #fff !important; border-radius: 0 !important;
+  padding: 9px 18px !important; cursor: pointer; }
+button:hover:not(:disabled), button:focus-visible { background: #fff !important; color: #000 !important; }
+button:disabled { opacity: 1 !important; border-style: dashed !important; background: #000 !important; color: #fff !important;
+  cursor: not-allowed; }
+button.lang, .lang { background: transparent !important; color: #fff !important; border: 0 !important; padding: 4px 8px !important;
+  text-decoration: underline !important; text-transform: none; font-weight: 400 !important; }
+button.lang:hover { background: #fff !important; color: #000 !important; }
+#go, #flash, #install, #first-stock, button.go, button.primary { background: #fff !important; color: #000 !important;
+  font-size: 15px !important; padding: 13px 26px !important; }
+#go:hover:not(:disabled), #flash:hover:not(:disabled), #install:hover:not(:disabled), #first-stock:hover:not(:disabled),
+button.go:hover:not(:disabled), button.primary:hover:not(:disabled) { background: #000 !important; color: #fff !important; }
+#go:disabled, #flash:disabled, #install:disabled, #first-stock:disabled { background: #000 !important; color: #fff !important; }
+
+/* fields: black, a white line */
+select, input[type=text], input[type=number], input[type=search], textarea {
+  font: 400 13px/1.3 "EAR Mono", ui-monospace, monospace !important; color: #fff !important; background: #000 !important;
+  border: 1px solid #fff !important; border-radius: 0 !important; padding: 4px 8px !important; }
+option { background: #000; color: #fff; }
+input[type=range], input[type=checkbox], input[type=radio] { accent-color: #fff !important; }
+progress { -webkit-appearance: none; appearance: none; height: 10px !important; border: 1px solid #fff; background: #000; border-radius: 0; }
+progress::-webkit-progress-bar { background: #000; }
+progress::-webkit-progress-value { background: #fff; }
+progress::-moz-progress-bar { background: #fff; }
+
+/* panels: a white line, square */
+details, fieldset { background: #000 !important; border: 1px solid #fff !important; border-radius: 0 !important;
+  padding: 12px 16px !important; margin: 12px 0 !important; }
+summary { font-weight: 800; text-transform: uppercase; letter-spacing: .05em; cursor: pointer; }
+/* warnings: inverted white blocks */
+div[style*="#ec6e50"], div[style*="#EC6E50"] { border: 0 !important; background: #fff !important; color: #000 !important;
+  padding: 16px 18px !important; }
+div[style*="#ec6e50"] *, div[style*="#EC6E50"] * { color: #000 !important; }
+div[style*="#ec6e50"] button, div[style*="#EC6E50"] button, div[style*="#ec6e50"] #first-stock { background: #000 !important; color: #fff !important; border-color: #000 !important; }
+div[style*="#ec6e50"] button:hover:not(:disabled) { background: #fff !important; color: #000 !important; border-color: #000 !important; }
+div[style*="#ec6e50"] a:hover { background: #000; color: #fff !important; }
+p[style*="border-left"] { border: 1px solid #fff !important; padding: 12px 16px !important; color: #fff !important; }
+p[style*="#ec6e50"]:not([style*="border-left"]) { background: #fff; color: #000 !important; padding: 10px 14px; font-weight: 800; }
+p[style*="#ec6e50"]:not([style*="border-left"]) a:hover { background: #000; color: #fff !important; }
+[style*="border-top:1px solid var(--dim)"] { border-top-color: #fff !important; }
+.jiant-wordmark { display: flex; gap: .3em; align-items: baseline; flex-wrap: wrap; }
+.jiant-wordmark a { text-decoration: none; }
+.device svg text { font-family: "EAR Mono", ui-monospace, monospace !important; font-weight: 800 !important; }
+.list { border: 1px solid #fff !important; background: #000; border-radius: 0 !important; }
+.list th { background: #000 !important; }
+.list tr.sel td { background: #fff !important; color: #000 !important; }
+pre { background: #000; border: 0; border-left: 1px solid #fff; padding: 2px 0 2px 14px; color: #fff !important; }
+pre:empty { border: 0; padding: 0; }
+/* colour emoji in the texts: grey, as close to noir as type allows */
+.kofi, p[style*="border-left"], footer { filter: grayscale(1); }
+.small, .dim, .hint, footer { color: #fff !important; }
+footer { font-size: 11px; }
+th { color: #fff !important; font-weight: 800 !important; text-transform: uppercase; font-size: .86em; letter-spacing: .04em; }
+td, th { border-color: #fff !important; }
+
+/* the editor: tabs inverted when open, the step grid white cells, the mixer's strips lines */
+.top { background: #000 !important; }
+.tabs { border-bottom: 1px solid #fff !important; gap: 0 !important; }
+.tabs button { background: #000 !important; color: #fff !important; border: 1px solid transparent !important; border-bottom: 0 !important;
+  padding: 7px 12px !important; }
+.tabs button:hover { border-color: #fff !important; background: #000 !important; color: #fff !important; }
+.tabs button[aria-selected="true"] { background: #fff !important; color: #000 !important; }
+.trackbar { border-bottom: 1px solid #fff !important; }
+.seg button, button.tog { padding: 4px 12px !important; }
+.seg button + button { border-left: 0 !important; }
+.seg button[aria-pressed="true"], button.tog[aria-pressed="true"] { background: #fff !important; color: #000 !important; }
+.grid button { background: #000 !important; color: #fff !important; border: 1px solid #fff !important; padding: 4px !important;
+  font-size: 10px !important; text-transform: none; letter-spacing: 0; font-weight: 400 !important; }
+.grid button.on { background: #fff !important; color: #000 !important; }
+.grid button.acc .x { font-weight: 800; }
+.grid button.tie { border-style: dashed !important; }
+.strip { border: 1px solid #fff !important; background: #000; }
+.strip.sel { outline: 2px solid #fff; outline-offset: 2px; box-shadow: none !important; }
+.strip .num { font-weight: 800 !important; }
+.strip button { padding: 3px 4px !important; font-size: 11px !important; }
+.smpslot { background: #000 !important; border: 1px solid #fff; border-radius: 0 !important; }
+.smpslot.ram { border-style: dashed; }
+.smpslot.saved { background: #fff !important; color: #000 !important; }
+.smpslot.saved button { background: #000 !important; color: #fff !important; }
+.smpslot .st { opacity: 1 !important; }
+#smpdrop.over { outline: 1px dashed #fff !important; }
+#steps .bad { outline: 1px solid #fff; }
+select.wave::picker(select) { background: #000; color: #fff; border: 1px solid #fff; }
+
+/* velocity: the key row inverted, the bars white lines */
+tr.key td { background: #fff !important; color: #000 !important; }
+.vbt { background: transparent !important; outline: 1px solid #fff; height: 10px; }
+.vb { background: #fff !important; }
+#log { border: 1px solid #fff !important; background: #000 !important; color: #fff !important; }
+
+/* the emulator: the drawn FM-1 in black with white lines; the page black round it */
+.device svg > rect:first-child { stroke: #fff; stroke-width: 2; }
+.device rect.face.btn { rx: 2px; stroke: #fff; stroke-width: 1.5px; }
+.device [fill="#ff453a"] { fill: #fff; }
+.device .lit [fill="#ff453a"], .device .green [fill="#ff453a"] { fill: #000; }
+.device canvas { border-radius: 0; }
+.start { background: rgba(0, 0, 0, .72) !important; }
+.start p { color: #fff !important; }
+kbd { background: #000 !important; border: 1px solid #fff !important; border-radius: 0; padding: 0 5px !important; color: #fff !important;
+  font: 800 11px/1.5 "EAR Mono", monospace !important; }
+.keys { color: #fff !important; }
+#vis-cv { border-radius: 0 !important; filter: grayscale(1) invert(1) contrast(1.6); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body><div class="ear-band" aria-hidden="true"><i></i></div>
+<main>
+  <button class="lang" id="lang"></button>
+  <h1>JIANT EAR</h1>
+  <p data-t="intro"></p>
+  <p data-t="warn"></p>
+  <p data-t="samples" style="color:#ec6e50"></p>
+  <p data-t="dual" style="border-left:3px solid #ec6e50;padding:4px 0 4px 12px"></p>
+  <p class="small" data-t="direct"></p>
+  <p class="small" data-t="beta"></p>
+  <p class="small"><span data-t="brick"></span>
+    <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
+  <div style="border:2px solid #ec6e50;padding:12px 14px;margin:0 0 16px">
+    <p style="margin:0 0 8px;font-weight:600" data-t="firstTitle"></p>
+    <p class="small" style="margin:0 0 10px" data-t="firstText"></p>
+    <p style="margin:0 0 10px"><button id="first-stock" data-t="firstStock"></button></p>
+    <p class="small" style="margin:0" data-t="firstOk"></p>
+  </div>
+  <p class="small"><label><span data-t="verLabel"></span> <select id="ver" style="font:inherit"></select></label>
+    <br><span data-t="verOld"></span></p>
+  <!-- (0.8.5) the release's notice, before 0.8.5 is written (releaseNotice) -->
+  <div id="notice" hidden style="border:2px solid #ec6e50;padding:12px 14px;margin:0 0 16px">
+    <p style="margin:0 0 8px;font-weight:600" data-t="n085Title"></p>
+    <p class="small" style="margin:0 0 8px" data-t="n085What"></p>
+    <p class="small" style="margin:0 0 8px" data-t="n085Risk"></p>
+    <p class="small" style="margin:0 0 8px" data-t="n085Keep"></p>
+    <div lang="es" style="border-top:1px solid var(--dim);padding-top:8px">
+      <p style="margin:0 0 8px;font-weight:600">Aviso antes de instalar 0.8.5</p>
+      <p class="small" style="margin:0 0 8px">Nuevo en 0.8.5, las octavas de DRUM-X: en la octava central (OCT 0) el kit suena como siempre. Una octava más arriba los mismos sonidos suenan en ratchet a tempo (+1 x2, +2 x4, +3 x8); más abajo, con otro toque: −1 SHORT (la mitad del decay), −2 GHOST (corto, más suave y oscuro: notas fantasma), −3 FLAM (un golpe suave ~20 ms antes del golpe). Cada sonido del kit lleva su propia variación: un hi-hat en ratchet no repite el bombo del mismo paso.</p>
+      <p class="small" style="margin:0 0 8px">Puede cambiar canciones existentes: las notas MIDI fuera del mapa GM (35–81) que hoy una pista DRUM toca como su octava (por ejemplo 24, o 84 y más) ahora suenan como esas variantes; las teclas con OCT movido ya no cambian de sonido sino que hacen ratchet / SHORT / GHOST / FLAM. Las notas guardadas en los pasos suenan igual que antes.</p>
+      <p class="small" style="margin:0">Para conservar el sonido de antes, mové esas notas a la octava central (36–47, o el mapa GM 35–81) en tu DAW o secuenciador. Antes de instalar, guardá un backup completo de tus proyectos con el editor (Backup) o con «Volver al V15 oficial» abajo.</p>
+    </div>
+  </div>
+  <!-- (V10.6p) 6 songs, 8 before: a backup first (backupFirst), or an explicit go without one -->
+  <div id="six" style="border:2px solid #ec6e50;padding:12px 14px;margin:0 0 16px">
+    <p style="margin:0 0 8px;font-weight:600" data-t="sixTitle"></p>
+    <p class="small" style="margin:0 0 8px" data-t="sixText"></p>
+    <div lang="es" style="border-top:1px solid var(--dim);padding-top:8px;margin:0 0 10px">
+      <p style="margin:0 0 8px;font-weight:600">Esta versión guarda 6 canciones (antes 8). Hacé un backup de tus proyectos antes de actualizar.</p>
+      <p class="small" style="margin:0">Las canciones 7 y 8 ya no se abren (esa memoria queda para un banco de samples de batería). Antes de instalar, pasalas a una canción libre entre 1 y 6, o guardalas con el botón de abajo: el backup las conserva todas. Al restaurarlo después se recuperan las canciones 1–6; el editor avisa que 7 y 8 no se restauraron.</p>
+    </div>
+    <p style="margin:0 0 8px"><button id="backup-go" data-t="sixBackup"></button></p>
+    <p class="small" style="margin:0" id="backup-state" data-t="sixNone"></p>
+  </div>
+  <p><button id="go" disabled data-t="install"></button></p>
+  <details id="stock" style="margin-top:24px">
+    <summary data-t="stockTitle"></summary>
+    <p class="small" data-t="back"></p>
+    <p class="small"><a href="https://www.m-vave.com/download" target="_blank" rel="noopener" style="color:inherit">M-VAVE Downloads</a></p>
+    <p><label><span data-t="stockFile"></span><br><input id="stock-file" type="file" accept=".fwsc"></label></p>
+    <p><button id="stock-go" disabled data-t="stockGo"></button></p>
+    <p class="small" data-t="stockBackup"></p>
+    <p class="small"><label><input id="stock-recovery" type="checkbox"> <span data-t="stockRecovery"></span></label></p>
+  </details>
+  <progress id="bar" max="100" value="0"></progress>
+  <p id="status"></p>
+  <pre id="log"></pre>
+  <p><a href="../editor/" style="color:inherit" data-t="editor"></a></p>
+  <p><span data-t="manual"></span>
+    <a href="https://github.com/juanjiant-bit/JIANT/blob/main/docs/MANUAL.md" target="_blank" rel="noopener" style="color:inherit">English</a> ·
+    <a href="https://github.com/juanjiant-bit/JIANT/blob/main/docs/MANUAL.es.md" target="_blank" rel="noopener" style="color:inherit">Español</a></p>
+  <p class="kofi" style="border-left:3px solid #ec6e50;padding:4px 0 4px 12px">If you resonate with my work, consider supporting me on <a href="https://ko-fi.com/juanjiant" target="_blank" rel="noopener" style="color:inherit;font-weight:600">Ko-fi</a> (in Argentina: <a href="https://cafecito.app/juanjiant" target="_blank" rel="noopener" style="color:inherit;font-weight:600">Cafecito</a>). Thanks for all the good energy, hope you enjoy this little beast 🫶✨🎹</p>
+  <p class="small">Credits: Felucca by Leo Kuroshita (@kurogedelic), <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>, with its CrispyZebra waveforms and Fukiai icons (MIT); the song system after SLOOP by isod89.<br>
+    Font: Inter Tight (The Inter Project Authors, SIL OFL 1.1).<br>
+    FM6 engine: msfa from Dexed (Google Inc., Pascal Gauthier, Apache-2.0). The package also holds three JieLi AC79 SDK files, uboot.boot, cfg_tool.bin and eq_cfg_hw.bin (JieLi Technology, Apache-2.0). <a href="../../firmware/LICENSING.md" style="color:inherit">Licences</a>: <a href="../../firmware/LICENSE" style="color:inherit">GPL-3.0</a>, <a href="../../firmware/LICENSES/Apache-2.0.txt" style="color:inherit">Apache-2.0</a>, <a href="../../firmware/LICENSES/" style="color:inherit">all</a>.<br>
+    M-VAVE and FM-1 are trademarks of their respective owners.<br>
+    <span data-t="license"></span> <a href="https://github.com/juanjiant-bit/JIANT" target="_blank" rel="noopener" style="color:inherit">github.com/juanjiant-bit/JIANT</a></p>
+</main>
+<script type="module">
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+//
+// FM-1 .fwsc packages in the browser: the package identity and the image the
+// device reads during an update.
+
+const BLOCKS = 20, BLK = 0x30, KEEP = 0x2F;
+const STOCK_V15_SHA256 = "db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a";
+const STOCK_APP_SIZE = 0x8DFBC;
+const STOCK_V15_SIZE = 699956;
+
+const T = new Uint16Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i << 8;
+  for (let k = 0; k < 8; k++) c = c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1;
+  T[i] = c & 0xFFFF;
+}
+
+function crc16(d, crc = 0) {
+  for (let i = 0; i < d.length; i++) crc = ((crc << 8) & 0xFFFF) ^ T[((crc >> 8) ^ d[i]) & 0xFF];
+  return crc;
+}
+
+function enc(buf, off, size, key = 0xFFFF) {
+  for (let i = 0; i < size; i++) {
+    buf[off + i] ^= key & 0xFF;
+    key = ((key * 2) ^ (key & 0x8000 ? 0x1021 : 0)) & 0xFFFF;
+  }
+}
+
+function sfc(buf, off, size, base, key) {
+  for (let i = 0; i < size; i += 32) enc(buf, off + i, Math.min(size - i, 32), key ^ ((off + i - base) >> 2));
+}
+
+function chipkeyDecode(d) {
+  let sum = 0;
+  for (let i = 0; i < 16; i++) sum += d[i];
+  sum &= 0xFF;
+  sum = sum >= 0xE0 ? 0xAA : sum <= 0x10 ? 0x55 : sum;
+  let k = 0;
+  for (let i = 0; i < 16; i++) if ((d[16 + i] ^ d[15 - i]) < sum) k |= 1 << i;
+  return k;
+}
+
+const align32 = (v) => (v + 31) & ~31;
+const u16 = (b, o) => b[o] | (b[o + 1] << 8);
+const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+function w16(b, o, v) { b[o] = v & 0xFF; b[o + 1] = (v >> 8) & 0xFF; }
+function w32(b, o, v) { w16(b, o, v & 0xFFFF); w16(b, o + 2, (v >>> 16) & 0xFFFF); }
+
+class Entry {                                   // JLFS head, 32 bytes
+  constructor(raw, off) {
+    this.hdrOff = off;
+    this.hcrc = u16(raw, off);
+    this.dcrc = u16(raw, off + 2);
+    this.offset = u32(raw, off + 4);
+    this.size = u32(raw, off + 8);
+    this.flags = raw[off + 12];
+    this.resvd = raw[off + 13];
+    this.index = u16(raw, off + 14);
+    this.rawName = raw.slice(off + 16, off + 32);
+    const z = this.rawName.indexOf(0);
+    this.name = String.fromCharCode(...this.rawName.slice(0, z < 0 ? 16 : z));
+    if (crc16(raw.subarray(off + 2, off + 32)) !== this.hcrc) throw new Error(`JLFS header CRC mismatch @${off.toString(16)}`);
+  }
+  packInto(buf) {
+    const o = this.hdrOff;
+    w16(buf, o + 2, this.dcrc); w32(buf, o + 4, this.offset); w32(buf, o + 8, this.size);
+    buf[o + 12] = this.flags; buf[o + 13] = this.resvd; w16(buf, o + 14, this.index);
+    buf.set(this.rawName, o + 16);
+    this.hcrc = crc16(buf.subarray(o + 2, o + 32));
+    w16(buf, o, this.hcrc);
+  }
+}
+
+class Package {
+  constructor(bytes) {
+    this.raw = new Uint8Array(bytes);
+    this.parseUfw();
+    this.flash = this.raw.slice(this.flashFileOff, this.flashFileOff + this.flashSize);
+    this.parseFlash();
+  }
+
+  get product() { return productOf(this.raw); }
+
+  setProduct(name) {
+    if (name.length > BLOCKS) throw new Error("product name too long");
+    for (let i = 0; i < BLOCKS; i++) {
+      const m = i < name.length ? (name.charCodeAt(i) + i + 1) & 0xFF : 0x7D;
+      if (i < name.length && m === 0x7D) throw new Error("product name encodes to the unused marker");
+      this.raw[i * BLK + KEEP] = m;
+    }
+  }
+
+  headerBytes() {
+    const h = new Uint8Array(BLOCKS * KEEP);
+    for (let i = 0; i < BLOCKS; i++) h.set(this.raw.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
+    return h;
+  }
+
+  hdrFileOff(i) { return Math.floor(i / KEEP) * BLK + (i % KEEP); }
+
+  parseUfw() {
+    const h = this.headerBytes();
+    enc(h, 0, 0x40);
+    const hcrc = u16(h, 0), lcrc = u16(h, 2), nent = u16(h, 8);
+    if (crc16(h.subarray(2, 0x40)) !== hcrc) throw new Error("not an FM-1 .fwsc (UFW header CRC mismatch)");
+    this.skew = BLOCKS * BLK - h.length;
+    this.ufw = h;
+    this.nent = nent;
+    const hsize = 0x40 + nent * 0x50;
+    if (crc16(h.subarray(0x40, hsize)) !== lcrc) throw new Error("UFW entry list CRC mismatch");
+    this.entries = [];
+    for (let off = 0x40; off < hsize; off += 0x50) {
+      const e = h.slice(off, off + 0x50);
+      enc(e, 0, 0x50);
+      const z = e.subarray(0x40, 0x50).indexOf(0);
+      this.entries.push({ off, type: u16(e, 0), dcrc: u16(e, 4), dataOff: u32(e, 8), size: u32(e, 12),
+        name: String.fromCharCode(...e.subarray(0x40, z < 0 ? 0x50 : 0x40 + z)), plain: e });
+    }
+    const fl = this.entries.find((e) => e.type === 0);
+    if (!fl) throw new Error("no flash.bin in the package");
+    this.flashEntry = fl;
+    this.flashFileOff = fl.dataOff + this.skew;
+    this.flashSize = fl.size;
+    if (crc16(this.raw.subarray(this.flashFileOff, this.flashFileOff + fl.size)) !== fl.dcrc) throw new Error("flash.bin CRC mismatch");
+  }
+
+  parseFlash() {
+    const dec = this.flash.slice();
+    const h = dec.slice(0, 32);
+    enc(h, 0, 32);
+    if (crc16(h.subarray(2, 32)) !== u16(h, 0)) throw new Error("flash header CRC mismatch");
+    this.chipKey = null; this.appBase = null;
+    for (let off = 32; ; off += 32) {
+      enc(dec, off, 32);
+      const e = new Entry(dec, off);
+      if (e.name === "isd_config.ini") {
+        const blob = dec.subarray(e.offset, e.offset + 34);
+        if (crc16(blob.subarray(0, 32)) === u16(blob, 32)) this.chipKey = chipkeyDecode(blob.subarray(0, 32));
+      }
+      if (e.flags === 0x81 && e.name === "app_dir_head" && this.appBase === null) this.appBase = e.offset;
+      if (e.index) break;
+    }
+    if (this.chipKey === null || this.appBase === null) throw new Error("chip key or app_dir_head not found");
+    const b = this.appBase, k = this.chipKey, end = align32(b + 32);
+    sfc(dec, b, end - b, b, k);
+    const head = new Entry(dec, b);
+    const blkEnd = b + head.size;
+    if (blkEnd > end) sfc(dec, end, blkEnd - end, b, k);
+    this.sfcEnd = Math.max(end, blkEnd);
+    this.cfgLen = 0;
+    const probe = this.flash.slice(b, align32(blkEnd) + 32);
+    sfc(probe, 0, probe.length, 0, k);
+    try {
+      const cfg = new Entry(probe, blkEnd - b);
+      if (cfg.name === "cfg" && blkEnd + cfg.size <= this.flash.length) this.cfgLen = cfg.size;
+    } catch (_) { /* no cfg block */ }
+    if (this.cfgLen) {
+      const region = this.flash.slice(b, blkEnd + this.cfgLen);
+      sfc(region, 0, region.length, 0, k);
+      dec.set(region, b);
+      this.sfcEnd = blkEnd + this.cfgLen;
+    }
+    this.head = head;
+    this.app = null;
+    for (let off = b + 32; ; off += 32) {
+      const e = new Entry(dec, off);
+      if (e.flags === 0x82 && e.name === "app.bin") this.app = e;
+      if (e.index) break;
+    }
+    if (!this.app) throw new Error("app.bin not found in app area");
+    this.appOff = b + this.app.offset;
+    this.dec = dec;
+  }
+
+  // the new app, padded to the stock size (Felucca never changes the layout)
+  setApp(app) {
+    if (app.length > this.app.size) throw new Error(`app is ${app.length} B, the slot is ${this.app.size} B`);
+    const nw = new Uint8Array(this.app.size).fill(0xFF);
+    nw.set(app);
+    const a = this.app, h = this.head, b = this.appBase;
+    this.dec.set(nw, this.appOff);
+    a.dcrc = crc16(nw);
+    a.packInto(this.dec);
+    h.dcrc = crc16(this.dec.subarray(h.hdrOff + 32, h.hdrOff + h.size));
+    h.packInto(this.dec);
+    this.sfcEnd = Math.max(align32(b + 32), b + h.size + this.cfgLen);
+    const region = this.dec.slice(b, this.sfcEnd);
+    sfc(region, 0, region.length, 0, this.chipKey);
+    this.flash.set(region, b);
+  }
+
+  serialize() {
+    const out = this.raw.slice();
+    out.set(this.flash, this.flashFileOff);
+    const fl = this.flashEntry, e = fl.plain.slice();
+    w16(e, 4, crc16(this.flash));
+    enc(e, 0, 0x50);
+    const h = this.ufw.slice();
+    h.set(e, fl.off);
+    const hsize = 0x40 + this.nent * 0x50;
+    w16(h, 2, crc16(h.subarray(0x40, hsize)));
+    w16(h, 0, crc16(h.subarray(2, 0x40)));
+    enc(h, 0, 0x40);
+    for (let i = 0; i < hsize; i++) out[this.hdrFileOff(i)] = h[i];
+    return out;
+  }
+}
+
+// the package identity ("FM-1_904"): one marker byte after each of the first 20 blocks
+function productOf(fwsc) {
+  if (fwsc.length < BLOCKS * BLK) throw new Error("not an FM-1 package (too short)");
+  let s = "";
+  for (let i = 0; i < BLOCKS; i++) {
+    const m = fwsc[i * BLK + KEEP];
+    if (m !== 0x7D) s += String.fromCharCode((m - i - 1) & 0xFF);
+  }
+  return s;
+}
+
+// the image the device addresses during an update: the .fwsc without the 20 marker bytes
+function logicalImage(fwsc) {
+  const out = new Uint8Array(fwsc.length - BLOCKS);
+  for (let i = 0; i < BLOCKS; i++) out.set(fwsc.subarray(i * BLK, i * BLK + KEEP), i * KEEP);
+  out.set(fwsc.subarray(BLOCKS * BLK), BLOCKS * KEEP);
+  return out;
+}
+
+async function sha256hex(bytes) {
+  const d = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Only the user's unmodified official V15 is accepted for a return to stock.
+// The digest pins every file, loader and flash layout; filenames are not evidence.
+async function validateStockPackage(bytes) {
+  if (bytes.length !== STOCK_V15_SIZE || await sha256hex(bytes) !== STOCK_V15_SHA256)
+    throw new Error("Select the unmodified official FM-1 V15 file (FM-1.fwsc).");
+  const pkg = new Package(bytes);
+  if (pkg.product !== "FM-1_015" || pkg.flashFileOff !== 1044 || pkg.flashSize !== 602112 ||
+      pkg.appBase !== 16384 || pkg.appOff !== 16672 || pkg.app.size !== STOCK_APP_SIZE ||
+      !pkg.entries.some((e) => e.type === 100 && e.name === "ota.bin" && e.size === 19969))
+    throw new Error("The official firmware has an unsupported FM-1 layout.");
+  return { product: pkg.product, image: logicalImage(bytes), sha256: STOCK_V15_SHA256 };
+}
+
+// official V15 + Felucca app -> installable package (Uint8Array)
+async function buildFeluccaPackage(stockBytes, appBytes, product) {
+  const sha = await sha256hex(stockBytes);
+  if (sha !== STOCK_V15_SHA256) throw new Error("this is not the official FM-1 V15 firmware file (FM-1.fwsc)");
+  const pkg = new Package(stockBytes);
+  pkg.setApp(appBytes);
+  pkg.setProduct(product);
+  return pkg.serialize();
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Portions Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant)
+//
+// The FM-1 USB-MIDI update protocol over WebMIDI (after tools/fm1_install.py).
+// Step 1: the running firmware (official
+// or Felucca) reads parts of the package and stages the update loader. Step 2:
+// the loader reads the whole image and writes it. Both steps are "the device
+// asks, we answer": cmd 0x30 read requests on the logical image.
+
+const HS_QUERY = [0xF0, 0x00, 0x32, 0x45, 0x00, 0x00, 0x00, 0x40, 0x7F, 0xF7];
+const UPGRADE = [0xF0, 0x22, 0x24, 0x35, 0x7F, 0xF7];
+const MAXDATA = 512;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const IS_OTA = (id) => /^ota-/i.test(id.model);
+
+// errors carry a code the pages translate: notfound, model, stopped, noloader, lost, noreturn,
+// mismatch (detail: the identity the device reports), badreq
+function fail(code, msg, detail = "") { const e = new Error(msg); e.code = code; e.detail = detail; return e; }
+
+function pack7(data) {
+  const out = []; let acc = 0, nb = 0;
+  for (const b of data) {
+    acc |= b << nb; nb += 8;
+    while (nb >= 7) { out.push(acc & 0x7F); acc >>>= 7; nb -= 7; }
+  }
+  if (nb) out.push(acc & 0x7F);
+  return out;
+}
+
+function unpack7(s) {
+  const out = []; let acc = 0, nb = 0;
+  for (const b of s) {
+    acc |= (b & 0x7F) << nb; nb += 7;
+    while (nb >= 8) { out.push(acc & 0xFF); acc >>>= 8; nb -= 8; }
+  }
+  return out;
+}
+
+function response(addr, data, fl = 0) {
+  const len = data.length;
+  const body = [0x00, 0x59, 0x30, (len + 8) & 0xFF, ((len + 8) >> 8) & 0xFF, 0, fl,
+    addr & 0xFF, (addr >>> 8) & 0xFF, (addr >>> 16) & 0xFF, (addr >>> 24) & 0xFF,
+    len & 0xFF, (len >> 8) & 0xFF, 0, ...data];
+  let s = 0;
+  for (let i = 6; i < body.length; i++) s += body[i];
+  body.push(~s & 0xFF);
+  return [0xF0, ...pack7(body), 0xF7];
+}
+
+function parseRequest(pkt) {
+  if (pkt[0] !== 0xF0 || pkt[pkt.length - 1] !== 0xF7) return null;
+  const u = unpack7(pkt.slice(1, -1));
+  if (u.length !== 15 || u[0] !== 0 || u[1] !== 0x59 || u[2] !== 0x30) return null;
+  let s = 0;
+  for (let i = 6; i < 14; i++) s += u[i];
+  if ((~s & 0xFF) !== u[14]) return null;
+  return { fl: u[6], addr: (u[7] | (u[8] << 8) | (u[9] << 16) | (u[10] << 24)) >>> 0, len: u[11] | (u[12] << 8) | (u[13] << 16) };
+}
+
+function parseIdentity(pkt) {
+  const d = unpack7(pkt.slice(1, -1));
+  if (d.length !== 34 || d[0] !== 0 || d[1] !== 0x59 || d[2] !== 0x11) return null;
+  const txt = String.fromCharCode(...d.slice(6, 33)).replace(/\0+$/, "");
+  const m = /^([^_]+)_(\d+)$/.exec(txt);
+  return m ? { text: txt, model: m[1], version: parseInt(m[2], 10) } : null;
+}
+
+// one MIDI in/out pair with a SysEx queue
+class Link {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.q = []; this.waiter = null;
+    input.onmidimessage = (ev) => {
+      if (ev.data[0] !== 0xF0) return;
+      this.q.push(Array.from(ev.data));
+      if (this.waiter) { const w = this.waiter; this.waiter = null; w(); }
+    };
+  }
+  get lost() { return this.input.state === "disconnected" || this.output.state === "disconnected"; }
+  // false when the port is gone (unplugged): WebMIDI throws on a disconnected output
+  send(bytes) {
+    try { this.output.send(bytes); return true; } catch (_) { return false; }
+  }
+  drain() { this.q.length = 0; }
+  async read(ms) {
+    if (!this.q.length) {
+      let tm;
+      await Promise.race([new Promise((r) => { this.waiter = r; }), new Promise((r) => { tm = setTimeout(r, ms); })]);
+      clearTimeout(tm);
+      this.waiter = null;
+    }
+    return this.q.shift() || null;
+  }
+  close() { this.input.onmidimessage = null; }
+}
+
+async function handshake(link, tries = 3) {
+  link.drain();
+  for (let t = 0; t < tries; t++) {
+    if (!link.send(HS_QUERY)) return null;
+    const end = Date.now() + 1000;
+    while (Date.now() < end) {
+      const p = await link.read(end - Date.now());
+      if (!p) break;
+      const id = parseIdentity(p);
+      if (id) return id;
+    }
+  }
+  return null;
+}
+
+class Updater {
+  constructor(access, log) {
+    this.access = access;
+    this.log = log || (() => {});
+  }
+
+  // every in/out pair with the same port name that answers the handshake
+  async find(filter) {
+    const outs = [...this.access.outputs.values()];
+    for (const input of this.access.inputs.values()) {
+      if (input.state === "disconnected") continue;
+      if (!/fm-1|felucca|jiant|ota|composite|sinco|usb-midi/i.test(input.name || "")) continue;   // never probe other gear
+      const output = outs.find((o) => o.name === input.name && o.state !== "disconnected");
+      if (!output) continue;
+      try { await input.open(); await output.open(); } catch (_) { continue; }
+      const link = new Link(input, output);
+      const id = await handshake(link, 2);
+      if (id && (!filter || filter(id))) return { link, id, name: input.name };
+      link.close();
+    }
+    return null;
+  }
+
+  async waitFor(filter, ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const dev = await this.find(filter);
+      if (dev) return dev;
+      await sleep(1000);
+    }
+    return null;
+  }
+
+  // serve read requests until the device asks for one of the finish addresses; stops early
+  // when the port disappears (lost: true) instead of waiting out idleMs
+  async serve(link, image, finishAddr, idleMs, onProgress) {
+    let served = 0, last = Date.now();
+    for (;;) {
+      const pkt = await link.read(1000);
+      if (!pkt) {
+        if (link.lost) return { served, finished: false, lost: true };
+        if (Date.now() - last > idleMs) return { served, finished: false };
+        continue;
+      }
+      const r = parseRequest(pkt);
+      if (!r) continue;
+      last = Date.now();
+      if (r.addr === 0xE0000000 || r.addr === 0xF0000000) {
+        link.send(response(r.addr, [...new TextEncoder().encode("success"), 0]));
+        if (r.addr === finishAddr) return { served, finished: true };
+        continue;
+      }
+      if (r.len > MAXDATA || r.addr + r.len > image.length) throw fail("badreq", `bad request ${r.addr.toString(16)}+${r.len}`);
+      await sleep(10);
+      if (!link.send(response(r.addr, Array.from(image.subarray(r.addr, r.addr + r.len)), r.fl))) {
+        return { served, finished: false, lost: true };
+      }
+      served++;
+      if (onProgress) onProgress(served, r.addr);
+    }
+  }
+
+  // full install: running firmware -> loader -> new firmware
+  async install(image, product, onStep) {
+    const step = onStep || (() => {});
+    const dev = await this.find((id) => !IS_OTA(id));
+    if (!dev) throw fail("notfound", "FM-1 not found (USB cable, and no other app using it?)");
+    const [model] = product.split("_");
+    if (dev.id.model !== model) { dev.link.close(); throw fail("model", `the device is ${dev.id.text}, the package is for ${product}`); }
+    step("start", dev.id.text);
+    dev.link.send(UPGRADE);
+    await sleep(2000);
+    const s1 = await this.serve(dev.link, image, 0xE0000000, 8000, (n) => step("verify", n));
+    dev.link.close();
+    if (!s1.finished) throw fail(s1.lost ? "lost" : "stopped", `the device ${s1.lost ? "was disconnected" : "stopped"} after ${s1.served} requests: nothing was written`);
+    step("loader");
+    await sleep(3000);
+    const ota = await this.waitFor((id) => id.model === "ota-" + model, 30000);
+    if (!ota) throw fail("noloader", "the update loader did not appear. Replug the USB cable and press Install again: the device stays in update mode until it is finished.");
+    const s2 = await this.write(ota, image, step);
+    if (!s2.finished) throw fail(s2.lost ? "lost" : "stopped", `the loader ${s2.lost ? "was disconnected" : "stopped"} after ${s2.served} requests. Replug and press Install again to resume.`);
+    step("reboot");
+    await sleep(3000);
+    const back = await this.waitFor((id) => !IS_OTA(id), 40000);
+    if (!back) throw fail("noreturn", "the device did not come back: power-cycle it");
+    back.link.close();
+    if (back.id.text !== product) throw fail("mismatch", `installed, but the device reports ${back.id.text}`, back.id.text);
+    step("done", back.id.text);
+    return back.id.text;
+  }
+
+  // step 2 with the loader found by find()/waitFor()
+  async write(ota, image, step) {
+    ota.link.send(UPGRADE);
+    await sleep(2000);
+    const s2 = await this.serve(ota.link, image, 0xF0000000, 180000, (n) => step("write", n));
+    ota.link.close();
+    return s2;
+  }
+
+  // resume: the device is already in update mode (loader) -> true when the write finished
+  async resume(image, onStep, product = null) {
+    const model = product && product.split("_")[0];
+    const ota = await this.find((id) => model ? id.model === "ota-" + model : IS_OTA(id));
+    if (!ota) return false;
+    const step = onStep || (() => {});
+    const result = await this.write(ota, image, step);
+    if (!result.finished) return false;
+    if (product) {
+      step("reboot");
+      await sleep(3000);
+      const back = await this.waitFor((id) => id.model === model, 40000);
+      if (!back) throw fail("noreturn", "The FM-1 did not return after resuming the write.");
+      back.link.close();
+      if (back.id.text !== product) throw fail("mismatch", "The FM-1 reports a different firmware after resuming.", back.id.text);
+      step("done", back.id.text);
+    }
+    return true;
+  }
+}
+
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+// Portions Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant)
+// Local, complete musical archives. Requests name whitelisted objects, never flash addresses.
+// 8: the FM6 patch bank of 1.0..1.0.2 (listed empty since 1.0.3: a restore of an older archive's bank moves its patches
+// into the user presets restored before it); 9: the user presets' FM6 patches (1.0.3).
+// 32..34 were the user sample slots (JIANT has none): an older archive's entries for them are skipped on read.
+// JIANT: 10 the song index (every song's rows and scenes), 40..71 every song's sections (40 + 4 x song + section); the
+// sections of each song are restored by its number, after 2..5 (the current song's, as before).
+// (V10.6p) 6 songs: 40..63 (35 objects). A device on an older JIANT lists 8 (40..71, 43 objects): its backup keeps
+// them all; restored onto 6 songs, songs 7 and 8 (64..71) are refused at begin (rc 1, nothing written) and reported
+// (restoreBackup's notRestored, songsNotRestored).
+const BACKUP_IDS_V3 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];                    // Felucca 1.0.3 .. JIANT 0.2, and their archives
+const BACKUP_IDS = [...BACKUP_IDS_V3, 10, ...Array.from({ length: 24 }, (_, i) => 40 + i)];
+const BACKUP_IDS_8 = [...BACKUP_IDS, ...Array.from({ length: 8 }, (_, i) => 64 + i)];   // JIANT 0.3 .. V10.6o: 8 songs
+const BACKUP_RETIRED = (id) => Number.isInteger(id) && id >= 32 && id <= 34;
+const BACKUP_IDS_V2 = BACKUP_IDS_V3.filter((id) => id !== 9);           // 1.0..1.0.2, and their archives
+const BACKUP_IDS_V1 = BACKUP_IDS_V2.filter((id) => id !== 8);           // firmware before FM6, and its archives
+const idsOf = (n) => [BACKUP_IDS_8, BACKUP_IDS, BACKUP_IDS_V3, BACKUP_IDS_V2, BACKUP_IDS_V1].find((ids) => ids.length === n) || null;
+// the song numbers (1..8) of objects a restore left out (the ids of songs' sections only)
+const songsNotRestored = (ids) => [...new Set((ids || []).filter((id) => id >= 40).map((id) => ((id - 40) >> 2) + 1))];
+const BACKUP_CMD = { LIST: 65, GET: 66, PUT: 67 };
+const BACKUP_CHUNK = 256;
+const bkU32 = (n) => Array.from({ length: 5 }, (_, i) => (n >>> (i * 7)) & (i === 4 ? 15 : 127));
+const bkR32 = (a, off = 0) => {
+  if (a.length < off + 5 || a[off + 4] > 15) throw new Error("Invalid archive number");
+  return (a[off] | a[off + 1] << 7 | a[off + 2] << 14 | a[off + 3] << 21 | a[off + 4] << 28) >>> 0;
+};
+function bkPack(bytes) {
+  const a = [];
+  for (let off = 0; off < bytes.length; off += 7) {
+    const chunk = bytes.subarray(off, off + 7);
+    a.push(chunk.reduce((m, b, i) => m | (b >>> 7) << i, 0), ...chunk.map((b) => b & 127));
+  }
+  return a;
+}
+function bkUnpack(a, size) {
+  const out = new Uint8Array(size); let i = 0, j = 0;
+  while (j < size) {
+    const n = Math.min(7, size - j), mask = a[i++];
+    if (mask == null || mask >>> n) throw new Error("Invalid archive bytes");
+    for (let k = 0; k < n; k++) {
+      if (a[i] == null || a[i] > 127) throw new Error("Short archive chunk");
+      out[j++] = a[i++] | (mask >>> k & 1) << 7;
+    }
+  }
+  if (i !== a.length) throw new Error("Trailing archive bytes");
+  return out;
+}
+function bkCrc(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (~c) >>> 0;
+}
+function bkCheck(rc) {
+  if (rc) throw new Error(({ 1: "Invalid archive object", 2: "Archive data failed validation", 3: "Stop playback first", 4: "Flash write failed", 5: "Start a fresh backup" })[rc] || `Archive error ${rc}`);
+}
+function bkManifest(a) {
+  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  bkCheck(a[1]);
+  if (a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  const all = Array.from({ length: a[2] }, (_, i) => {
+    const p = 3 + i * 11;
+    return { id: a[p], size: bkR32(a, p + 1), crc: bkR32(a, p + 6) };
+  });
+  // A device on Felucca lists its user sample slots (32..34): JIANT has none, they are left out (the installer says so)
+  const kept = all.filter((o) => !BACKUP_RETIRED(o.id)), ids = idsOf(kept.length);
+  if (!ids) throw new Error("Incomplete archive manifest");
+  kept.forEach((o, i) => {
+    if (o.id !== ids[i]) throw new Error("Unexpected archive object");
+    if (o.size > 3840 || (!o.size && o.crc)) throw new Error("Archive object too large");
+  });
+  kept.skipped = all.length - kept.length;
+  return kept;
+}
+const bkBase64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
+function readBackup(file) {
+  if (typeof file === "string") file = JSON.parse(file);
+  const kept = file && Array.isArray(file.objects) ? file.objects.filter((o) => !BACKUP_RETIRED(o?.id)) : null;
+  const ids = kept ? idsOf(kept.length) : null;
+  if (!file || file.format !== "felucca-backup" || file.version !== 1 || !ids)
+    throw new Error("Not a complete Felucca backup");
+  const objects = kept.map((o, i) => {
+    if (!o || o.id !== ids[i] || !Number.isInteger(o.size) || o.size < 0 || o.size > 3840 ||
+        !Number.isInteger(o.crc) || o.crc < 0 || o.crc > 0xffffffff || typeof o.data !== "string" ||
+        o.data.length !== 4 * Math.ceil(o.size / 3) || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(o.data))
+      throw new Error("Invalid backup object");
+    const bytes = Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0));
+    if (bytes.length !== o.size || bkCrc(bytes) !== o.crc) throw new Error("Backup checksum mismatch");
+    return { ...o, bytes };
+  });
+  if (!objects[0].size || !objects[1].size) throw new Error("Backup is missing the current music or settings");
+  return { ...file, objects };
+}
+/* (0.9.11) a manifest as the device lists it, every object kept: the archive of another firmware (Felucca with its user
+ * samples 32..34, Skiff with its pattern bank 16..31), to restore with that firmware's own editor. Ids unique, current
+ * music (0) and settings (1) there, an object at most 3840 bytes (a user sample 81920) */
+function bkManifestAll(a) {
+  if (a[0] !== 1) throw new Error("Unsupported archive protocol");
+  bkCheck(a[1]);
+  if (a.length !== 3 + a[2] * 11) throw new Error("Incomplete archive manifest");
+  const all = Array.from({ length: a[2] }, (_, i) => {
+    const p = 3 + i * 11, o = { id: a[p], size: bkR32(a, p + 1), crc: bkR32(a, p + 6) };
+    if (o.size > (BACKUP_RETIRED(o.id) ? 81920 : 3840) || (!o.size && o.crc)) throw new Error("Archive object too large");
+    return o;
+  });
+  if (new Set(all.map((o) => o.id)).size !== all.length || all[0]?.id !== 0 || all[1]?.id !== 1) throw new Error("Unexpected archive object");
+  all.skipped = 0;
+  return all;
+}
+/* opt.complete: every object the device lists (another firmware's archive, bkManifestAll), not only JIANT's */
+async function captureBackup(request, firmware, onProgress = () => {}, opt = {}) {
+  /* (0.9.11) longer waits and a retry (LIST and GET only read): the LIST first stops playback and packs the music */
+  const manifest = (opt.complete ? bkManifestAll : bkManifest)(await request([BACKUP_CMD.LIST, []], { timeout: 8000, retries: 1 }));
+  const objects = [], total = manifest.reduce((n, o) => n + o.size, 0); let done = 0;
+  for (const o of manifest) {
+    const bytes = new Uint8Array(o.size);
+    for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+      const size = Math.min(BACKUP_CHUNK, o.size - off);
+      /* a late reply to an earlier try names another chunk: match skips it */
+      const match = (r) => r[0] === o.id && r.length >= 7 && (() => { try { return bkR32(r, 2) === off; } catch (_) { return false; } })();
+      const a = await request([BACKUP_CMD.GET, [o.id, ...bkU32(off), size & 127, size >>> 7]], { timeout: 2500, retries: 2, match });
+      bkCheck(a[1]);
+      if (a[0] !== o.id || bkR32(a, 2) !== off || (a[7] | a[8] << 7) !== size) throw new Error("Unexpected backup reply");
+      bytes.set(bkUnpack(a.slice(9), size), off);
+      done += size; onProgress(done, total);
+    }
+    if (bkCrc(bytes) !== o.crc) throw new Error("The device changed during backup. Try again while stopped.");
+    objects.push({ ...o, data: bkBase64(bytes) });
+  }
+  const file = { format: "felucca-backup", version: 1, firmware, created: new Date().toISOString(), objects };
+  if (!opt.complete) readBackup(file);
+  return file;
+}
+async function restoreBackup(request, file, onProgress = () => {}) {
+  const archive = readBackup(file); // Validate every byte before the first destructive request.
+  const total = archive.objects.reduce((n, o) => n + o.size, 0); let done = 0, notRestored = [];
+  const ask = async (r, o = {}) => request(r, { timeout: 4000, retries: 0, ...o });
+  const put = async (args) => { const a = await ask([BACKUP_CMD.PUT, args]); bkCheck(a[2]); return a; };
+  // Restore live music last. Other objects commit individually; a disconnect can leave a partial restore.
+  for (const o of [...archive.objects.slice(2), archive.objects[1], archive.objects[0]]) {
+    if (o.id >= 9) {                     // firmware before 1.0.3 does not take id 9, before JIANT 0.3 the songs (10, 40..71):
+                                         // rc 1 at begin, nothing written: skip it
+      const a = await ask([BACKUP_CMD.PUT, [0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]]);
+      if (a[2] === 1) { if (o.size) notRestored.push(o.id); done += o.size; onProgress(done, total); continue; }
+      bkCheck(a[2]);
+    } else await put([0, o.id, ...bkU32(o.size), ...bkU32(o.crc)]);
+    try {
+      for (let off = 0; off < o.size; off += BACKUP_CHUNK) {
+        const chunk = o.bytes.subarray(off, off + BACKUP_CHUNK);
+        await put([1, o.id, ...bkU32(off), ...bkPack(chunk)]);
+        done += chunk.length; onProgress(done, total);
+      }
+      await put([2, o.id]);
+    } catch (e) { await put([3, o.id]).catch(() => {}); throw e; }
+  }
+  return { ...archive, notRestored };     // (V10.6p) ids with data the firmware refused (an older one's, songs 7-8 on 6)
+}
+
+// Installer connection: no editor page or watcher owns this input simultaneously.
+// (0.9.11) opt.retries: a request that timed out is sent again (only for requests that read); opt.match: a reply of the
+// command that fails it is not this request's (a late reply to an earlier try) and is skipped
+class BackupConnection {
+  constructor(input, output) {
+    this.input = input; this.output = output; this.pending = null;
+    input.onmidimessage = (e) => {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 240 || d[1] !== 125 || d[2] !== 70 || d[3] !== 76 || d.at(-1) !== 247) return;
+      const p = this.pending;
+      if (p?.cmd !== d[4]) return;
+      const body = Array.from(d.slice(5, -1));
+      if (p.match && !p.match(body)) return;
+      this.pending = null; clearTimeout(p.timer); p.resolve(body);
+    };
+  }
+  async request(r, opt = {}) {
+    for (let k = 0; ; k++) {
+      try { return await this.once(r, opt); }
+      catch (e) {
+        if (!e.timeout || k >= (opt.retries || 0) || this.closed) throw e;
+        await new Promise((res) => setTimeout(res, 150 * (k + 1)));
+      }
+    }
+  }
+  once([cmd, args], opt) {
+    if (this.pending || this.closed || this.input.state === "disconnected" || this.output.state === "disconnected") return Promise.reject(new Error("Backup connection closed or busy"));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending = null;
+        const e = new Error("Backup timed out. Keep the FM-1 connected and stopped."); e.timeout = true; reject(e);
+      }, opt.timeout || 1200);
+      this.pending = { cmd, timer, resolve, reject, match: opt.match };
+      try { this.output.send([240, 125, 70, 76, cmd, ...args, 247]); }
+      catch (e) { clearTimeout(timer); this.pending = null; reject(e); }
+    });
+  }
+  close() {
+    this.closed = true; this.input.onmidimessage = null;
+    if (this.pending) { const p = this.pending; this.pending = null; clearTimeout(p.timer); p.reject(new Error("Backup connection closed")); }
+  }
+}
+
+const $ = (id) => document.getElementById(id);
+const TEXT = {
+  ja: {
+    intro: "FM-1 を USB で接続してください。（Chrome か Edge で使えます）",
+    warn: "書き込み中は USB を抜かないでください。",
+    samples: "注意: JIANT にはユーザーサンプルがありません。Felucca のユーザーサンプル (USR1–3) はインストールで失われます（その領域は曲の保存に使われます）。元の WAV ファイルは手元に残しておいてください。",
+    dual: "0.6.71 から JIANT は FM-1 の2つのコアを使います（実験的）。すべての仮想テストには合格していますが、まだ実機では試されていません。FM-1 が固まる・再起動する・以前より音が途切れる場合は、REC を押しながら電源を入れると1コアで動きます。MENU > ABOUT の表示（CORES 2 / CORES 1 と理由）を GitHub で知らせてください。",
+    install: "インストール", other: "English",
+    firstTitle: "他のカスタムファームウェアから入れる場合は、先に公式V15へ戻してください",
+    firstText: "Felucca・baudgirl などの別のカスタムファームウェアが入った FM-1 に直接 JIANT を書き込むと、起動しなくなることがあります。まず下のボタンで公式V15に戻し（全体バックアップも取れます）、それから JIANT をインストールしてください。公式V15 か JIANT がすでに入っている場合はそのままで大丈夫です。",
+    firstStock: "先に公式V15へ戻す",
+    firstOk: "インストールの前に、接続された FM-1 のファームウェアを自動で確認します。公式V15 か JIANT のときだけ書き込みます。",
+    checking: "FM-1 のファームウェアを確認中…",
+    otherfw: "この FM-1 には公式V15 でも JIANT でもないファームウェアが入っています。書き込みませんでした。下のボタンで先に公式V15に戻してから、もう一度インストールしてください。 ",
+    editor: "エディタ（インストール後、パソコンから音色やシーケンスを編集）",
+    verLabel: "バージョン:", verOld: "以前のバージョンにも戻せます（最新が一番上）。新しい版で保存したプロジェクトは古い版で正しく開けないことがあります。先にエディタでバックアップしてください。", latest: "最新", manual: "マニュアル:",
+    direct: "USB ケーブルはパソコンに直接つないでください。Probe や Transporter などの機材は不要です。",
+    brick: "万一インストールに失敗して起動しなくなった場合は、復旧に Transporter が必要です:",
+    beta: "JIANT EAR は開発中のテスト版です。不具合は GitHub で知らせてください。このカスタムファームウェアを使ったことで FM-1 が壊れたり不具合が起きたりしても、作者は一切の責任を負いません。自己責任でお使いください。",
+    back: "M-VAVEから公式FM-1 V15を取得し、未変更のFM-1.fwscを選んでください。ファイルはこのブラウザ内で検証し、サーバーへ送りません。",
+    stockTitle: "公式V15に戻す", stockFile: "公式FM-1.fwsc", stockGo: "バックアップして公式V15へ戻す",
+    stockBackup: "現在の曲・保存曲・音色バンク・設定を先に保存します（ユーザーサンプルは含まれません）。全体バックアップ非対応版は、JIANT を更新してから行ってください。復元は JIANT を再インストールしてエディタから行います。",
+    stockRecovery: "更新中断の再開：全体バックアップはすでにパソコンへ保存済み",
+    stockValid: "公式V15を確認しました", stockConfirm: "全体バックアップファイルをパソコンに保存できましたか？ 続けると公式V15へ戻します。JIANT の曲は公式V15では開けません。",
+    stockNeedBackup: "書き込みモードからはバックアップできません。保存済みバックアップがある場合だけ、更新中断の再開にチェックしてください。",
+    stockUnsupported: "このファームウェアは全体バックアップに未対応です。先に最新版をインストールしてください。",
+    backup: "全体バックアップ保存中 ", stockError: "公式ファイルを確認できません: ",
+    nomidi: "このブラウザでは使えません。Chrome か Edge で開いてください。", loadfail: "読み込めませんでした: ",
+    start: "開始します", verify: "確認中", loader: "書き込みモードに切り替え中", write: "書き込み中",
+    reboot: "再起動中", done: "完了しました", stopped: "途中で止まりました。USB を挿し直してもう一度押してください。",
+    error: "エラー: ",
+    denied: "MIDI（SysEx）の使用が許可されませんでした。アドレスバーのサイト設定で MIDI を許可して、もう一度押してください。",
+    blocked: "このサイトでは MIDI がブロックされています（以前に許可ダイアログを閉じたか拒否した場合、ブラウザーはもう尋ねません）。アドレスバー左のアイコン → 権限（サイトの設定）→ MIDI デバイスの制御 → 許可。ページを再読み込みして、もう一度インストールを押してください。",
+    notfound: "FM-1 が見つかりません。USB ケーブル（データ通信用か）を確かめ、MIDI を使う他のアプリを閉じてから、もう一度押してください。",
+    model: "接続されている機器は FM-1 ではありません。",
+    lost: "USB の接続が切れました。挿し直してもう一度押してください。",
+    noloader: "書き込みモードの FM-1 が見つかりません。USB を挿し直してもう一度押してください（終わるまで書き込みモードのままです）。",
+    noreturn: "FM-1 が戻ってきません。電源を入れ直してください。",
+    mismatch: "書き込みは終わりましたが、FM-1 が別のバージョンを報告しています: ",
+    badpkg: "インストールするファイルが壊れています。ページを再読み込みしてください。",
+    leave: "書き込み中です。ページを閉じないでください。",
+    license: "GPL-3.0、無保証。ソース:",
+    n085Title: "0.8.5 をインストールする前に",
+    n085What: "0.8.5 の新機能 DRUM-X のオクターブ: 中央のオクターブ (OCT 0) ではキットはこれまでどおり鳴ります。上のオクターブでは同じ音がテンポに合わせたラチェットに（+1 x2、+2 x4、+3 x8）、下では別のタッチに: −1 SHORT（ディケイ半分）、−2 GHOST（短く、弱く、暗く: ゴーストノート）、−3 FLAM（約 20 ms 前に弱い装飾音）。キットの音ごとに別々: ハイハットのラチェットは同じステップのキックを繰り返しません。",
+    n085Risk: "既存の曲の鳴り方が変わることがあります: DRUM トラックに GM マップ (35–81) の外の MIDI ノート（例えば 24 や 84 以上）を送る設定では、これまでそのオクターブとして鳴っていた音が、これらのバリエーションで鳴ります。OCT を動かした鍵盤は音が変わる代わりにラチェット / SHORT / GHOST / FLAM になります。ステップに保存されたノートはこれまでどおり鳴ります。",
+    n085Keep: "以前の音を保つには、それらのノートを DAW やシーケンサーで中央のオクターブ (36–47、または GM マップ 35–81) に移してください。インストールの前に、エディターのバックアップ（または下の「公式 V15 に戻す」）でプロジェクトの完全バックアップを保存してください。",
+    n085Confirm: "0.8.5 では DRUM-X のオクターブが加わり、中央以外のオクターブのドラムノートはラチェット / SHORT / GHOST / FLAM で鳴ります（既存の曲が変わることがあります）。プロジェクトのバックアップは保存しましたか？ OK でインストールします。",
+    sixTitle: "このバージョンは6曲まで保存します（以前は8曲）。更新の前にプロジェクトをバックアップしてください。",
+    sixText: "曲 7 と 8 は開けなくなります（その領域はドラムサンプルバンク用に空けます）。インストールの前に 1〜6 の空いた曲へ移すか、下のボタンでバックアップしてください（バックアップには全曲が残ります）。あとで復元すると曲 1〜6 が戻り、7 と 8 は復元されなかったとエディタが知らせます。",
+    sixBackup: "今すぐバックアップ", sixNone: "まだバックアップしていません。", sixDone: "バックアップを保存しました: ", sixSaved: "バックアップはこのパソコンに保存済みです。インストールできます。",
+    sixStock: "公式V15 です: JIANT のプロジェクトはないのでバックアップは不要です。",
+    sixConfirm: "バックアップせずにインストールしますか？ 曲 7 と 8 は開けなくなります。OK でバックアップなしで続けます。",
+  },
+  en: {
+    intro: "Connect the FM-1 by USB. (Works in Chrome or Edge.)",
+    warn: "Do not unplug the USB cable while writing.",
+    samples: "Note: JIANT has no user samples. Felucca's user samples (USR1–3) are lost when you install it (that flash holds the songs now). Keep your original WAV files.",
+    dual: "Since 0.6.71 JIANT uses both of the FM-1's cores (experimental). It has passed every virtual test but has not been tried on a real unit yet. If your FM-1 freezes, restarts or clicks more than before, hold REC while switching it on to play on one core, and tell us on GitHub what MENU > ABOUT says (CORES 2, or CORES 1 and why).",
+    install: "Install", other: "日本語",
+    firstTitle: "Coming from another custom firmware? Return to official V15 first",
+    firstText: "Writing JIANT straight over another custom firmware (Felucca, baudgirl or any other) can leave the FM-1 unable to start. First return to official V15 with the button below (it also saves a complete backup), then install JIANT. If the FM-1 already runs official V15 or JIANT, go ahead.",
+    firstStock: "Return to official V15 first",
+    firstOk: "Before installing, the installer checks the connected FM-1's firmware by itself: it writes only over official V15 or JIANT.",
+    checking: "Checking the FM-1's firmware…",
+    otherfw: "This FM-1 runs a firmware that is neither official V15 nor JIANT: nothing was written. Return to official V15 first with the button below, then install again. Found: ",
+    editor: "Editor (after installing: edit sounds and sequences from the computer)",
+    verLabel: "Version:", verOld: "You can go back to an earlier version too (newest on top). Projects saved by a newer version may not open right in an older one: back them up with the editor first.", latest: "latest", manual: "Manual:",
+    direct: "Connect the USB cable directly to the computer. No probe or Transporter is needed.",
+    brick: "If an install fails and the FM-1 no longer starts, recovering it needs a Transporter:",
+    beta: "JIANT EAR is a development release; please report problems on GitHub. The author accepts no responsibility if your FM-1 is damaged or misbehaves because of this custom firmware. Use it at your own risk.",
+    back: "Get official FM-1 V15 from M-VAVE and select the unmodified FM-1.fwsc. The browser validates it locally; it is not sent to a server.",
+    stockTitle: "Return to official V15", stockFile: "Official FM-1.fwsc", stockGo: "Back up and return to official V15",
+    stockBackup: "Current music, saved music, sound banks and settings are saved first (not user samples). Older firmware needs an update for complete backups. To restore an archive later, reinstall JIANT and use the editor.",
+    stockRecovery: "Resume an interrupted update: I already saved a complete backup to this computer",
+    stockValid: "Official V15 verified", stockConfirm: "Has the complete backup file been saved to this computer? Continue to return to official V15. Official V15 cannot open JIANT music.",
+    stockNeedBackup: "An update loader cannot export a backup. Only select resume if you already saved a complete backup.",
+    stockUnsupported: "This firmware does not support complete backups. Install the current JIANT first.",
+    backup: "Saving complete backup ", stockError: "Cannot validate official firmware: ",
+    nomidi: "This browser cannot do it. Open the page in Chrome or Edge.", loadfail: "Could not load: ",
+    start: "Starting", verify: "Verifying", loader: "Switching to update mode", write: "Writing",
+    reboot: "Restarting", done: "Done", stopped: "Stopped. Replug the USB cable and press Install again.",
+    error: "Error: ",
+    denied: "MIDI (SysEx) access was not allowed. Allow MIDI in the site settings (address bar) and press Install again.",
+    blocked: "MIDI is blocked for this site (once its prompt was dismissed or refused, the browser stops asking). Tap the icon left of the address → Permissions (Site settings) → MIDI device control → Allow. Reload the page and press Install again.",
+    notfound: "FM-1 not found. Check the USB cable (a data cable), close other apps that use MIDI, and press Install again.",
+    model: "The connected device is not an FM-1.",
+    lost: "The USB connection was lost. Replug it and press Install again.",
+    noloader: "The FM-1 in update mode was not found. Replug the USB cable and press Install again (it stays in update mode until it is finished).",
+    noreturn: "The FM-1 did not come back. Power-cycle it.",
+    mismatch: "Written, but the FM-1 reports another version: ",
+    badpkg: "The file to install is damaged. Reload the page.",
+    leave: "Writing. Do not close the page.",
+    license: "GPL-3.0, no warranty. Source:",
+    n085Title: "Before you install 0.8.5",
+    n085What: "New in 0.8.5, DRUM-X octaves: in the centre octave (OCT 0) the kit plays as it always did. In the octaves above, the same sounds ratchet in time (+1 x2, +2 x4, +3 x8); below, they play with another touch: −1 SHORT (half the decay), −2 GHOST (short, softer, darker: ghost notes), −3 FLAM (a soft grace hit ~20 ms before the hit). Each sound of the kit keeps its own: a hi-hat ratchet does not repeat the kick on the same step.",
+    n085Risk: "Existing songs may sound different: MIDI notes outside the GM map (35–81) sent to a DRUM track, which played as their octave until now (for example 24, or 84 and up), now trigger those variations; keys with OCT moved no longer change the sound, they ratchet / play SHORT / GHOST / FLAM. Notes stored in the steps play as before.",
+    n085Keep: "To keep the old sound, move those notes to the centre octave (36–47, or the GM map 35–81) in your DAW or sequencer. Before installing, save a complete backup of your projects with the editor (Backup) or with Return to official V15 below.",
+    n085Confirm: "0.8.5 adds the DRUM-X octaves: drum notes outside the centre octave now play as ratchets / SHORT / GHOST / FLAM (existing songs may change). Have you saved a backup of your projects? OK installs it.",
+    sixTitle: "This version keeps 6 songs (8 before). Back up your projects before updating.",
+    sixText: "Songs 7 and 8 no longer open (that flash is kept for a drum sample bank). Before installing, move them into a free song among 1–6, or save a backup with the button below: it keeps every song. Restoring it later brings songs 1–6 back; the editor says songs 7 and 8 were not restored.",
+    sixBackup: "Back up now", sixNone: "No backup saved yet.", sixDone: "Backup saved: ", sixSaved: "Backup saved to this computer. You can install now.",
+    sixStock: "Official V15: there are no JIANT projects to back up.",
+    sixConfirm: "Install without a backup? Songs 7 and 8 will no longer open. OK continues without a backup.",
+  },
+};
+let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+const t = (k) => TEXT[lang][k];
+let lastKey = null, lastArg = "";
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  $("lang").textContent = t("other");
+  if (lastKey) $("status").textContent = t(lastKey) + lastArg;
+}
+$("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });
+applyLang();
+const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
+const say = (txt) => { lastKey = null; $("status").textContent = txt; };
+const log = (t) => { $("log").textContent += t + "\n"; };
+let image = null;
+const meta = {"version": "EAR-beta64", "product": "FM-1_909", "pkg": "../../firmware/felucca-EAR-beta64.fwsc", "versions": [{"version": "EAR-beta64", "pkg": "../../firmware/felucca-EAR-beta64.fwsc"}]};
+
+let writing = false, stock = null, stockFileEpoch = 0;
+const lockInstaller = (on) => { writing = on; $("ver").disabled = on; $("go").disabled = on || !image; $("stock-go").disabled = on || !stock; $("stock-file").disabled = on; $("stock-recovery").disabled = on; $("backup-go").disabled = on; };
+/* (V10.6p) backupFirst: Install asks for a backup saved here (or official V15: nothing to save) or a go without one */
+let backedUp = false;
+window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+
+/* (0.6.46) the version to install: the current one or one of the last few (make_site.py PREV_DIR) */
+const versions = meta.versions && meta.versions.length ? meta.versions : [{ version: meta.version, pkg: meta.pkg }];
+let loadEpoch = 0;
+function fillVersions() {
+  const sel = $("ver"), at = sel.selectedIndex;
+  sel.textContent = "";
+  versions.forEach((v, i) => { const o = document.createElement("option"); o.value = i;
+    o.textContent = i ? v.version : `${v.version} (${t("latest")})`; sel.appendChild(o); });
+  sel.selectedIndex = at > 0 ? at : 0;
+}
+async function loadVersion(i) {
+  const v = versions[i] || versions[0], epoch = ++loadEpoch;
+  image = null; $("go").disabled = true;
+  try {
+    const r = await fetch(v.pkg);
+    if (!r.ok) throw new Error(`${v.pkg}: HTTP ${r.status}`);
+    /* (JIANT EAR) a host that serves no .fwsc: the package as base64 text (web/ear/make_site.sh, .fwsc.b64.txt) */
+    const pkg = /\.b64\.txt$/.test(v.pkg) ? Uint8Array.from(atob((await r.text()).replace(/\s+/g, "")), (c) => c.charCodeAt(0))
+      : new Uint8Array(await r.arrayBuffer());
+    if (epoch !== loadEpoch) return;
+    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    image = logicalImage(pkg);
+    say(`JIANT EAR ${v.version}`);
+    $("go").disabled = writing;
+  } catch (e) { if (epoch === loadEpoch) sayK("loadfail", e.message); }
+}
+/* (0.8.5) a release's notice before it is written: 0.8.5 (the DRUM-X octaves change how some drum notes sound), on
+ * either installer (the preview's and web/STABLE's) whenever the version picked is 0.8.5; never on the landing page */
+function releaseNotice(version) {
+  return /^v?0\.8\.5(?![0-9])/.test(String(version)) ? "n085" : "";
+}
+const noticeOf = () => releaseNotice((versions[+$("ver").value] || versions[0]).version);
+const showNotice = () => { $("notice").hidden = !noticeOf(); };
+fillVersions();
+showNotice();
+$("lang").addEventListener("click", fillVersions);
+$("ver").addEventListener("change", () => { showNotice(); if (!writing) loadVersion(+$("ver").value); });
+(async () => {
+  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }
+  await loadVersion(0);
+})();
+/* (0.6.21) a report of a brick from another custom firmware; (0.6.62) the installer checks it itself (fwKind): it
+ * writes only over official V15 (FM-1_015) or JIANT (FM-1_9xx answering the editor's INFO as JIANT: its tag 0x4A, or
+ * an older JIANT's six tracks with a v0.x version); anything else is sent to Return to official V15 first */
+/* (0.6.70) MIDI refused: blocked for the site (the browser no longer asks: say where to allow it) or just dismissed */
+async function midiRefused(e) {
+  let state = "";
+  try { state = (await navigator.permissions.query({ name: "midi", sysex: true })).state; } catch (_) {}
+  log(`midi: ${e && e.name} ${state}`);
+  sayK(state === "denied" ? "blocked" : "denied");
+}
+function isJiantInfo(a) {
+  const z = a.indexOf(0); if (z < 0) return false;
+  const version = String.fromCharCode(...a.slice(0, z));
+  if (!/^(FELUCCA|JIANT) /i.test(version)) return false;
+  let pos = z + 1; const engines = a[pos]; pos += 5;
+  for (let i = 0; i < engines; i++) { const end = a.indexOf(0, pos); if (end < 0) return false; pos = end + 1; }
+  const ntrk = a[pos], ext = a.slice(pos + 1);
+  for (let i = 0; i + 2 < ext.length; i++) if (ext[i] === 0x4A && ext[i + 1] === 1 && ext[i + 2] === 1) return true;
+  return ntrk === 6 && /^(FELUCCA|JIANT) v0\./i.test(version);
+}
+async function fwKind(up) {
+  const dev = await up.find((id) => !/^ota-/i.test(id.model));
+  if (!dev) return { kind: "none" };
+  const text = dev.id.text;
+  if (text === "FM-1_015") { dev.link.close(); return { kind: "stock", text }; }
+  if (!/^FM-1_9\d\d$/.test(text)) { dev.link.close(); return { kind: "other", text }; }
+  const input = dev.link.input, output = dev.link.output; dev.link.close();
+  const link = new BackupConnection(input, output);
+  try { return isJiantInfo(await link.request([1, []], { timeout: 2000 })) ? { kind: "jiant", text } : { kind: "other", text }; }
+  catch (e) { return { kind: "other", text: text + " (no answer)" }; }
+  finally { link.close(); }
+}
+$("first-stock").addEventListener("click", () => { $("stock").open = true; $("stock").scrollIntoView({ behavior: "smooth" }); });
+
+$("go").addEventListener("click", async () => {
+  if (writing) return;
+  const nk = noticeOf();
+  if (nk && !confirm(t(nk + "Confirm"))) { $("notice").scrollIntoView({ behavior: "smooth" }); return; }
+  if (!backedUp && !confirm(t("sixConfirm"))) { $("six").scrollIntoView({ behavior: "smooth" }); return; }
+  lockInstaller(true);
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { await midiRefused(e); lockInstaller(false); return; }
+  try {
+    const up = new Updater(midi, log);
+    const total = 74 + 1167;
+    const step = (k, a) => {
+      log(`${k} ${a ?? ""}`);
+      if (k === "start") sayK("start");
+      if (k === "verify") { sayK("verify"); $("bar").value = (a / total) * 100; }
+      if (k === "loader") sayK("loader");
+      if (k === "write") { sayK("write"); $("bar").value = ((74 + a) / total) * 100; }
+      if (k === "reboot") sayK("reboot");
+      if (k === "done") { $("bar").value = 100; sayK("done"); }
+    };
+    const ota = await up.find((id) => /^ota-/i.test(id.model));
+    if (ota) {
+      ota.link.close();
+      sayK((await up.resume(image, step, meta.product)) ? "done" : "stopped");
+    } else {
+      sayK("checking");
+      const fw = await fwKind(up);
+      log(`firmware: ${fw.kind} ${fw.text || ""}`);
+      if (fw.kind === "none") { sayK("notfound"); lockInstaller(false); return; }
+      if (fw.kind === "other") { sayK("otherfw", fw.text); $("stock").open = true; lockInstaller(false); return; }
+      await up.install(image, meta.product, step);
+    }
+  } catch (e) {
+    if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+  }
+  lockInstaller(false);
+});
+
+$("stock-file").addEventListener("change", async () => {
+  const epoch = ++stockFileEpoch, file = $("stock-file").files[0]; stock = null; lockInstaller(false);
+  if (!file) return;
+  try {
+    if (file.size !== STOCK_V15_SIZE) throw new Error("FM-1 V15 / FM-1.fwsc");
+    const verified = await validateStockPackage(new Uint8Array(await file.arrayBuffer()));
+    if (epoch !== stockFileEpoch) return;
+    stock = verified; sayK("stockValid"); lockInstaller(false);
+  } catch (e) { if (epoch === stockFileEpoch) sayK("stockError", e.message); }
+});
+function saveArchive(archive) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(archive)], {type:"application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = `JIANT-backup-${new Date().toISOString().slice(0,10)}.json`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function archiveInfo(a) {
+  let pos = a.indexOf(0); if (pos < 0) throw new Error("Invalid INFO");
+  const version = String.fromCharCode(...a.slice(0,pos)); pos++;
+  const engines = a[pos]; pos += 5;
+  for (let i = 0; i < engines; i++) { const end = a.indexOf(0,pos); if (end < 0) throw new Error("Invalid INFO"); pos = end + 1; }
+  const ext = a.slice(pos + 1);
+  const supported = /^(FELUCCA|JIANT) /i.test(version) && ext[0] === 16 && ext[1] === 0x55 && ext[2] === 1 &&
+    ext[4] === 0x4d && ext[5] === 1 && ext[8] === 0x42 && ext[9] === 1 && (ext[10] & 1);
+  return {version,supported};
+}
+/* (V10.6p) the complete backup, before installing: the FM-1 as it runs now (an older JIANT lists its 8 songs: all kept) */
+$("backup-go").addEventListener("click", async () => {
+  if (writing) return;
+  lockInstaller(true);
+  let link = null;
+  try {
+    let midi;
+    try { midi = await navigator.requestMIDIAccess({sysex:true}); } catch (e) { await midiRefused(e); return; }
+    const up = new Updater(midi, log);
+    const device = await up.find(id => id.model === "FM-1");
+    if (!device) { sayK("notfound"); return; }
+    if (device.id.text === "FM-1_015") { device.link.close(); backedUp = true; $("backup-state").dataset.t = "sixStock"; applyLang(); return; }
+    const input = device.link.input, output = device.link.output; device.link.close();
+    link = new BackupConnection(input, output);
+    const info = archiveInfo(await link.request([1,[]]));
+    if (!info.supported) { sayK("stockUnsupported"); return; }
+    const archive = await captureBackup((r,o) => link.request(r,o), info.version,
+      (done,total) => sayK("backup", `${Math.round(done / Math.max(1,total) * 100)}%`));
+    saveArchive(archive); backedUp = true;
+    $("backup-state").dataset.t = "sixSaved"; applyLang();
+    sayK("sixDone", `${info.version} (${archive.objects.length})`);
+  } catch (e) {
+    if (e.code && TEXT[lang][e.code]) sayK(e.code,e.detail || ""); else sayK("error",e.message);
+    log(String(e.stack || e));
+  } finally { if (link) link.close(); lockInstaller(false); }
+});
+$("stock-go").addEventListener("click", async () => {
+  if (!stock || writing) return;
+  const selected = stock; lockInstaller(true);
+  let link = null;
+  try {
+    let midi;
+    try { midi = await navigator.requestMIDIAccess({sysex:true}); } catch (e) { await midiRefused(e); return; }
+    const up = new Updater(midi, log);
+    const step = (k, n) => { log(`${k} ${n ?? ""}`); if (["start","verify","loader","write","reboot","done"].includes(k)) sayK(k); if (k === "done") $("bar").value = 100; };
+    const loader = await up.find(id => id.model === "ota-FM-1");
+    if (loader) {
+      loader.link.close();
+      if (!$("stock-recovery").checked) { sayK("stockNeedBackup"); return; }
+      if (!confirm(t("stockConfirm"))) return;
+      sayK(await up.resume(selected.image, step, selected.product) ? "done" : "stopped");
+    } else {
+      const device = await up.find(id => id.model === "FM-1");
+      if (!device) { sayK("notfound"); return; }
+      const input = device.link.input, output = device.link.output; device.link.close();
+      link = new BackupConnection(input, output);
+      const info = archiveInfo(await link.request([1,[]]));
+      if (!info.supported) { sayK("stockUnsupported"); return; }
+      const archive = await captureBackup((r,o) => link.request(r,o), info.version,
+        (done,total) => sayK("backup", `${Math.round(done / Math.max(1,total) * 100)}%`));
+      saveArchive(archive); link.close(); link = null;
+      if (!confirm(t("stockConfirm"))) return;
+      await up.install(selected.image, selected.product, step);
+    }
+  } catch (e) {
+    if (e.code && TEXT[lang][e.code]) sayK(e.code,e.detail || ""); else sayK("error",e.message);
+    log(String(e.stack || e));
+  } finally { if (link) link.close(); lockInstaller(false); }
+});
+</script>
+</body>
+</html>

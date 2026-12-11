@@ -1,0 +1,2 @@
+﻿Upstream: https://github.com/illuminus5/skiff @ 392c1dfab4d8d2700e0d24f1ef61cc071d2529ab
+Cloned 2026-11-30 for the FM13DS 3DS port, unchanged; trimmed to what the port builds from and the licence files.

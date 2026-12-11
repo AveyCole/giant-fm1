@@ -1,0 +1,30 @@
+{
+  "V10.60-43b8ea8": {
+    "edition": "",
+    "status": "stable"
+  },
+  "V10.61-6c48e2a-preview": {
+    "edition": "BETA",
+    "status": "beta"
+  },
+  "V10.7.48": {
+    "edition": "V10.7.48",
+    "status": "stable"
+  },
+  "V10.7.50": {
+    "edition": "V10.7.50",
+    "status": "stable"
+  },
+  "V10.7.51": {
+    "edition": "V10.7.51",
+    "status": "stable"
+  },
+  "V10.7.52": {
+    "edition": "V10.7.52",
+    "status": "stable"
+  },
+  "V10.7.53": {
+    "edition": "V10.7.53",
+    "status": "stable"
+  }
+}

@@ -1,0 +1,517 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script defer src="analytics.js"></script>
+<script defer src="site-nav.js"></script>
+<script defer src="studio-preview.js"></script>
+<script defer src="panel-guide.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Felucca [Salt] Studio — FM-1 Installer</title>
+<style>
+  :root { --bg: #fff; --fg: #000; --dim: #777; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #000; --fg: #fff; --dim: #888; }
+  }
+  :root[data-theme="dark"] { --bg: #000; --fg: #fff; --dim: #888; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 24px; font-weight: 600; margin: 0 0 24px; }
+  .lang { float: right; font-size: 13px; color: var(--dim); cursor: pointer; text-decoration: underline; background: none; padding: 0; color: var(--dim); }
+  p { margin: 0 0 16px; }
+  button { font: inherit; background: var(--fg); color: var(--bg); border: 0; padding: 8px 20px; cursor: pointer; }
+  button:disabled { opacity: .3; cursor: default; }
+  #status { margin-top: 16px; min-height: 1.6em; }
+  .small { color: var(--dim); font-size: 13px; }
+  progress { width: 100%; height: 4px; margin-top: 16px; }
+  pre { color: var(--dim); font-size: 12px; white-space: pre-wrap; margin-top: 16px; }
+  #install-progress { scroll-margin-top: 20px; margin-top: 24px; padding: 16px 0; border-top: 1px solid var(--line, var(--dim)); }
+  #install-progress:focus { outline: none; }
+  #install-progress > summary { cursor: pointer; }
+  #install-progress > summary h2 { display: inline; font-size: 18px; margin: 0; }
+  #install-progress[open] > summary { margin-bottom: 12px; }
+  #log { max-height: 20rem; overflow: auto; overflow-wrap: anywhere; }
+  .features { margin: 28px 0; border-top: 1px solid var(--dim); padding-top: 20px; }
+  .features h2 { font-size: 20px; margin: 0 0 12px; }
+  .features ul { padding-left: 22px; margin: 0; }
+  .features li { margin-bottom: 12px; }
+</style>
+<link rel="stylesheet" href="skin.css">
+<link rel="stylesheet" href="interface.css">
+<link rel="stylesheet" href="fonts.css">
+<script src="locales.js"></script>
+<script src="i18n.js"></script>
+<script src="skin.js"></script>
+</head>
+<body class="installer-page">
+<main id="page-top" tabindex="-1">
+  <div class="masthead"><div class="brand-row">
+    <div><div class="eyebrow"><span data-i18n="site.fm_1_custom_firmware">FM-1 / Custom firmware</span></div><h1><a class="brand-home" href="../installer/#page-top">Felucca <em>[Salt]</em></a></h1><p class="tagline"><span data-i18n="site.small_instrument_big_possibilities">SMALL INSTRUMENT. BIG POSSIBILITIES.</span></p></div>
+    <nav class="site-nav" aria-label="Main navigation" data-i18n-aria-label="nav.label"><a href="#install" data-nav="install" data-i18n="nav.install" aria-current="page">Install</a><a href="#fm1-guide" data-nav="manual" data-i18n="nav.manual">Manual</a><a href="../editor/" data-nav="studio" data-i18n="nav.studio">Studio</a><a href="#themes" data-nav="themes" data-i18n="nav.themes">Themes</a><a href="#features" data-nav="features" data-i18n="nav.features">Features</a></nav>
+    <div class="brand-links"><button class="lang" id="lang"></button></div>
+  </div>
+  <div class="appearance" data-appearance aria-label="Website appearance" data-i18n-aria-label="site.website_appearance"></div>
+  </div>
+  <div class="install-console">
+  <div class="installer-hero" id="install">
+    <div><h2><span data-i18n="site.a_little_synth">A little synth.</span><br><span data-i18n="site.a_bigger_playground">A bigger playground.</span></h2><p><span data-i18n="site.play_a_sound_in_your_browser_or_connect_your_fm_1_a_hands_on_edi">Play a sound in your browser or connect your FM-1. A hands-on editor, expressive MIDI, and twelve looks to make it yours.</span></p>
+      <div class="hero-actions">
+        <div class="install-action"><button id="go" disabled data-t="install"></button><p class="small" id="release"></p><p class="stock-restore-link"><a href="restore-stock/">Restore original M-VAVE firmware</a></p></div>
+        <a class="hero-link" href="../editor/"><span data-i18n="site.open_studio">Open Studio ↗</span></a>
+      </div>
+      <p class="small beta-notice" data-t="beta" style="white-space:pre-line"></p>
+    </div>
+    <div class="hero-instrument"><svg viewBox="0 0 640 410" role="img" aria-labelledby="fm1-wire-title fm1-wire-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="fm1-wire-title" data-i18n="ui.wireTitle">FM-1 synthesizer wireframe</title>
+<desc id="fm1-wire-desc" data-i18n="ui.wireDesc">The FM-1's rounded enclosure, eight rotary controls, central screen, twelve function buttons, octave buttons, and 27 touch keys.</desc>
+<defs>
+ <g id="fm1-knob"><circle r="13"/><ellipse cy="3" rx="16" ry="15" opacity=".35"/><path d="M0 -10v7" stroke-width="2.5"/></g>
+ <g id="fm1-key"><rect width="24" height="49" rx="12"/><path d="M12 12v24" opacity=".65" stroke-width="2.5"/></g>
+
+ <g id="fm1-product-knob" class="product-knob"><ellipse cy="3" rx="16" ry="15" fill="#111" opacity=".45" stroke="none"/><circle r="13" fill="url(#fm1-knob-shade)" stroke="#111"/><path d="M0 -10v7" stroke="#ddd" stroke-width="2.5"/></g>
+ <g id="fm1-product-key"><rect class="product-button" width="24" height="49" rx="12"/><path d="M12 12v24" opacity=".7" stroke-width="2.5"/></g>
+ <linearGradient id="fm1-knob-shade" x2=".2" y2="1"><stop stop-color="#525453"/><stop offset=".55" stop-color="#242625"/><stop offset="1" stop-color="#111312"/></linearGradient>
+ <linearGradient id="fm1-body-sheen" x2=".4" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient>
+</defs>
+<g class="hero-wire">
+<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+ <path class="wire-secondary" d="M40 101v257q0 27 30 27h500q30 0 30-27V101M46 364q10 10 26 10h497q15 0 24-10"/>
+ <rect x="40" y="55" width="560" height="320" rx="30"/>
+ <rect x="52" y="67" width="536" height="296" rx="23" class="wire-secondary"/>
+ <g class="wire-secondary" stroke-dasharray="2 6"><path d="M28 55H613M28 375H613M40 40V393M600 40V393"/></g>
+ <g><use href="#fm1-knob" x="87" y="105"/><use href="#fm1-knob" x="146" y="105"/><use href="#fm1-knob" x="87" y="161"/><use href="#fm1-knob" x="146" y="161"/>
+ <use href="#fm1-knob" x="358" y="105"/><use href="#fm1-knob" x="421" y="105"/><use href="#fm1-knob" x="484" y="105"/><use href="#fm1-knob" x="547" y="105"/></g>
+ <rect x="185" y="78" width="133" height="131" rx="17"/>
+ <rect x="199" y="93" width="105" height="99" rx="3" class="wire-secondary"/>
+ <g class="wire-display"><path d="M208 164l7-8 5 10 7-3 4-13 6 17 5-4 5 0 5-10 6 14 7-5 5-11 6 17 5-8 5 4 6-5"/><path class="wire-secondary" d="M208 125h87M208 175h87M233 132v11m23-11v11m23-11v11"/></g>
+ <rect x="72" y="197" width="90" height="27" rx="6"/>
+ <rect x="77" y="202" width="34" height="16" rx="3"/><rect x="119" y="202" width="37" height="16" rx="3"/>
+ <rect x="337" y="142" width="230" height="81" rx="12"/>
+ <rect x="60" y="240" width="520" height="117" rx="20"/>
+
+<rect x="346" y="151" width="29" height="27" rx="5"/>
+<rect x="382" y="151" width="29" height="27" rx="5"/>
+<rect x="418" y="151" width="29" height="27" rx="5"/>
+<rect x="454" y="151" width="29" height="27" rx="5"/>
+<rect x="490" y="151" width="29" height="27" rx="5"/>
+<rect x="526" y="151" width="29" height="27" rx="5"/>
+<rect x="346" y="185" width="29" height="27" rx="5"/>
+<rect x="382" y="185" width="29" height="27" rx="5"/>
+<rect x="418" y="185" width="29" height="27" rx="5"/>
+<rect x="454" y="185" width="29" height="27" rx="5"/>
+<rect x="490" y="185" width="29" height="27" rx="5"/>
+<rect x="526" y="185" width="29" height="27" rx="5"/>
+<use href="#fm1-key" x="68" y="302"/>
+<use href="#fm1-key" x="100" y="302"/>
+<use href="#fm1-key" x="132" y="302"/>
+<use href="#fm1-key" x="164" y="302"/>
+<use href="#fm1-key" x="196" y="302"/>
+<use href="#fm1-key" x="228" y="302"/>
+<use href="#fm1-key" x="260" y="302"/>
+<use href="#fm1-key" x="292" y="302"/>
+<use href="#fm1-key" x="324" y="302"/>
+<use href="#fm1-key" x="356" y="302"/>
+<use href="#fm1-key" x="388" y="302"/>
+<use href="#fm1-key" x="420" y="302"/>
+<use href="#fm1-key" x="452" y="302"/>
+<use href="#fm1-key" x="484" y="302"/>
+<use href="#fm1-key" x="516" y="302"/>
+<use href="#fm1-key" x="548" y="302"/>
+<use href="#fm1-key" x="84" y="248"/>
+<use href="#fm1-key" x="116" y="248"/>
+<use href="#fm1-key" x="148" y="248"/>
+<use href="#fm1-key" x="212" y="248"/>
+<use href="#fm1-key" x="244" y="248"/>
+<use href="#fm1-key" x="308" y="248"/>
+<use href="#fm1-key" x="340" y="248"/>
+<use href="#fm1-key" x="372" y="248"/>
+<use href="#fm1-key" x="436" y="248"/>
+<use href="#fm1-key" x="468" y="248"/>
+<use href="#fm1-key" x="532" y="248"/>
+</g><g fill="currentColor" font-size="7" text-anchor="middle">
+<text x="87" y="81">MASTER</text>
+<text x="146" y="81">SELECT</text>
+<text x="87" y="139">PRESETS</text>
+<text x="146" y="139">ALGORITHM</text>
+<text x="358" y="81">KNOB 1</text>
+<text x="421" y="81">KNOB 2</text>
+<text x="484" y="81">KNOB 3</text>
+<text x="547" y="81">KNOB 4</text>
+<text x="94" y="213">OCT−</text>
+<text x="138" y="213">OCT+</text>
+<text x="251" y="115">FELUCCA [SALT]</text>
+<text x="251" y="187">STUDIO</text>
+<text x="360" y="168" font-size="6">FX</text>
+<text x="396" y="168" font-size="6">SCL</text>
+<text x="432" y="168" font-size="6">ENV</text>
+<text x="468" y="168" font-size="6">LFO</text>
+<text x="504" y="168" font-size="6">EDIT</text>
+<text x="540" y="168" font-size="6">GLO</text>
+<text x="360" y="202" font-size="6">HOME</text>
+<text x="396" y="202" font-size="6">SAVE</text>
+<text x="432" y="202" font-size="6">ARP</text>
+<text x="468" y="202" font-size="6">SEQ</text>
+<text x="504" y="202" font-size="6">PLAY</text>
+<text x="540" y="202" font-size="6">REC</text>
+</g></g>
+<g class="hero-product" aria-hidden="true">
+<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+ <path class="product-detail" d="M40 101v257q0 27 30 27h500q30 0 30-27V101M46 364q10 10 26 10h497q15 0 24-10"/>
+ <rect class="product-body" x="40" y="55" width="560" height="320" rx="30"/>
+ <rect fill="url(#fm1-body-sheen)" stroke-opacity=".3" x="52" y="67" width="536" height="296" rx="23" class="product-detail"/>
+
+ <g><use href="#fm1-product-knob" x="87" y="105"/><use href="#fm1-product-knob" x="146" y="105"/><use href="#fm1-product-knob" x="87" y="161"/><use href="#fm1-product-knob" x="146" y="161"/>
+ <use href="#fm1-product-knob" x="358" y="105"/><use href="#fm1-product-knob" x="421" y="105"/><use href="#fm1-product-knob" x="484" y="105"/><use href="#fm1-product-knob" x="547" y="105"/></g>
+ <rect class="product-bezel" x="185" y="78" width="133" height="131" rx="17"/>
+ <rect x="199" y="93" width="105" height="99" rx="3" class="product-screen"/>
+ <g class="product-display"><path d="M208 164l7-8 5 10 7-3 4-13 6 17 5-4 5 0 5-10 6 14 7-5 5-11 6 17 5-8 5 4 6-5"/><path class="product-detail" d="M208 125h87M208 175h87M233 132v11m23-11v11m23-11v11"/></g>
+ <rect class="product-rubber" x="72" y="197" width="90" height="27" rx="6"/>
+ <rect class="product-button" x="77" y="202" width="34" height="16" rx="3"/><rect class="product-button" x="119" y="202" width="37" height="16" rx="3"/>
+ <rect class="product-rubber" x="337" y="142" width="230" height="81" rx="12"/>
+ <rect class="product-rubber" x="60" y="240" width="520" height="117" rx="20"/>
+
+<rect class="product-button" x="346" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="382" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="418" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="454" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="490" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="526" y="151" width="29" height="27" rx="5"/>
+<rect class="product-button" x="346" y="185" width="29" height="27" rx="5"/>
+<rect class="product-button" x="382" y="185" width="29" height="27" rx="5"/>
+<rect class="product-button" x="418" y="185" width="29" height="27" rx="5"/>
+<rect class="product-button" x="454" y="185" width="29" height="27" rx="5"/>
+<rect class="product-button" x="490" y="185" width="29" height="27" rx="5"/>
+<rect class="product-button" x="526" y="185" width="29" height="27" rx="5"/>
+<use class="product-control-ink" href="#fm1-product-key" x="68" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="100" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="132" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="164" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="196" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="228" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="260" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="292" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="324" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="356" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="388" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="420" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="452" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="484" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="516" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="548" y="302"/>
+<use class="product-control-ink" href="#fm1-product-key" x="84" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="116" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="148" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="212" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="244" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="308" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="340" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="372" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="436" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="468" y="248"/>
+<use class="product-control-ink" href="#fm1-product-key" x="532" y="248"/>
+</g><g class="product-labels" fill="currentColor" font-size="7" text-anchor="middle">
+<text x="87" y="81">MASTER</text>
+<text x="146" y="81">SELECT</text>
+<text x="87" y="139">PRESETS</text>
+<text x="146" y="139">ALGORITHM</text>
+<text x="358" y="81">KNOB 1</text>
+<text x="421" y="81">KNOB 2</text>
+<text x="484" y="81">KNOB 3</text>
+<text x="547" y="81">KNOB 4</text>
+<text class="product-control-ink" x="94" y="213">OCT−</text>
+<text class="product-control-ink" x="138" y="213">OCT+</text>
+<text class="product-screen-label" x="251" y="115">FELUCCA [SALT]</text>
+<text class="product-screen-label" x="251" y="187">STUDIO</text>
+<text class="product-control-ink" x="360" y="168" font-size="6">FX</text>
+<text class="product-control-ink" x="396" y="168" font-size="6">SCL</text>
+<text class="product-control-ink" x="432" y="168" font-size="6">ENV</text>
+<text class="product-control-ink" x="468" y="168" font-size="6">LFO</text>
+<text class="product-control-ink" x="504" y="168" font-size="6">EDIT</text>
+<text class="product-control-ink" x="540" y="168" font-size="6">GLO</text>
+<text class="product-control-ink" x="360" y="202" font-size="6">HOME</text>
+<text class="product-control-ink" x="396" y="202" font-size="6">SAVE</text>
+<text class="product-control-ink" x="432" y="202" font-size="6">ARP</text>
+<text class="product-control-ink" x="468" y="202" font-size="6">SEQ</text>
+<text class="product-control-ink" x="504" y="202" font-size="6">PLAY</text>
+<text class="product-control-ink" x="540" y="202" font-size="6">REC</text>
+</g></g></svg></div>
+  </div>
+  <p><strong data-t="installIntro"></strong></p>
+  <p data-t="intro"></p>
+  <p data-t="warn"></p>
+  <p class="small" data-t="direct"></p>
+  <p class="small"><span data-t="brick"></span>
+    <a href="https://github.com/kurogedelic/FM-1-transporter" target="_blank" rel="noopener" style="color:inherit">FM-1-transporter</a></p>
+  <p class="small" data-t="back"></p>
+  <p class="small"><a href="https://www.m-vave.com/download" target="_blank" rel="noopener" style="color:inherit">www.m-vave.com/download</a></p>
+  <details id="install-progress" tabindex="-1">
+    <summary><h2 data-t="progress">Install Progress</h2></summary>
+    <progress id="bar" max="100" value="0" aria-label="Installation progress" data-i18n-aria-label="installer.progress"></progress>
+    <p id="status" role="status"></p>
+    <pre id="log"></pre>
+    <p id="install-retry" hidden><button type="button" id="retry" data-t="retry">Try Again</button></p>
+    <p id="studio-handoff" hidden><a class="hero-link" href="../editor/#sound" data-t="editStudio">Edit in Studio</a></p>
+  </details>
+  <section class="panel-guide" id="fm1-guide" data-section="knobs" aria-labelledby="panel-heading">
+    <div class="panel-heading"><div><h2 id="panel-heading"><span data-i18n="guide.title">Meet your new custom FM-1 controls...</span></h2></div></div>
+    <p class="panel-intro"><span data-i18n="guide.intro">Choose a group to highlight the controls and learn what they do.</span></p>
+    <div class="panel-sections" role="group" data-i18n-aria-label="guide.groups" aria-label="Control groups"><button type="button" data-guide-section="knobs" aria-pressed="true" aria-controls="panel-info-knobs"><span class="panel-step" aria-hidden="true">01</span><span data-i18n="guide.knobs">Knobs</span></button><button type="button" data-guide-section="pages" aria-pressed="false" aria-controls="panel-info-pages"><span class="panel-step" aria-hidden="true">02</span><span data-i18n="guide.pages">Sound pages</span></button><button type="button" data-guide-section="transport" aria-pressed="false" aria-controls="panel-info-transport"><span class="panel-step" aria-hidden="true">03</span><span data-i18n="guide.transport">Play &amp; record</span></button><button type="button" data-guide-section="keys" aria-pressed="false" aria-controls="panel-info-keys"><span class="panel-step" aria-hidden="true">04</span><span data-i18n="guide.keys">Keys &amp; octaves</span></button><button type="button" data-guide-section="layers" aria-pressed="false" aria-controls="panel-info-layers"><span class="panel-step" aria-hidden="true">05</span><span data-i18n="guide.layers">Quick layers</span></button><button type="button" data-guide-section="held" aria-pressed="false" aria-controls="panel-info-held"><span class="panel-step" aria-hidden="true">06</span><span data-i18n="guide.held">Hold shortcuts</span></button></div>
+    <div class="panel-explorer"><div class="panel-art"><svg class="panel-illustration" viewBox="25 48 590 342" role="img" aria-labelledby="panel-guide-title" xmlns="http://www.w3.org/2000/svg"><title id="panel-guide-title" data-i18n="guide.illustration">Illustrated FM-1 control panel</title><defs>
+ <g id="guide-knob"><circle r="13"/><ellipse cy="3" rx="16" ry="15" opacity=".35"/><path d="M0 -10v7" stroke-width="2.5"/></g>
+ <g id="guide-key"><rect width="24" height="49" rx="12"/><path d="M12 12v24" opacity=".65" stroke-width="2.5"/></g>
+
+ <g id="guide-panel-knob" class="panel-knob"><ellipse cy="3" rx="16" ry="15" fill="#111" opacity=".45" stroke="none"/><circle r="13" fill="url(#guide-knob-shade)" stroke="#111"/><path d="M0 -10v7" stroke="#ddd" stroke-width="2.5"/></g>
+ <g id="guide-panel-key"><rect class="panel-button" width="24" height="49" rx="12"/><path d="M12 12v24" opacity=".7" stroke-width="2.5"/></g>
+ <linearGradient id="guide-knob-shade" x2=".2" y2="1"><stop stop-color="#525453"/><stop offset=".55" stop-color="#242625"/><stop offset="1" stop-color="#111312"/></linearGradient>
+ <linearGradient id="guide-body-sheen" x2=".4" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient>
+</defs><g class="panel-device">
+<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+ <path class="panel-detail" d="M40 101v257q0 27 30 27h500q30 0 30-27V101M46 364q10 10 26 10h497q15 0 24-10"/>
+ <rect class="panel-body" x="40" y="55" width="560" height="320" rx="30"/>
+ <rect fill="url(#guide-body-sheen)" stroke-opacity=".3" x="52" y="67" width="536" height="296" rx="23" class="panel-detail"/>
+
+ <g><use href="#guide-panel-knob" x="87" y="105"/><use href="#guide-panel-knob" x="146" y="105"/><use href="#guide-panel-knob" x="87" y="161"/><use href="#guide-panel-knob" x="146" y="161"/>
+ <use href="#guide-panel-knob" x="358" y="105"/><use href="#guide-panel-knob" x="421" y="105"/><use href="#guide-panel-knob" x="484" y="105"/><use href="#guide-panel-knob" x="547" y="105"/></g>
+ <rect class="panel-bezel" x="185" y="78" width="133" height="131" rx="17"/>
+ <rect x="199" y="93" width="105" height="99" rx="3" class="panel-screen"/>
+ <g class="panel-display"><path d="M208 164l7-8 5 10 7-3 4-13 6 17 5-4 5 0 5-10 6 14 7-5 5-11 6 17 5-8 5 4 6-5"/><path class="panel-detail" d="M208 125h87M208 175h87M233 132v11m23-11v11m23-11v11"/></g>
+ <rect class="panel-rubber" x="72" y="197" width="90" height="27" rx="6"/>
+ <rect class="panel-button" x="77" y="202" width="34" height="16" rx="3"/><rect class="panel-button" x="119" y="202" width="37" height="16" rx="3"/>
+ <rect class="panel-rubber" x="337" y="142" width="230" height="81" rx="12"/>
+ <rect class="panel-rubber" x="60" y="240" width="520" height="117" rx="20"/>
+
+<rect class="panel-button" x="346" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="382" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="418" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="454" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="490" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="526" y="151" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="346" y="185" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="382" y="185" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="418" y="185" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="454" y="185" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="490" y="185" width="29" height="27" rx="5"/>
+<rect class="panel-button" x="526" y="185" width="29" height="27" rx="5"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="68" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="100" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="132" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="164" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="196" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="228" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="260" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="292" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="324" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="356" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="388" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="420" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="452" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="484" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="516" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="548" y="302"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="84" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="116" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="148" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="212" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="244" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="308" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="340" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="372" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="436" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="468" y="248"/>
+<use class="panel-control-ink" href="#guide-panel-key" x="532" y="248"/>
+</g><g class="panel-labels" fill="currentColor" font-size="7" text-anchor="middle">
+<text x="87" y="81">MASTER</text>
+<text x="146" y="81">SELECT</text>
+<text x="87" y="139">PRESETS</text>
+<text x="146" y="139">ALGORITHM</text>
+<text x="358" y="81">KNOB 1</text>
+<text x="421" y="81">KNOB 2</text>
+<text x="484" y="81">KNOB 3</text>
+<text x="547" y="81">KNOB 4</text>
+<text class="panel-control-ink" x="94" y="213">OCT−</text>
+<text class="panel-control-ink" x="138" y="213">OCT+</text>
+<text class="panel-screen-label" x="251" y="115">FELUCCA [SALT]</text>
+<text class="panel-screen-label" x="251" y="187">STUDIO</text>
+<text class="panel-control-ink" x="360" y="168" font-size="6">FX</text>
+<text class="panel-control-ink" x="396" y="168" font-size="6">SCL</text>
+<text class="panel-control-ink" x="432" y="168" font-size="6">ENV</text>
+<text class="panel-control-ink" x="468" y="168" font-size="6">LFO</text>
+<text class="panel-control-ink" x="504" y="168" font-size="6">EDIT</text>
+<text class="panel-control-ink" x="540" y="168" font-size="6">GLO</text>
+<text class="panel-control-ink" x="360" y="202" font-size="6">HOME</text>
+<text class="panel-control-ink" x="396" y="202" font-size="6">SAVE</text>
+<text class="panel-control-ink" x="432" y="202" font-size="6">ARP</text>
+<text class="panel-control-ink" x="468" y="202" font-size="6">SEQ</text>
+<text class="panel-control-ink" x="504" y="202" font-size="6">PLAY</text>
+<text class="panel-control-ink" x="540" y="202" font-size="6">REC</text>
+</g></g><g class="panel-highlight" data-guide-highlight="knobs"><circle cx="87" cy="105" r="20"/><circle cx="146" cy="105" r="20"/><circle cx="87" cy="161" r="20"/><circle cx="146" cy="161" r="20"/><circle cx="358" cy="105" r="20"/><circle cx="421" cy="105" r="20"/><circle cx="484" cy="105" r="20"/><circle cx="547" cy="105" r="20"/></g><g class="panel-highlight" data-guide-highlight="pages"><rect x="343" y="148" width="35" height="33" rx="8"/><rect x="379" y="148" width="35" height="33" rx="8"/><rect x="415" y="148" width="35" height="33" rx="8"/><rect x="451" y="148" width="35" height="33" rx="8"/><rect x="487" y="148" width="35" height="33" rx="8"/><rect x="523" y="148" width="35" height="33" rx="8"/></g><g class="panel-highlight" data-guide-highlight="transport"><rect x="343" y="182" width="35" height="33" rx="8"/><rect x="379" y="182" width="35" height="33" rx="8"/><rect x="415" y="182" width="35" height="33" rx="8"/><rect x="451" y="182" width="35" height="33" rx="8"/><rect x="487" y="182" width="35" height="33" rx="8"/><rect x="523" y="182" width="35" height="33" rx="8"/></g><g class="panel-highlight" data-guide-highlight="keys"><rect x="57" y="237" width="526" height="123" rx="23"/><rect x="69" y="194" width="96" height="33" rx="9"/></g><g class="panel-highlight" data-guide-highlight="layers"><rect x="343" y="148" width="35" height="33" rx="8"/><rect x="379" y="148" width="35" height="33" rx="8"/><rect x="487" y="148" width="35" height="33" rx="8"/><rect x="523" y="148" width="35" height="33" rx="8"/></g><g class="panel-highlight" data-guide-highlight="held"><rect x="343" y="182" width="35" height="33" rx="8"/><rect x="379" y="182" width="35" height="33" rx="8"/><rect x="451" y="182" width="35" height="33" rx="8"/></g></svg></div><div class="panel-information"><div class="panel-info" id="panel-info-knobs" data-guide-panel="knobs"><h3><span data-i18n="guide.knobs">Knobs</span></h3><dl><div><dt>MASTER</dt><dd><span data-i18n="guide.volume">Master volume</span></dd></div><div><dt>SELECT</dt><dd><span data-i18n="guide.bpm">Tempo (BPM)</span></dd></div><div><dt>PRESETS</dt><dd><span data-i18n="guide.sound">Choose the track’s sound</span></dd></div><div><dt>ALGORITHM</dt><dd><span data-i18n="guide.track">Select track T1–T4</span></dd></div><div><dt>KNOB 1–4</dt><dd><span data-i18n="guide.columns">Edit the four columns on the current page</span></dd></div></dl></div><div class="panel-info" id="panel-info-pages" data-guide-panel="pages" hidden><h3><span data-i18n="guide.pages">Sound pages</span></h3><p class="panel-hint"><span data-i18n="guide.pagesHint">Press a page button again to move to its next page.</span></p><dl><div><dt>FX</dt><dd><span data-i18n="guide.effects">Effects</span></dd></div><div><dt>SCL</dt><dd><span data-i18n="guide.scale">Scale and chords</span></dd></div><div><dt>ENV</dt><dd><span data-i18n="guide.envelope">Envelope</span></dd></div><div><dt>LFO</dt><dd><span data-i18n="guide.modulation">LFO and modulation matrix</span></dd></div><div><dt>EDIT</dt><dd><span data-i18n="guide.engine">Synth engine</span></dd></div><div><dt>GLO</dt><dd><span data-i18n="guide.mixer">Mixer and global settings</span></dd></div></dl></div><div class="panel-info" id="panel-info-transport" data-guide-panel="transport" hidden><h3><span data-i18n="guide.transport">Play &amp; record</span></h3><dl><div><dt>HOME</dt><dd><span data-i18n="guide.home">Return to the home screen</span></dd></div><div><dt>SAVE</dt><dd><span data-i18n="guide.save">Save and load sounds or projects</span></dd></div><div><dt>ARP</dt><dd><span data-i18n="guide.arp">Arpeggiator</span></dd></div><div><dt>SEQ</dt><dd><span data-i18n="guide.seq">Sequencer</span></dd></div><div><dt>PLAY</dt><dd><span data-i18n="guide.play">Start or stop all four tracks</span></dd></div><div><dt>REC</dt><dd><span data-i18n="guide.record">Arm the selected track for recording, on any page</span></dd></div></dl></div><div class="panel-info" id="panel-info-keys" data-guide-panel="keys" hidden><h3><span data-i18n="guide.keys">Keys &amp; octaves</span></h3><dl><div><dt>F3–G5</dt><dd><span data-i18n="guide.range">27 touch keys play the selected track</span></dd></div><div><dt>OCT− / OCT+</dt><dd><span data-i18n="guide.octave">Shift down or up one octave</span></dd></div><div><dt>OCT− + OCT+</dt><dd><span data-i18n="guide.reset">Press both to reset the octave</span></dd></div><div><dt>OCT+</dt><dd><span data-i18n="guide.confirm">Confirm an action in dialogs and menus</span></dd></div><div><dt>OCT−</dt><dd><span data-i18n="guide.back">Go back in dialogs and menus</span></dd></div></dl></div><div class="panel-info" id="panel-info-layers" data-guide-panel="layers" hidden><h3><span data-i18n="guide.layers">Quick layers</span></h3><p class="panel-hint"><span data-i18n="guide.holdHint">Hold the labeled button to access these shortcuts.</span></p><dl><div><dt>FX</dt><dd><span data-i18n="guide.fxLayer">Repeat, reverse, filter sweeps, tape stop, freeze and harmonizer. Black keys mute tracks.</span></dd></div><div><dt>GLO</dt><dd><span data-i18n="guide.gloLayer">Mute, solo and tap tempo; KNOB 1–4 control track levels.</span></dd></div><div><dt>SCL</dt><dd><span data-i18n="guide.sclLayer">Press a key to set the root; choose a scale or chord keys.</span></dd></div><div><dt>EDIT</dt><dd><span data-i18n="guide.editLayer">Press a white key to choose the synth engine.</span></dd></div></dl></div><div class="panel-info" id="panel-info-held" data-guide-panel="held" hidden><h3><span data-i18n="guide.held">Hold shortcuts</span></h3><p class="panel-hint"><span data-i18n="guide.holdHint">Hold the labeled button to access these shortcuts.</span></p><dl><div><dt>SAVE</dt><dd><span data-i18n="guide.undo">Undo; hold again to redo</span></dd></div><div><dt>HOME</dt><dd><span data-i18n="guide.menu">Open the menu</span></dd></div><div><dt>SEQ</dt><dd><span data-i18n="guide.song">Open SONG to chain patterns A–D</span></dd></div></dl></div></div></div>
+  </section>
+  <section class="studio-gallery-section" id="themes">
+    <p><a class="hero-link studio-gallery-link" href="../editor/"><span data-i18n="site.open_studiox">Open Studio →</span><span class="studio-gallery-subtitle" data-t="editor"></span></a></p>
+    <div class="screenshot-gallery" aria-label="Editor screenshots" data-i18n-aria-label="site.editor_screenshots">
+      <figure><a href="../editor/?theme=stage&amp;mode=dark"><img src="screenshots/stage.jpg" width="1440" height="1100" loading="lazy" alt="Stage Red editor with wood sides, red keyboard surround, and a live oscilloscope" data-i18n-alt="site.stage_red_editor_with_wood_sides_red_keyboard_surround_and_a_liv"></a><figcaption><span data-i18n="site.stage_red_browser_synth">Stage Red · Browser synth</span> &amp; <span data-i18n="site.oscilloscopex">oscilloscope</span></figcaption></figure>
+      <figure><a href="../editor/?theme=matrix&amp;mode=dark"><img src="screenshots/matrix.jpg" width="1440" height="1100" loading="lazy" alt="Matrix editor theme with green illuminated controls" data-i18n-alt="site.matrix_editor_theme_with_green_illuminated_controls"></a><figcaption><span data-i18n="site.matrix_green_phosphor_display">Matrix · Green phosphor display</span></figcaption></figure>
+      <figure><a href="../editor/?theme=dx&amp;mode=dark"><img src="screenshots/dx.jpg" width="1440" height="1100" loading="lazy" alt="Vintage DX editor theme and its hardware-style controls" data-i18n-alt="site.vintage_dx_editor_theme_and_its_hardware_style_controls"></a><figcaption><span data-i18n="site.vintage_dx_digital_heritage">Vintage DX · Digital heritage</span></figcaption></figure>
+      <figure><a href="../editor/?theme=modeld&amp;mode=dark"><img src="screenshots/modeld.jpg" width="1440" height="1100" loading="lazy" alt="Model D editor theme with a wooden cabinet and analog-style controls" data-i18n-alt="site.model_d_editor_theme_with_a_wooden_cabinet_and_analog_style_cont"></a><figcaption><span data-i18n="site.model_d_wood">Model D · Wood</span> &amp; <span data-i18n="site.analog_character">analog character</span></figcaption></figure>
+      <figure><a href="../editor/?theme=chocolate&amp;mode=dark"><img src="screenshots/previews/chocolate-dark.jpg" width="720" height="550" loading="lazy" alt="Chocolate Factory Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Chocolate Factory"}'></a><figcaption>Chocolate Factory</figcaption></figure>
+      <figure><a href="../editor/?theme=vapor&amp;mode=dark"><img src="screenshots/vapor.jpg" width="1440" height="1100" loading="lazy" alt="Vaporwave editor theme with colorful synth controls" data-i18n-alt="site.vaporwave_editor_theme_with_colorful_synth_controls"></a><figcaption><span data-i18n="site.vaporwave_color_after_dark">Vaporwave · Color after dark</span></figcaption></figure>
+      <figure><a href="../editor/?theme=midnight&amp;mode=dark"><img src="screenshots/previews/midnight-dark.jpg" width="720" height="550" loading="lazy" alt="Midnight Studio Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Midnight Studio"}'></a><figcaption>Midnight Studio</figcaption></figure>
+      <figure><a href="../editor/?theme=space&amp;mode=dark"><img src="screenshots/previews/space-dark.jpg" width="720" height="550" loading="lazy" alt="Space Mission Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Space Mission"}'></a><figcaption>Space Mission</figcaption></figure>
+      <figure><a href="../editor/?theme=bauhaus&amp;mode=dark"><img src="screenshots/previews/bauhaus-dark.jpg" width="720" height="550" loading="lazy" alt="Bauhaus Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Bauhaus"}'></a><figcaption>Bauhaus</figcaption></figure>
+      <figure><a href="../editor/?theme=ocean&amp;mode=dark"><img src="screenshots/previews/ocean-dark.jpg" width="720" height="550" loading="lazy" alt="Ocean Lab Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Ocean Lab"}'></a><figcaption>Ocean Lab</figcaption></figure>
+      <figure><a href="../editor/?theme=arcade&amp;mode=dark"><img src="screenshots/previews/arcade-dark.jpg" width="720" height="550" loading="lazy" alt="Arcade ’84 Studio theme" data-i18n-alt="ui.themeThumbnail" data-i18n-values='{"theme": "Arcade ’84"}'></a><figcaption>Arcade ’84</figcaption></figure>
+      <figure><a href="../editor/?theme=hicon&amp;mode=light"><img src="screenshots/hicon.jpg" width="1440" height="1100" loading="lazy" alt="Light high-contrast editor theme with dark, clearly defined controls" data-i18n-alt="site.light_high_contrast_editor_theme_with_dark_clearly_defined_contr"></a><figcaption><span data-i18n="site.high_contrast_light_mode">High Contrast · Light mode</span></figcaption></figure>
+    </div>
+    <p class="small"><span data-i18n="site.actual_editor_screenshots_select_an_image_to_view_it_full_size">Choose a thumbnail to open Studio in that theme.</span></p>
+  </section>
+  <section class="features" id="features" aria-labelledby="website-features-title">
+    <h2 id="website-features-title"><span data-i18n="site.new_on_the_website">New on the website</span></h2>
+    <p><span data-i18n="site.these_updates_are_available_now_in_the_editor_no_firmware_update">These updates are available now in the editor. No firmware update is needed for browser sound.</span></p>
+    <ul>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.fm_1_browser_mode_switch">FM-1 / Browser mode switch.</span></strong> <span data-i18n="site.select_browser_to_start_the_local_sound_engine_or_fm_1_to_edit_y">Select Browser to start the local sound engine, or FM-1 to edit your connected instrument. Switching back stops browser playback.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M8 13l2-4 4 6 2-4"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.a_synth_without_the_hardware">A synth without the hardware.</span></strong> <span data-i18n="site.nine_felucca_engines_54_factory_presets_built_in_samples_live_so">Nine Felucca engines, 54 factory presets, built-in samples, live sound controls, chords, sustain, and a separate browser volume.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="15" rx="2"/><path d="M5 12h3l2-5 4 9 2-4h3M9 22h6m-3-3v3"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.live_oscilloscope">Live oscilloscope.</span></strong> <span data-i18n="site.a_full_width_display_follows_the_actual_browser_audio_output_and">A full-width display follows the actual browser audio output and matches your selected theme.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.5-3.3 1.5 1.5 0 0 1 1.1-2.5H18A4 4 0 0 0 22 11c0-4.4-4.5-8-10-8Z"/><circle cx="7.5" cy="9" r="1"/><circle cx="11" cy="6.5" r="1"/><circle cx="16" cy="7.5" r="1"/><circle cx="6.5" cy="14" r="1"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.twelve_hardware_inspired_themes">Twelve hardware-inspired themes.</span></strong> <span data-i18n="site.stage_red_matrix_vintage_dx_model_d_chocolate_vaporwave_and_more">Stage Red, Matrix, vintage DX, Model D, Chocolate, Vaporwave, and more, with light/dark modes and a dedicated high-contrast theme. Wood, molded surfaces, screws, and display fonts give each its own character.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/><path d="M14 17.5h7m-3.5-3.5 3.5 3.5-3.5 3.5"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.your_controls_your_layout">Your controls, your layout.</span></strong> <span data-i18n="site.choose_knobs_or_sliders_per_sound_card_drag_cards_to_rearrange_t">Choose knobs or sliders per Sound card, drag cards to rearrange them, and switch to full width from the menu.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 5v14m5-14v14m5-14v14"/><path d="M6 5h2v7H6zm5 0h2v7h-2zm5 0h2v7h-2z" fill="currentColor"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.a_keyboard_that_stays_within_reach">A keyboard that stays within reach.</span></strong> <span data-i18n="site.play_with_your_mouse_touch_or_computer_keys_the_docked_keyboard_">Play with your mouse, touch, or computer keys. The docked keyboard starts at the FM-1's F3–G5 range, adds shaded extra keys on wide screens, and folds into a tray.</span></div></li>
+    </ul>
+    <p><span data-i18n="site.browser_mode_currently_plays_one_sound_sequencing_track_mixing_s">Browser mode currently plays one sound. Sequencing, track mixing, sample uploads, and projects are not connected to browser playback yet. Save sound edits with</span> <b><span data-i18n="site.save_to_file">Save to file</span></b><span data-i18n="site.the_full_device_editor_remains_available_in_fm_1_mode">. The full device editor remains available in FM-1 mode.</span></p>
+
+  </section>
+  <section class="features" aria-labelledby="features-title">
+    <h2 id="features-title"><span data-i18n="site.on_the_fm_1_felucca_salt_firmware_features">On the FM-1: Felucca [Salt] firmware features</span></h2>
+    <p><span data-i18n="site.included_in_0_9_salt13_building_on_the_original_felucca_firmware">Included in 0.9-salt14, building on the original Felucca firmware:</span></p>
+    <ul>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h4l10-10-4-4L3 17v4Zm12-12 5-5m-2 0 2 2m-9 4 4 4M5 19l-2 2"/><path d="m20 4 1-1"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.3_5_mm_trs_midi_input">3.5 mm TRS MIDI input.</span></strong> <span data-i18n="site.play_through_usb_or_trs_with_trs_enabled_by_default">Play through USB or TRS, with TRS enabled by default.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17V5l10-2v12M10 8l10-2M3 6c2 0 2 4 4 4"/><ellipse cx="7" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.expressive_playing">Expressive playing.</span></strong> <span data-i18n="site.sustain_pedal_pitch_bend_with_adjustable_midi_bend_sensitivity_m">Sustain pedal, pitch bend with adjustable MIDI bend sensitivity, mod wheel, and MIDI reset and all-notes-off handling.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8a8 8 0 0 0-14-3L3 8m0-5v5h5M4 16a8 8 0 0 0 14 3l3-3m0 5v-5h-5M12 7v5l3 2"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.external_midi_sync">External MIDI sync.</span></strong> <span data-i18n="site.select_internal_usb_or_trs_clock_with_midi_start_stop_and_contin">Select internal, USB, or TRS clock, with MIDI Start, Stop, and Continue. Includes keremimo's clock-sync contribution.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2" fill="currentColor" fill-opacity=".4"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.more_screen_colors">More screen colors.</span></strong> <span data-i18n="site.twenty_palettes_in_total_including_eight_light_palettes_and_high">Twenty palettes in total, including eight light palettes and high-contrast options for both light and dark backgrounds.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="15" rx="2"/><path d="M8 22h8m-4-4v4M6 7h7m-3.5 0v7m5.5-4h3m-1.5 0v4"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.clearer_display">Clearer display.</span></strong> <span data-i18n="site.select_regular_or_bold_text_with_distinct_track_colors_and_statu">Select regular or bold text, with distinct track colors and status colors for playback, recording, and MIDI activity.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2.5 3 6 6.7 1-4.9 4.7 1.2 6.6-6-3.1-6 3.1 1.2-6.6-4.9-4.7 6.7-1Z"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.preset_favorites">Preset favorites.</span></strong> <span data-i18n="site.star_factory_presets_and_saved_user_sounds_then_browse_all_sound">Star factory presets and saved user sounds, then browse all sounds or favorites only. Small favorites lists show each entry once; stars and the filter are saved.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M6 14h3l2-7 4 10 2-5h4"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.midi_monitor">MIDI monitor.</span></strong> <span data-i18n="site.choose_off_events_or_notes_the_bottom_right_of_the_waveform_show">Choose Off, Events, or Notes. The bottom-right of the waveform shows the latest event or currently held notes and chords, including notes held by the sustain pedal.</span></div></li>
+      <li><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h4m4 0h8M4 12h10m4 0h2M4 18h2m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></span><div class="feature-copy"><strong><span data-i18n="site.new_web_editor_controls">New web editor controls.</span></strong> <span data-i18n="site.settings">Settings</span> &gt; <span data-i18n="site.device_display_controls_palette_font_and_monitor_mode_library">Device display controls palette, font, and monitor mode. Library</span> &gt; <span data-i18n="site.device_presets_manages_favorite_stars_and_filtering_settings">Device presets manages favorite stars and filtering. Settings</span> &gt; <span data-i18n="site.global_selects_the_clock_source">GLOBAL selects the clock source.</span></div></li>
+    </ul>
+    <p><span data-i18n="site.install_felucca_salt_and_reconnect_the_editor_to_use_the_new_web">Install Felucca [Salt] and reconnect the editor to use the new web controls. Favorites bookmark sounds; save edited sounds to a user slot to keep your changes.</span></p>
+  </section>
+  <p class="small">Felucca [Salt] by Chance Roth (<a href="https://github.com/ChanceTheMaker" target="_blank" rel="noopener" style="color:inherit">@ChanceTheMaker</a>).<br>
+    <span data-i18n="site.based_on_felucca_by_leo_kuroshita_kurogedelic">Based on Felucca by Leo Kuroshita (@kurogedelic),</span> <a href="https://hugelton.com" target="_blank" rel="noopener" style="color:inherit">Hügelton Instruments</a>.<br>
+    <span data-i18n="site.font_terminus_dimitar_toshkov_zhekov_sil_ofl_1_1_samples_versili">Font: Terminus (Dimitar Toshkov Zhekov, SIL OFL 1.1). Samples: Versilian Studios VSCO-2 Community Edition and VCSL (CC0 1.0), and the Hügelton Sample Pack (© Hügelton Instruments, not CC0).</span><br>
+    <span data-i18n="site.test_build_m_vave_and_fm_1_are_trademarks_of_their_respective_ow">Test build. M-VAVE and FM-1 are trademarks of their respective owners.</span><br>
+    <a href="../../source/Felucca-Salt-source.zip" style="color:inherit"><span data-i18n="site.download_this_release_s_source_code">Download this release's source code</span></a><br>
+    <span data-t="license"></span> <a href="https://github.com/hugelton/Felucca" target="_blank" rel="noopener" style="color:inherit">github.com/hugelton/Felucca</a></p>
+  </div>
+  <div class="cabinet-grille" aria-hidden="true"></div>
+</main>
+<script type="module">
+import {createProgress,createTransferCounter,reportProgress} from './update-progress.js?v=progress1';
+/*LIB*/
+const $ = (id) => document.getElementById(id);
+const I18N = window.FeluccaI18n;
+const TEXT = Object.fromEntries(I18N.languages.map(l => [l.code, I18N.namespace("installer", l.code)]));
+let lang = I18N.language;
+const t = (k) => TEXT[lang][k];
+let lastKey = null, lastArg = "";
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  I18N.apply();
+  if (lastKey) $("status").textContent = t(lastKey) + lastArg;
+}
+I18N.onChange(() => { lang = I18N.language; applyLang(); });
+applyLang();
+const sayK = (k, arg = "") => { lastKey = k; lastArg = arg; $("status").textContent = t(k) + arg; };
+const say = (txt) => { lastKey = null; $("status").textContent = txt; };
+const log = (t) => {
+  const output = $("log"), follow = output.scrollTop + output.clientHeight >= output.scrollHeight - 4;
+  output.textContent += t + "\n";
+  if (follow) output.scrollTop = output.scrollHeight;
+};
+const progress=createProgress($("bar"));
+$("bar").remove();
+$("retry").addEventListener("click", () => $("go").click());
+function beginInstallProgress() {
+  $("install-retry").hidden = true;
+  $("install-progress").open = true;
+  $("studio-handoff").hidden = true;
+  progress.start();
+  $("log").textContent = "";
+  $("install-progress").focus({preventScroll:true});
+  $("install-progress").scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block:"start"});
+}
+let image = null;
+const meta = /*META*/;
+I18N.text($('release'), 'ui.version', {version:meta.version});
+
+let writing = false;
+window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = t("leave"); } });
+
+(async () => {
+  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }
+  try {
+    const r = await fetch(meta.pkg);
+    if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);
+    const pkg = new Uint8Array(await r.arrayBuffer());
+    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }
+    image = logicalImage(pkg);
+    say(`Felucca [Salt] ${meta.version}`);
+    $("go").disabled = false;
+  } catch (e) { sayK("loadfail", e.message); }
+})();
+
+$("go").addEventListener("click", async () => {
+  const track = (name, props = {}) => window.FeluccaAnalytics?.track(name, {firmware_version: meta.version, ...props});
+  track('install_attempt');
+  let stage = 'permission', writeTracked = false;
+  $("go").disabled = true;
+  beginInstallProgress();
+  let midi;
+  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
+  catch (e) { progress.fail();track('install_failed', {stage, error_code: 'denied'}); sayK("denied"); $("go").disabled = false; $("install-retry").hidden = false; return; }
+  writing = true;
+  let completed = false;
+  try {
+    const up = new Updater(midi, log);
+    stage = 'discovery';
+    const step = (k, a) => {
+      stage = k;
+      if (k === 'write' && !writeTracked) { writeTracked = true; track('install_write_started'); }
+      if (k === 'done') track('install_success');
+      log(`${k} ${a ?? ""}`);
+      if (k === "start") sayK("start");
+      if (k === "verify") { sayK("verify");  }
+      if (k === "loader") sayK("loader");
+      if (k === "write") { sayK("write");  }
+      if (k === "reboot") sayK("reboot");
+      if (k === "done") { progress.done(); sayK("done"); }
+    };
+    const ota = await up.find((id) => /^ota-/i.test(id.model));
+    if (ota) {
+      ota.link.close();
+      completed = await up.resume(image, step);
+      track(completed ? 'install_resume_complete' : 'install_failed', completed ? {} : {stage, error_code: 'stopped'});
+      if(completed){progress.unconfirmed();say('Transfer finished. Check the device; restart has not been confirmed.');}
+      else{progress.fail();sayK('stopped');}
+    } else {
+      await up.install(image, meta.product, step);
+      completed = true;
+    }
+  } catch (e) {
+    progress.fail();
+    const codes = ['notfound', 'model', 'lost', 'stopped', 'noloader', 'noreturn', 'mismatch', 'badreq'];
+    track('install_failed', {stage, error_code: codes.includes(e?.code) ? e.code : 'unknown'});
+    if (e && e.code && TEXT[lang][e.code]) sayK(e.code, e.detail || "");
+    else sayK("error", e && e.message);
+    log(String(e && e.stack || e));
+  }
+  writing = false;
+  $("go").disabled = false;
+  $("studio-handoff").hidden = !completed;
+  $("install-retry").hidden = completed;
+});
+</script>
+<button id="back-to-top" class="back-to-top" type="button" hidden aria-label="Back to top" title="Back to top" data-i18n-aria-label="nav.backToTop" data-i18n-title="nav.backToTop"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-7 7 7-7 7 7"/></svg></button>
+</body>
+</html>

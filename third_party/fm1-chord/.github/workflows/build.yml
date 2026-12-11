@@ -1,0 +1,115 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write                 # the release step creates the release and uploads the package
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python deps
+        run: pip install --quiet Pillow fonttools mido python-rtmidi
+
+      - name: JieLi toolchain (cached)
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ~/.jieli
+          key: jieli-toolchain-20250324.1
+      - name: JieLi toolchain
+        if: steps.tc.outputs.cache-hit != 'true'
+        run: tools/get_toolchain.sh
+
+      - name: "JieLi AC79 SDK files (vendor/ac79, the three the package needs, Apache-2.0)"
+        run: echo "AC79_SDK=$GITHUB_WORKSPACE/vendor/ac79" >> "$GITHUB_ENV"
+
+      - name: Version from the tag
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "rel=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "rel=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Host tests
+        run: sh tests/run_tests.sh
+
+      - name: "SDK port: the official FM1 Open app rebuilt, then ours over it, then its host test"
+        run: |
+          git clone -q --depth 1 https://github.com/m-vave/fm1_open "$HOME/fm1/fm1_open"
+          sh port/build.sh | tail -3
+          sh port/build.sh port/app | tail -3
+          cc -O1 -w -DFM1_HOST_TEST -Iport/tests -I"$HOME/fm1/fm1_open/sdk/include" -I"$HOME/fm1/fm1_open/app" \
+             -I"$HOME/fm1/fm1_open/app/synth" -Ifirmware/src -o build/host/port_test port/tests/port_test.c
+          build/host/port_test
+
+      - name: Build (release)
+        if: steps.ver.outputs.rel != ''
+        run: ./build.sh --release "${{ steps.ver.outputs.rel }}"
+
+      - name: Screens
+        run: |
+          cc -O1 -w -Ibuild/gen -Ifirmware/src -o build/host/hui_shot tests/hui_shot.c -lm
+          mkdir -p build/hui_shots && build/host/hui_shot build/hui_shots > /dev/null
+          python3 - <<'EOF'
+          from PIL import Image; import glob
+          for p in glob.glob("build/hui_shots/*.ppm"):
+              Image.open(p).resize((480, 480), Image.NEAREST).save(p[:-4] + ".png")
+          EOF
+
+      - name: Package (dev)
+        if: steps.ver.outputs.rel == ''
+        run: |
+          mkdir -p dist
+          cp build/felucca.fwsc "dist/fm1-chord-dev-${GITHUB_SHA::7}.fwsc"
+          cp build/felucca.bin "dist/fm1-chord-dev-${GITHUB_SHA::7}-app.bin"
+          cp build/hui_shots/*.png dist/
+
+      - name: Package (release)
+        if: steps.ver.outputs.rel != ''
+        run: |
+          mkdir -p dist
+          r="${{ steps.ver.outputs.rel }}"
+          cp "build/felucca-$r.fwsc" "dist/fm1-chord-$r.fwsc"
+          cp "build/release-$r/felucca-$r-app.bin" "dist/fm1-chord-$r-app.bin"
+          cp build/release-$r/LICENSE build/release-$r/LICENSING.md dist/
+          cp -r build/release-$r/LICENSES dist/
+          (cd dist && sha256sum *.fwsc *.bin > SHA256SUMS)
+          cp build/hui_shots/*.png dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fm1-chord-${{ steps.ver.outputs.rel || 'dev' }}
+          path: dist
+
+      - name: Release
+        if: steps.ver.outputs.rel != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          name: fm1-chord ${{ steps.ver.outputs.rel }}
+          body: |
+            fm1-chord ${{ steps.ver.outputs.rel }} for the M-VAVE FM-1 (a Felucca fork).
+
+            `fm1-chord-${{ steps.ver.outputs.rel }}.fwsc` installs with Felucca's command line installer
+            (`python3 tools/fm1_install.py <file>`) or M-VAVE's own updater. **Not yet run on hardware**:
+            build the FM-1-transporter recovery dongle and dump the stock flash before flashing.
+            GPL-3.0; the licences of what the package carries are in LICENSES/.
+          files: |
+            dist/fm1-chord-${{ steps.ver.outputs.rel }}.fwsc
+            dist/fm1-chord-${{ steps.ver.outputs.rel }}-app.bin
+            dist/SHA256SUMS
+            dist/LICENSE
+            dist/LICENSING.md

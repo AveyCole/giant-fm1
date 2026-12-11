@@ -1,0 +1,30 @@
+﻿// Giant FM-1: the room, the giant FM-1, the firmware shelf, and what the hands do to them
+#pragma once
+#include <stdint.h>
+#include <stdbool.h>
+#include "vmath.h"
+
+typedef struct {
+	bool  valid;
+	V3    gripPos, aimPos;   // in the world (the rig applied)
+	Q4    gripRot, aimRot;
+	float trigger, squeeze;
+	float stickX, stickY;
+	bool  btnLower, btnUpper;   // A / X and B / Y
+} HandIn;
+
+typedef struct { float amp, sec; } Haptic;
+
+void world_init(const char *dataDir);
+// the play space's offset in the world: world = rigPos + rigRot * stage
+void world_rig(V3 *pos, Q4 *rot);
+// hands in stage space; head in stage space. haptics out: one buzz a hand, or amp 0
+void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]);
+void world_render(void);
+void world_audio(int16_t *out, int frames);   // the audio thread, 32 kHz stereo
+void world_pause(void);                       // the app is going to the background
+
+// for the scripted preview: where a control's top is in the world, and a cartridge sent to the slot
+enum { TGT_KEY, TGT_BUTTON, TGT_ENCODER, TGT_SHELF_CART, TGT_SLOT };
+V3   world_target(int kind, int idx);
+void world_debug_insert(int cart);

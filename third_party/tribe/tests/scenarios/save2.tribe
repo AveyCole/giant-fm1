@@ -1,0 +1,54 @@
+# second run, same flash: the saved clips are back, everything else is as the starting clips
+expect dirty 0
+tapkey b4
+expect trk 4
+expect level 80
+# track 5 starts on the clip it was on at the last save (clip 2): clip 0, with step 3, is saved too
+expect clip 2
+expect stepon 5
+expect stepon 9
+tap HOME
+tap PLAY
+wait 300
+tapkey w0
+wait 3000
+expect stepon 3
+tap PLAY
+wait 300
+tapkey w2
+wait 3000
+expect clip 2
+tap SEQ
+expect nsteps 2
+expect stepon 5
+expect stepon 9
+# track 1 is untouched: its starting clip (four on the floor)
+tapkey b0
+expect nsteps 4
+# a saved clip that was changed and left comes back as saved when it is loaded again: track 5 (index 4), clip 3 holds step 3
+tapkey b4
+tap HOME
+tapkey w2
+wait 3000
+expect clip 2
+tap SEQ
+expect stepon 5
+tap HOME
+tapkey w0
+wait 3000
+expect clip 0
+tap SEQ
+tapkey w7
+expect stepon 7
+tap HOME
+tapkey w2
+wait 3000
+tapkey w0
+wait 3000
+expect clip 0
+tap SEQ
+expect stepoff 7
+expect stepon 3
+# the volume number came back (the MASTER knob's own job, the DJ filter, starts from the pot)
+expectvol 70
+expectknob 0 1

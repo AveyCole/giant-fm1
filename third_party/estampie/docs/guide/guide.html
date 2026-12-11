@@ -1,0 +1,1237 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     ESTAMPIE user guide, adapted from the GHOULBOX User Guide by Jason Persinger.
+     Built by docs/guide/make_guide.py (the sound list, the site's address, the crest's art). -->
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESTAMPIE User Guide</title>
+<link rel="icon" href="art/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,700;1,400&family=Alegreya+Sans:wght@500;700&family=Cinzel:wght@600&family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap">
+<style>
+/* ESTAMPIE: a manuscript leaf, as the site's pages (web/index_pkg.html, web/emu/index.html): VELLUM's colours (vellum,
+ * iron-gall ink, vermilion rubrics, lapis, gold leaf on the rules), headings in IM Fell English, the text in Alegreya,
+ * the FM-1's own labels in Alegreya Sans as on its screen, and Cinzel's Roman capitals for the numbers */
+@page { size: A4; margin: 0; }
+:root { --vellum: #eee2c4; --vellum-dark: #dfcca0; --leaf: #f6eedb; --ink: #2e1e14; --soft: #5b4532; --rule: #cdb88c;
+        --vermilion: #962012; --lapis: #1a3e94; --gold: #b8892a; --moss: #4f6a2a; color-scheme: light; }
+html { background: #c9b48a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); font: 10.5pt/1.55 "Alegreya", Georgia, "Times New Roman", serif;
+       background: var(--vellum); font-variant-numeric: oldstyle-nums; hyphens: auto; }
+h1, h2, h3 { font-weight: normal; break-after: avoid; }
+h2 { font: 26pt/1.1 "IM Fell English", Georgia, serif; color: var(--vermilion); margin: 0 0 8pt; }
+h2 .no { font: 600 19pt/1 "Cinzel", Georgia, serif; color: var(--lapis); margin-right: 6pt; }
+h4 { font: italic 12pt/1.3 "IM Fell English", Georgia, serif; color: var(--vermilion); margin: 12pt 0 3pt; }
+h3 { font: 15pt/1.2 "IM Fell English SC", "IM Fell English", Georgia, serif; letter-spacing: .03em; color: var(--lapis);
+     margin: 16pt 0 4pt; }
+p { margin: 0 0 7pt; }
+b { color: var(--ink); }
+a { color: var(--vermilion); }
+section { break-before: page; padding: 0.75in 0.8in 0.8in; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* the chapter's first lines, opened by an illuminated initial: the boot screen's lapis field in a vermilion frame */
+.lede { font-size: 12pt; font-style: italic; color: var(--soft); margin-bottom: 12pt; display: flow-root; }
+.lede::first-letter { float: left; font: normal 600 25pt/1 "Cinzel", Georgia, serif; color: var(--leaf); background: var(--lapis);
+                      padding: 5pt 7pt 3pt; margin: 2pt 8pt 0 0; box-shadow: 0 0 0 2pt var(--leaf), 0 0 0 4pt var(--vermilion); }
+.k { font: 700 9pt/1 "Alegreya Sans", system-ui, sans-serif; letter-spacing: .04em; color: var(--leaf); background: var(--ink);
+     border-radius: 2px; padding: 1.5pt 4pt 1pt; white-space: nowrap; vertical-align: 1pt; }
+.path { font: 500 10pt/1 "Alegreya Sans", system-ui, sans-serif; color: var(--vermilion); white-space: nowrap; }
+ul, ol { margin: 0 0 8pt; padding-left: 16pt; }
+li { margin-bottom: 3pt; }
+li::marker { color: var(--vermilion); }
+table { border-collapse: collapse; width: 100%; margin: 4pt 0 10pt; font-size: 9.8pt; break-inside: auto; }
+th { text-align: left; font: 11pt "IM Fell English SC", Georgia, serif; font-weight: normal; color: var(--vermilion);
+     border-bottom: 1.5px solid var(--vermilion); padding: 3pt 6pt 2pt 0; }
+td { border-bottom: 1px solid var(--rule); padding: 4pt 8pt 4pt 0; vertical-align: top; }
+tr { break-inside: avoid; }
+tr:first-child, tr:nth-child(2) { break-after: avoid; }   /* (a header row keeps a row with it) */
+.note { background: rgba(150, 32, 18, .06); border-left: 3px solid var(--gold); padding: 7pt 10pt; margin: 8pt 0 10pt;
+        font-size: 10pt; break-inside: avoid; }
+.warn { border-left-color: var(--vermilion); }
+.try { background: rgba(26, 62, 148, .06); border: 1px solid rgba(26, 62, 148, .35); border-left: 3px solid var(--lapis);
+       padding: 7pt 10pt 4pt; margin: 10pt 0 12pt; font-size: 10pt; break-inside: avoid; }
+.try b.t { font: 13pt "IM Fell English SC", Georgia, serif; font-weight: normal; color: var(--lapis); letter-spacing: .04em;
+           display: block; margin-bottom: 2pt; }
+.try ol { margin-bottom: 4pt; }
+.shots { display: flex; gap: 14pt; margin: 8pt 0 10pt; break-inside: avoid; }
+.shots figure { margin: 0; flex: 1; text-align: center; }
+.shots img { width: 100%; max-width: 3in; image-rendering: pixelated; border: 3px double var(--vermilion);
+             outline: 1px solid var(--gold); outline-offset: 2px; }
+figcaption { font-size: 8.5pt; font-style: italic; color: var(--soft); margin-top: 4pt; }
+.gb, .es { font: 700 7.5pt "Alegreya Sans", system-ui, sans-serif; letter-spacing: .05em; vertical-align: 1pt; }
+.gb { color: var(--soft); }
+.es { color: var(--vermilion); }
+/* the cover and the parts' title leaves: the crest on vellum in a ruled frame (the site's .plaque) */
+.cover, .part { height: 297mm; display: flex; flex-direction: column; justify-content: center; text-align: center;
+                padding: 1in; position: relative; break-before: page; }
+.cover { break-before: auto; }
+.cover::before, .part::before { content: ""; position: absolute; inset: .45in; border: 3px double var(--vermilion);
+                                outline: 2px solid var(--gold); outline-offset: 6px; pointer-events: none; }
+.crest { display: flex; justify-content: center; align-items: flex-end; gap: 6px; }
+.crest .initial { width: 1.6in; image-rendering: pixelated; }
+.crest .word { height: 1.2in; margin-bottom: .24in; image-rendering: pixelated; }
+.cover .t { font: 28pt "IM Fell English SC", Georgia, serif; letter-spacing: .08em; color: var(--vermilion); margin-top: 24pt; }
+.cover .s { font: italic 15pt "IM Fell English", Georgia, serif; color: var(--ink); margin-top: 4pt; }
+.cover .orn { font: 18pt Georgia, serif; color: var(--gold); margin: 14pt 0; letter-spacing: .4em; }
+.cover .f { font-size: 9pt; color: var(--soft); margin: 30pt auto 0; max-width: 4.6in; }
+.part .n { font: 600 16pt "Cinzel", Georgia, serif; letter-spacing: .25em; color: var(--lapis); }
+.part h1 { font: 50pt/1 "IM Fell English", Georgia, serif; color: var(--vermilion); margin: 6pt 0 16pt; }
+.part p { font-size: 12.5pt; font-style: italic; color: var(--soft); max-width: 4.6in; margin: 0 auto; }
+.part ol { font: 14pt "IM Fell English", Georgia, serif; color: var(--ink); padding: 0; margin: 18pt auto 0;
+           list-style-position: inside; }
+.toc { columns: 2; column-gap: 24pt; padding-left: 0; list-style: none; font-size: 10pt; }
+.toc li { margin-bottom: 1pt; }
+.toc .pt { font: 13pt "IM Fell English SC", Georgia, serif; color: var(--vermilion); margin-top: 6pt; break-after: avoid; }
+.toc a { color: inherit; text-decoration: none; }
+/* ESTAMPIE: on a screen, each contents link a 24 px target (WCAG 2.2 target size); print keeps the tight list */
+@media screen { .toc a { display: inline-block; min-height: 24px; line-height: 24px; } }
+.panel img { display: block; max-width: 100%; max-height: 6.1in; margin: 0 auto; }
+.small { font-size: 9pt; color: var(--soft); }
+.chain { font: 700 11pt "Alegreya Sans", system-ui, sans-serif; text-align: center; letter-spacing: .08em; color: var(--leaf);
+         background: var(--lapis); padding: 7pt; margin: 8pt 0 10pt; break-inside: avoid;
+         box-shadow: 0 0 0 2pt var(--vellum), 0 0 0 3.5pt var(--gold); }
+dl.gl { columns: 2; column-gap: 22pt; font-size: 9.8pt; margin: 0; }
+dl.gl dt { font-weight: bold; color: var(--vermilion); break-after: avoid; margin-top: 5pt; }
+dl.gl dd { margin: 0 0 2pt; break-inside: avoid; }
+/* on a screen: one long leaf, the parts as framed panels */
+@media screen {
+  body { background: radial-gradient(ellipse 80% 70% at 50% 40%, transparent 55%, rgba(120, 82, 30, .25) 100%) fixed,
+                     var(--vellum); }
+  .cover, .part, section { max-width: 820px; margin: 0 auto; }
+  .cover, .part { height: auto; min-height: 0; padding: 70px 40px; margin-top: 36px; }
+  .cover { margin-top: 20px; }
+  section { padding: 36px 40px 28px; }
+  .site-nav { max-width: 820px; margin: 0 auto; padding: 14px 40px 0; font: 15px "IM Fell English", Georgia, serif; }
+  .site-nav a { margin-right: 18px; }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    section { padding: 24px 16px 18px; }
+    .cover, .part { padding: 56px 24px; }
+    .cover::before, .part::before { inset: 10px; }
+    .crest .initial { width: 70px; } .crest .word { height: 52px; margin-bottom: 10px; }
+    .part h1 { font-size: 36pt; }
+    .toc, dl.gl { columns: 1; }
+    .shots { flex-direction: column; align-items: center; }
+    table { display: block; overflow-x: auto; }
+    .site-nav { padding: 12px 16px 0; }
+  }
+}
+@media print { .site-nav { display: none; } }
+</style>
+</head>
+<body>
+
+<nav class="site-nav"><a href="{{SITE_ROOT}}webapp/emu/">Play it in your browser</a><a href="{{SITE_ROOT}}webapp/installer/">Install</a><a href="{{SITE_ROOT}}webapp/editor/">Editor</a><a href="https://github.com/ocean/estampie">Source</a></nav>
+
+<main>
+<div class="cover">
+  <div class="crest"><img class="initial" src="art/initial.png" alt="E"><img class="word" src="art/word.png" alt="stampie"></div>
+  <div class="t">User Guide</div>
+  <div class="s">firmware {{VERSION}} for the M-VAVE FM-1</div>
+  <div class="orn" aria-hidden="true">❦</div>
+  <div class="s">a groovebox for mediæval dance music</div>
+  <div class="f">Adapted from the GHOULBOX User Guide by Jason Persinger. ESTAMPIE is a fork of GHOULBOX, which is built on Felucca by Hügelton Instruments. M-VAVE and FM-1 are trademarks of their owners; ESTAMPIE is not affiliated with or endorsed by them, by Hügelton Instruments or by the makers of GHOULBOX.</div>
+</div>
+
+<section>
+<h2>Welcome to the dance</h2>
+<p class="lede">ESTAMPIE turns the M-VAVE FM-1 into a groovebox for mediæval dance music: a hurdy-gurdy and a bagpipe over their drones, lutes, harps and psalteries, shawms and recorders, a tabor and nakers, and monks' chant, in the church modes and the old tunings.</p>
+<p>It is a fork of <b>GHOULBOX</b>, Jason Persinger's dungeon-synth firmware, which is itself a fork of <b>Felucca</b>, the open-source FM-1 firmware by Hügelton Instruments. Everything they do still works here: four tracks, a 64-step sequencer, songs, the arpeggiator, chord keys, effects, the web editor and backups from Felucca; the hurdy-gurdy, the old tunings, the drone latch, the reverb and tape, and GHOULBOX's sounds and scenes. ESTAMPIE adds a dance to start with (a fourteenth-century trotto), a dance band's drum kit, mediæval sounds and patterns, and a look taken from a manuscript page.</p>
+<p>This guide is GHOULBOX's, by Jason Persinger, reworked for ESTAMPIE: the instrument underneath is the same, so most of it still holds word for word.</p>
+<h3>How to use this guide</h3>
+<ul>
+  <li><b>New to synthesizers?</b> Read Part I to get the FM-1 running, then work through Part II. Each chapter there ends in a <b>Try this</b> box: a few steps on the instrument that make the idea audible. Nothing you do in them can break anything, and holding <span class="k">SAVE</span> undoes the last sound or pattern load.</li>
+  <li><b>Know synths already?</b> Part III is the reference: every page, every sound, every setting.</li>
+  <li><b>Want to make a piece?</b> Part IV walks through one from an empty track to a recording, with a cheat sheet of modes and chords.</li>
+  <li><b>Rather watch?</b> GHOULBOX's five short video lessons, on the FM-1's own screen, go from a single drone to a finished piece: <span class="path">youtube.com/playlist?list=PLMUs0QD7QfOw</span> (or search YouTube for GHOULBOX Lessons). They show GHOULBOX's dungeon look and sounds, but the knobs and pages are the same.</li>
+</ul>
+<p>Buttons and knobs are written like <span class="k">PLAY</span>. A path such as <span class="k">SEQ</span> › STEP means "press SEQ until the STEP page shows".</p>
+<ol class="toc">
+  <li class="pt">I · The instrument</li>
+  <li><a href="#ch1">1 · Meet the FM-1</a></li>
+  <li><a href="#ch2">2 · Install, back up, go back</a></li>
+  <li><a href="#ch3">3 · Five-minute start</a></li>
+  <li><a href="#ch4">4 · The panel</a></li>
+  <li><a href="#ch5">5 · The screen</a></li>
+  <li class="pt">II · Synth basics</li>
+  <li><a href="#ch6">6 · What a synthesizer does</a></li>
+  <li><a href="#ch7">7 · Notes, keys and scales</a></li>
+  <li><a href="#ch8">8 · Tone: oscillators and the filter</a></li>
+  <li><a href="#ch9">9 · Shape in time: the envelope</a></li>
+  <li><a href="#ch10">10 · Movement: the LFO and modulation</a></li>
+  <li><a href="#ch11">11 · Voices: poly, mono and glide</a></li>
+  <li><a href="#ch12">12 · Space: effects</a></li>
+  <li><a href="#ch13">13 · Time: tempo, steps and the arpeggiator</a></li>
+  <li class="pt">III · Reference</li>
+  <li><a href="#ch14">14 · Every page</a></li>
+  <li><a href="#ch15">15 · The sounds</a></li>
+  <li><a href="#ch16">16 · Effects</a></li>
+  <li><a href="#ch17">17 · Sequencer, patterns and songs</a></li>
+  <li><a href="#ch18">18 · Saving your work</a></li>
+  <li><a href="#ch19">19 · The menu</a></li>
+  <li><a href="#ch20">20 · MIDI, USB and recording</a></li>
+  <li class="pt">IV · Making music</li>
+  <li><a href="#ch21">21 · What mediæval dance music is</a></li>
+  <li><a href="#ch22">22 · Your first piece, step by step</a></li>
+  <li><a href="#ch23">23 · Modes and chords</a></li>
+  <li><a href="#ch24">24 · Recipes</a></li>
+  <li><a href="#ch25">25 · Recording and sharing</a></li>
+  <li class="pt">V · Help</li>
+  <li><a href="#ch26">26 · Troubleshooting</a></li>
+  <li><a href="#ch27">27 · Glossary</a></li>
+  <li><a href="#ch28">28 · Credits and licence</a></li>
+</ol>
+<div class="note">ESTAMPIE is a hobby project, tested on one FM-1. Install it at your own risk. Save a backup in the web editor first (the installer doesn't), and you can always go back to GHOULBOX, Felucca or M-VAVE's own firmware.</div>
+</section>
+
+<!-- ============================================================ PART I -->
+<div class="part">
+  <div class="n">PART I</div>
+  <h1>The instrument</h1>
+  <p>What the FM-1 is, how to put ESTAMPIE on it, and how to find your way around its knobs, buttons and screen.</p>
+  <ol start="1"><li>Meet the FM-1</li><li>Install, back up, go back</li><li>Five-minute start</li><li>The panel</li><li>The screen</li></ol>
+</div>
+
+<section>
+<h2 id="ch1"><span class="no">1</span>Meet the FM-1</h2>
+<p class="lede">The FM-1 is a small battery-powered synthesizer: a keyboard, a screen, eight knobs, a speaker and a computer chip that makes the sound. ESTAMPIE is the program that runs on that chip.</p>
+<p>M-VAVE sells the FM-1 with its own firmware, an FM synthesizer. ESTAMPIE replaces that program completely, so most of M-VAVE's manual (its pages, presets and buttons) does not apply. The hardware is the same, though, and this chapter covers it.</p>
+<h3>On the top</h3>
+<ul>
+  <li><b>27 keys</b> (silicone, about two and a quarter octaves), each with a light under it. M-VAVE didn't make them velocity-sensitive, but ESTAMPIE can measure how hard you press 20 of them: turn on <b>KEY TOUCH</b> (chapter 19). Otherwise every key plays at the same strength, and a MIDI keyboard can add velocity (chapter 20).</li>
+  <li><b>MASTER</b>, the volume knob. It has a start and an end, like a volume knob on a radio.</li>
+  <li><b>Seven endless knobs</b>: SELECT, PRESETS, ALGORITHM and KNOB 1–4. They turn forever in either direction and move a value in clicks.</li>
+  <li><b>Buttons</b> for pages, transport (PLAY, REC) and octave (OCT−, OCT+).</li>
+  <li><b>A 1.54-inch colour screen</b>.</li>
+  <li><b>A speaker</b>, small but enough to practise with.</li>
+</ul>
+<h3>On the back</h3>
+<table>
+  <tr><th>Socket</th><th>What it's for</th></tr>
+  <tr><td><b>Audio out</b> (3.5 mm)</td><td>Headphones, or a cable to speakers, a mixer or an audio interface. Plugging something in silences the speaker. Use a normal stereo (TRS, two black rings) plug: a phone-headset plug with three rings can buzz and may not silence the speaker.</td></tr>
+  <tr><td><b>MIDI IN</b> (3.5 mm)</td><td>A cable from another instrument's MIDI OUT, through a small 3.5 mm-to-MIDI adapter. M-VAVE's manual doesn't say which of the two adapter wirings (called Type A and Type B) it uses; if a keyboard plays nothing through it, try the other type.</td></tr>
+  <tr><td><b>USB-C</b></td><td>Charging, and the connection to a computer: MIDI both ways, the FM-1's sound as a USB audio input, and the installer and editor.</td></tr>
+  <tr><td><b>Power switch</b></td><td>On and off.</td></tr>
+</table>
+<h3>Power and battery</h3>
+<ul>
+  <li>A built-in 2000 mAh battery. M-VAVE quotes about 12 hours of play; that figure is for its own firmware, and ESTAMPIE's reverb works the chip harder.</li>
+  <li>Charge it from any USB-C charger or computer port. It also runs from USB power.</li>
+  <li>The battery level is in the top-right corner of the screen.</li>
+</ul>
+<h3>No Bluetooth</h3>
+<p>M-VAVE's firmware offers wireless (Bluetooth) MIDI. Felucca, GHOULBOX and ESTAMPIE don't: use USB or the MIDI IN socket instead.</p>
+<h3>Specifications</h3>
+<table>
+  <tr><td>Size</td><td>161.5 × 96.5 × 28.6 mm</td></tr>
+  <tr><td>Weight</td><td>251 g</td></tr>
+  <tr><td>Battery</td><td>3.7 V lithium-polymer, 2000 mAh, charged over USB-C</td></tr>
+  <tr><td>Sound under ESTAMPIE</td><td>44.1 kHz stereo; four tracks sharing 12 voices</td></tr>
+</table>
+<div class="note">Look after it as you would a phone: keep it dry, don't leave it in a hot car, and charge it now and then if it sits unused for months, so the battery never runs completely flat.</div>
+</section>
+
+<section>
+<h2 id="ch2"><span class="no">2</span>Install, back up, go back</h2>
+<div class="note">Try it first: <span class="path">{{SITE}}</span> plays ESTAMPIE in your browser, the same firmware on a drawn FM-1, with your computer keyboard as the keys.</div>
+<h3>What you need</h3>
+<ul>
+  <li>A computer with <b>Chrome or Edge</b> (other browsers can't talk MIDI to the FM-1)</li>
+  <li>A USB <b>data</b> cable (some cables only charge)</li>
+  <li>No other music software open (it can hold on to the FM-1's MIDI port)</li>
+</ul>
+<h3>Install</h3>
+<ol>
+  <li>Connect the FM-1 and switch it on. <b>Save a backup first</b>: tick <b>Before installing, save a complete backup</b> on the installer page, or open the web editor at <span class="path">{{SITE}}/webapp/editor</span>, allow MIDI access, and on the <b>Settings</b> tab press <b>Save backup</b>. Your music, saved projects, sound banks, samples and settings go to your computer as one file, which the editor's <b>Restore backup</b> puts back. (Official V15 can't make one, so from V15 there is nothing to save.)</li>
+  <li>Open <span class="path">{{SITE}}/webapp/installer</span> and press <b>Install</b>. Allow MIDI access when the browser asks.</li>
+  <li>The installer switches the FM-1 to update mode and writes ESTAMPIE.</li>
+  <li>When it says done, the FM-1 restarts with ESTAMPIE's illuminated initial. Hold <span class="k">HOME</span> › SYSTEM › ABOUT shows the version.</li>
+</ol>
+<div class="note">If the installer stops after it says "update mode", unplug the USB cable, plug it back in, and press Install again. The FM-1 stays in update mode until the install is finished, so nothing is lost.</div>
+<h3>Updating later</h3>
+<p>Save a backup in the web editor, then run the installer again. Your projects and sounds stay where they are.</p>
+<h3>If it won't start: USB recovery</h3>
+<p>If an update was interrupted, or ESTAMPIE won't start, switch the FM-1 on while holding <span class="k">OCT−</span> on its own, and keep holding it for a second. Instead of the instrument, ESTAMPIE starts its <b>USB rescue</b>: a dark screen reading ESTAMPIE · USB RESCUE, no sound and no menus, only what the installer needs. Connect the cable and run the installer as usual: it finds the FM-1 and installs again. Your projects, sounds and samples are not touched.</p>
+<p>Two starts in a row that fail within their first 30 seconds open the rescue on their own. To leave it without installing, switch the FM-1 off and on again.</p>
+<div class="note">The OCT− rescue is part of ESTAMPIE itself, not of the FM-1: it only works once ESTAMPIE is installed. Only some FM-1 firmwares have one: Felucca, for example, simply starts as normal when OCT− is held. If even the rescue can't start, hold <span class="k">REC</span> on its own while switching on, and keep holding it for a second: ESTAMPIE goes straight to the FM-1's built-in download mode, before it reads or draws anything. The screen stays dark, and a computer sees a device named WL80UBOOT. Installing from there needs a tool made for it, such as FM1Kit's FM1Rescue (on a Mac) or M-Flasher, not the web installer, so try <span class="k">OCT−</span> first. Switch the FM-1 off and on to leave download mode. With m-bootloader installed, <span class="k">REC</span> does the same, from m-bootloader itself.</div>
+<h3>Going back</h3>
+<p>To return to GHOULBOX, install it from <span class="path">ghoulbox.messy.quest</span>; to return to Felucca, from <span class="path">hugelton.github.io/Felucca</span>. Then restore your backup in its editor. The installer's <b>Return to official V15</b> button saves a backup and puts back M-VAVE's own firmware (it comes with the page). If V15's sound banks are then empty or wrong, <b>Restore the factory sounds</b> below it writes V15's four factory banks back: a separate step that asks first, since it replaces every sound in those banks.</p>
+<h3>With m-bootloader</h3>
+<p><a href="https://github.com/jvitkauskas/m-bootloader">m-bootloader</a>, by Julius Vitkauskas, replaces the FM-1's own start-up code with a safer one. It checks the firmware before starting it, and offers a way back whatever is installed: hold <span class="k">REC</span> while switching on for the chip's download mode, or <span class="k">PLAY</span> for its recovery menu. ESTAMPIE (from 0.3.7) installs over it and keeps it. From ESTAMPIE you can install official V15 (which puts M-VAVE's own start-up code back) or m-bootloader's own installer. The recovery menu's wipe erases your projects, samples and user presets, so save a backup first.</p>
+<p><b>Stuck between Felucca-based firmwares?</b> With m-bootloader installed, firmwares built on Felucca's older update code (such as Felucca itself, GHOULBOX and ESTAMPIE before 0.3.7) install each other but refuse official V15. To get out, install ESTAMPIE (they accept it), then use the installer's <b>Return to official V15</b> from ESTAMPIE, or install any other firmware from there.</p>
+<h3>Your old music</h3>
+<p>Projects and user presets from GHOULBOX and Felucca load in ESTAMPIE. Sounds ESTAMPIE no longer lists (for example Felucca's techno presets) still load and play inside an old project; they are only missing from the menus. SAX sounds play on FLUTE, and the SLICE engine is left out of ESTAMPIE.</p>
+</section>
+
+<section>
+<h2 id="ch3"><span class="no">3</span>Five-minute start</h2>
+<p class="lede">ESTAMPIE powers on ready to play a dance.</p>
+<ol>
+  <li><b>Press <span class="k">PLAY</span>.</b> Four tracks play the <b>TROTTO</b>, a fourteenth-century Italian dance (from a manuscript in the British Library), in A Dorian at 112 BPM, with six quick steps to a bar. A hurdy-gurdy plays the tune over its drones (track 1), a lute plucks the root and fifth (2), a tenor recorder holds the tune's main notes (3), and a tabor keeps the dance going (4), in a small room's reverb. Press PLAY again to stop.</li>
+  <li><b>Turn <span class="k">MASTER</span></b> for volume. Headphones in the jack silence the speaker.</li>
+  <li><b>Turn <span class="k">ALGORITHM</span></b> to choose the track (T1–T4). Everything you do applies to that track.</li>
+  <li><b>Turn <span class="k">PRESETS</span></b> to change the track's sound while it plays. Your pattern stays.</li>
+  <li><b>Play the keys</b> to play the selected track. <span class="k">OCT−</span> / <span class="k">OCT+</span> shift the octave.</li>
+  <li><b>Turn <span class="k">SELECT</span></b> to change the tempo.</li>
+  <li><b>Turn <span class="k">KNOB 1–4</span></b> to shape the sound: on HOME they are the engine's four main controls.</li>
+</ol>
+<div class="note">Made a mess? Hold <span class="k">SAVE</span> to undo the last sound or pattern load. Switching the FM-1 off and on brings back what you were playing (stop and leave it for a few seconds first, so it can save it).</div>
+<h3>Other scenes</h3>
+<p>This is the <b>TROTTO</b> scene. Hold <span class="k">HOME</span> for the menu, and on SYSTEM › <b>SCENE</b> turn a knob to choose the scene a new FM-1 starts with (or every power-on, with SYSTEM › RESTORE LAST set to OFF). Press <span class="k">OCT+</span> there to load that scene now: it asks first, because it replaces all four tracks, and stops what is playing.</p>
+<p><b>ESTAMPIE</b> plays a whole dance: <i>La Quinte Estampie Real</i>, a French royal estampie from about 1300 (the <i>Manuscrit du Roi</i>), on a rauschpfeife (a capped shawm, rounder and softer), a lute, a hurdy-gurdy's drones and the tabor. Press <span class="k">PLAY</span> and it plays the dance's first two sections, each played twice (first with the open ending, then the closed one) and the second a little faster, then the tabor alone, then the same two sections again at 148 BPM: about two minutes, then round again. The header shows which section is playing. Turn the tempo and the rest of the dance follows you; <span class="k">PLAY</span> again stops it and puts the tempo back. Once you change any of its notes, load a pattern or a project, or record, <span class="k">PLAY</span> plays the tracks as they are, as it does in every other scene.</p>
+<p>GHOULBOX's scenes are all still there: <b>CRYPT</b> (a low drone, a crypt choir, cave wind and slow tomb drums, 60 BPM), <b>TAVERN</b> (a dance gurdy, a harp, a lute and a light drum kit, 96 BPM), <b>CHAPEL</b> (cathedral organ, monks, a recorder and a fiddle, 66 BPM), <b>BLANK</b> (a hurdy-gurdy, a pad, monks and a drone with no notes, for starting from nothing) and <b>DUNGEON</b> (GHOULBOX's own: a hurdy-gurdy ballad over a crypt pad, monks and a drone in D minor, 72 BPM, in a hall).</p>
+<div class="shots">
+  <figure><img src="home.png" alt="HOME screen"><figcaption>HOME: four knob cards, the scope between the marginal ornaments, the track's steps and sound at the bottom</figcaption></figure>
+  <figure><img src="roll.png" alt="STEP page"><figcaption>SEQ › STEP: the piano roll of the selected track</figcaption></figure>
+</div>
+</section>
+
+<section class="panel">
+<h2 id="ch4"><span class="no">4</span>The panel</h2>
+<p>The FM-1's controls, as Felucca (and so GHOULBOX and ESTAMPIE) use them. The labels printed on the panel are M-VAVE's; most still fit, and the diagram shows what each one does now.</p>
+<img src="controls.jpg" alt="FM-1 controls: knobs, page buttons, keys, transport and octave buttons">
+<p class="small">Panel diagram from Felucca's documentation (Hügelton Instruments, GPL-3.0). The screen in it shows Felucca's look; ESTAMPIE's is in the next chapter.</p>
+<p>The page key printed <span class="k">SEL</span> on the panel opens the scale page, which the screen calls <b>SCL</b>. SCL is also that page's KNOB 2, the scale itself (MAJ, MIN, DOR …).</p>
+<h3>Three ways to press a button</h3>
+<ul>
+  <li><b>Tap</b> a page button for its page, and again for the next page in its group (chapter 14 lists them all). <span class="k">HOME</span> returns to the home screen.</li>
+  <li><b>Hold</b> <span class="k">FX</span>, <span class="k">GLO</span>, <span class="k">SEL</span>, <span class="k">EDIT</span>, <span class="k">SEQ</span> or <span class="k">REC</span> for a <b>quick layer</b>: shortcuts on the keys and knobs, with a map on the screen. Let go to close it.</li>
+  <li><b>Double-tap</b> one of them to keep its layer open without holding; tap it again to close.</li>
+</ul>
+<p>Other holds: <span class="k">HOME</span> opens the menu and <span class="k">SAVE</span> undoes. What the layers hold:</p>
+<ul>
+  <li><b>FX</b>: performance effects on the keys (chapter 16).</li>
+  <li><b>GLO</b>: the black keys F♯ G♯ A♯ C♯ of the lower octave mute tracks 1–4, the white keys F–B solo them while held, C unmutes all, D starts MIDI LEARN (LRN), E plays the FILL steps while held, the upper F taps the tempo, and the upper F♯ G♯ A♯ C♯ latch a drone (chapter 15). KNOB 1–4 are the four tracks' levels; SELECT is the tempo even when BPM LOCK is on.</li>
+  <li><b>SEL</b>: press any key to make it the ROOT; KNOB 1–4 are ROOT, SCL, CHRD and VOIC.</li>
+  <li><b>EDIT</b>: each white key picks an engine.</li>
+  <li><b>SEQ</b> (SEQ TOOLS): the white keys from the lowest F are tools for the selected track's steps: CLEAR, REVERSE, SHIFT ‹, SHIFT ›, RANDOM and COOK (a few notes changed). KNOB 1–4 are LEN, DIV, SWG and GATE (chapter 13).</li>
+  <li><b>REC</b>: the white keys from the lowest F are CLEAR (the selected track's steps and automation, at once; hold SAVE to undo), CLICK, COUNT-IN and CLICK LEVEL; each press steps to the next value.</li>
+</ul>
+<h3>Yes and no</h3>
+<p>Wherever the FM-1 asks something (a dialog, an action page), <span class="k">OCT+</span> means yes / do it and <span class="k">OCT−</span> means no / go back. Their lights show when they answer.</p>
+</section>
+
+<section>
+<h2 id="ch5"><span class="no">5</span>The screen</h2>
+<p>ESTAMPIE draws Felucca's pages as a page of a manuscript: vellum, iron-gall ink, vermilion headings and lapis blue. The text is set in Alegreya Sans, with Cinzel's Roman capitals for the large figures. A marginal ornament (a crozier's curl with a hanging ivy leaf) stands either side of the scope, and GHOULBOX's little <b>sword</b> still points at what is selected. At power-on the screen shows ESTAMPIE's illuminated initial.</p>
+<div class="shots">
+  <figure><img src="presets.png" alt="PRESETS list"><figcaption>PRESETS: the sword marks the current sound</figcaption></figure>
+  <figure><img src="menu.png" alt="MENU"><figcaption>The MENU (hold HOME) in five tabs</figcaption></figure>
+</div>
+<ul>
+  <li><b>The header</b> shows play state, tempo, the track number and battery.</li>
+  <li><b>Knob cards</b>: most pages show four cards in a row, one for each of <span class="k">KNOB 1–4</span>, left to right. Each has a name, a value and a small gauge. The one you just turned is drawn in the accent colour.</li>
+  <li><b>The scope</b> on HOME draws the sound itself as a moving line: smooth for soft sounds, jagged for bright ones.</li>
+  <li><b>Messages</b> (for example SOUND INIT, STOP TO SAVE or NO SAMPLE) appear in the header for a moment.</li>
+  <li><b>Colours:</b> a new FM-1 starts in <b>VELLUM</b> (vellum, ink, vermilion and lapis); <b>TAVERN</b> is its dark version, for low light, and GHOULBOX's <b>CRYPT</b> (stone, bone, torch amber, blood red) is still there. If you came from GHOULBOX or Felucca, your saved palette stays: hold <span class="k">HOME</span> and pick COLOR › VELLUM.</li>
+</ul>
+<h3>The lights</h3>
+<p>Idle buttons and keys glow dimly so you can find them in the dark. A button that does something right now breathes slowly. <span class="k">PLAY</span> turns green while playing, and the keys light up with the notes being played, whether by you, the sequencer or MIDI. MENU › LEDS sets how bright the idle glow is.</p>
+</section>
+
+<!-- ============================================================ PART II -->
+<div class="part">
+  <div class="n">PART II</div>
+  <h1>Synth basics</h1>
+  <p>How a synthesizer makes and shapes sound, in plain words. Each chapter ends in a short exercise to try on the FM-1. Read them in order: each builds on the one before.</p>
+  <ol start="6"><li>What a synthesizer does</li><li>Notes, keys and scales</li><li>Tone: oscillators and the filter</li><li>Shape in time: the envelope</li><li>Movement: the LFO and modulation</li><li>Voices: poly, mono and glide</li><li>Space: effects</li><li>Time: tempo, steps and the arpeggiator</li></ol>
+</div>
+
+<section>
+<h2 id="ch6"><span class="no">6</span>What a synthesizer does</h2>
+<p class="lede">Every sound is air shaking back and forth. A synthesizer is a machine that decides exactly how it shakes.</p>
+<p>Any sound you hear differs from any other in three ways:</p>
+<ul>
+  <li><b>Pitch</b>: how high or low. A fast shake is a high note, a slow one a low note.</li>
+  <li><b>Loudness</b>, and how it changes: a harp note starts loud and fades; an organ note stays the same while held.</li>
+  <li><b>Tone</b> (or <i>timbre</i>): what makes a flute and a trumpet sound different on the same note. Bright sounds carry many high overtones; dark, soft sounds carry few.</li>
+</ul>
+<p>A synthesizer has a part for each of these. Most of them, including the FM-1, are built the same way:</p>
+<div class="chain">OSCILLATOR → FILTER → AMPLIFIER → EFFECTS</div>
+<ul>
+  <li>The <b>oscillator</b> makes the raw sound at the pitch of the key.</li>
+  <li>The <b>filter</b> shapes the tone, usually by removing brightness.</li>
+  <li>The <b>amplifier</b> sets the loudness over time, shaped by an <b>envelope</b>.</li>
+  <li><b>Effects</b> place the sound in a space: reverb, delay, chorus, tape.</li>
+</ul>
+<p>On top of that sit <b>modulators</b>, which move the other parts by themselves (a slow wobble, a swell), and a <b>sequencer</b>, which plays notes for you.</p>
+<h3>Engines</h3>
+<p>The FM-1 under ESTAMPIE has <b>13 engines</b>: thirteen different ways of making the raw sound. ANALOG copies the classic synthesizers of the 1970s and 80s; VOICE sings vowels; GURDY models a hurdy-gurdy; SAMPLE plays recordings of real instruments. Each engine comes with ready-made settings called <b>presets</b> (or sounds), {{NSOUNDS}} of them in all.</p>
+<h3>Tracks</h3>
+<p>ESTAMPIE has <b>four tracks</b>, like four musicians in a dance band. Each has its own engine and sound, its own notes in the sequencer, and its own settings. The <span class="k">ALGORITHM</span> knob chooses which track you are playing and editing; the screen shows T1–T4. All four share <b>12 voices</b> (12 notes sounding at once), so a big chord on one track can cut short a long note on another.</p>
+<div class="try"><b class="t">TRY THIS · Hear the parts</b>
+<ol>
+  <li>Press <span class="k">PLAY</span>. Turn <span class="k">ALGORITHM</span> to T2 (the lute).</li>
+  <li>Hold <span class="k">GLO</span> to open its layer. While holding it, the first four black keys (from F♯ in the lower octave) mute and unmute tracks 1–4; their lights show which are sounding. Mute all but track 2 and listen to the lute alone, then bring the others back one at a time.</li>
+  <li>With T2 still selected, turn <span class="k">PRESETS</span> slowly: the lute's part plays on a different sound each time, while the notes stay the same. Hold <span class="k">SAVE</span> to undo the last change.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch7"><span class="no">7</span>Notes, keys and scales</h2>
+<p class="lede">You don't need to read music to play the FM-1. A few facts about the keyboard go a long way.</p>
+<h3>The keyboard</h3>
+<p>The keys repeat a pattern of 7 white and 5 black keys. Each group of 12 is an <b>octave</b>: the same note names again, twice as high. The white keys are named A to G; the white key just left of each pair of two black keys is <b>C</b>. Each key is one <b>semitone</b> above the key to its left, black or white.</p>
+<p><span class="k">OCT−</span> and <span class="k">OCT+</span> move the whole keyboard down or up an octave.</p>
+<p>As you play, the screen names what you're playing: the note with its octave (<b>D4</b>), or the chord when you hold several keys (<b>Dm</b>, <b>A7</b>, <b>Gsus4</b>; <b>C/E</b> is C major with E as its lowest note; <b>A5</b> is an open fifth, a drone's). On HOME the name is large in the middle of the screen, the notes under it, and it stays (faded) after you let go, until you play again; notes from MIDI IN are named too. On the other pages it appears at the top of the screen while you hold the keys. It is a quick way to learn the chords in chapter 23 by ear and by name. MENU › CONTROL › NOTE NAMES turns it off.</p>
+<div class="note warn">Don't hold OCT− and OCT+ down together: that starts a countdown to <b>update mode</b>, which the installer uses. If UPDATE MODE IN appears on the screen, let go: it says UPDATE CANCELLED and nothing has changed. If you hold on until the screen says UBOOT, the FM-1 is waiting for new firmware: connect it to the computer and run the installer again.</div>
+<h3>Scales and keys</h3>
+<p>A <b>scale</b> is a choice of 7 of the 12 notes that sound good together. A piece "in D minor" uses mostly the notes of the D minor scale, starts and ends on D, and feels like home on D. Mediæval tunes use the <b>modes</b>, the scales of the church: Dorian, Phrygian, Lydian and Mixolydian, the white keys started on D, E, F and G. The TROTTO is in A Dorian. (Minor and major came later; GHOULBOX's dungeon synth loves minor for its sadness.)</p>
+<p>The <b>root</b> is the home note (D in D minor, A in A Dorian). Every scale has a different mood:</p>
+<table>
+  <tr><th>Scale (SCL)</th><th>Mood</th></tr>
+  <tr><td>DOR (Dorian)</td><td>Minor but hopeful, with a bright sixth: the commonest mode of mediæval dances and folk tunes</td></tr>
+  <tr><td>MIX (Mixolydian)</td><td>Major with a flat seventh: bagpipe tunes, a bright, outdoor dance</td></tr>
+  <tr><td>LYD (Lydian)</td><td>Major with a raised fourth: bright and a little strange, like an old hymn</td></tr>
+  <tr><td>PHRY (Phrygian)</td><td>Dark and tense, the note above the root a little too close</td></tr>
+  <tr><td>MIN (natural minor)</td><td>Sad and plain (the Aeolian mode); GHOULBOX's dungeon-synth default</td></tr>
+  <tr><td>HARM (harmonic minor)</td><td>Old-world, dramatic, "castle" sounding</td></tr>
+  <tr><td>PHDOM (Phrygian dominant)</td><td>Desert ruins and old temples: Phrygian with a bright major third</td></tr>
+  <tr><td>HUNG (Hungarian minor)</td><td>Gothic and haunted: harmonic minor with a raised fourth</td></tr>
+  <tr><td>DHARM (double harmonic)</td><td>Exotic and ceremonial: two wide steps, a sorcerer's tower</td></tr>
+  <tr><td>MPEN (minor pentatonic)</td><td>Five notes, nothing clashes: easy to improvise with</td></tr>
+  <tr><td>MAJ (major)</td><td>Bright, happy: a tavern, a sunrise (the Ionian mode)</td></tr>
+</table>
+<h3>Let the FM-1 play only the right notes</h3>
+<p>On <span class="k">SEL</span>, set <b>ROOT</b> (KNOB 1) and <b>SCL</b> (KNOB 2), then <b>QNT</b> (KNOB 3) to <b>WHITE</b>. Now the white keys play only the notes of your scale, starting on the root at the C key, and the black keys are silent. You can't hit a wrong note.</p>
+<p>QNT <b>SNAP</b> keeps every key but moves a note that isn't in the scale down to the nearest one that is. QNT <b>OFF</b> is the plain keyboard.</p>
+<div class="try"><b class="t">TRY THIS · D minor on the white keys</b>
+<ol>
+  <li>Stop playback. Choose T1 with <span class="k">ALGORITHM</span>.</li>
+  <li>Tap <span class="k">SEL</span>. Turn KNOB 1 to ROOT <b>D</b>, KNOB 2 to SCL <b>MIN</b>, KNOB 3 to QNT <b>WHITE</b>.</li>
+  <li>Play the white keys from C upwards: you hear the D minor scale. Play a slow, simple tune; finish it on the C key (now D) and hear it come home.</li>
+  <li>Change SCL to <b>DOR</b> and play the same tune: the sixth note lifts, and it sounds like a dance. Try <b>PHRY</b>: darker. Try HARM: suddenly a castle.</li>
+</ol></div>
+<p class="small">The scale settings belong to the track, so set them on each track you play from the keys. Chords and the scale cheat sheet are in chapter 23.</p>
+</section>
+
+<section>
+<h2 id="ch8"><span class="no">8</span>Tone: oscillators and the filter</h2>
+<p class="lede">The oscillator makes the raw sound; the filter carves it.</p>
+<h3>Waveforms</h3>
+<p>The oscillator repeats one shape, the <b>waveform</b>, over and over. Its shape decides the raw tone:</p>
+<table>
+  <tr><th>Wave</th><th>Sounds like</th></tr>
+  <tr><td>SIN (sine)</td><td>Pure and round, almost a whistle. No overtones.</td></tr>
+  <tr><td>TRI (triangle)</td><td>Soft and hollow: a recorder or a flute.</td></tr>
+  <tr><td>SQR (square)</td><td>Hollow and reedy: a clarinet, old video games.</td></tr>
+  <tr><td>SAW (sawtooth)</td><td>Bright and buzzy, full of overtones: strings, brass. The usual start for pads.</td></tr>
+  <tr><td>PWM (pulse width)</td><td>A square that keeps changing its shape: rich and moving.</td></tr>
+</table>
+<p>Two oscillators slightly out of tune with each other (<b>detune</b>) beat against each other and sound wider and warmer, like several players at once.</p>
+<h3>The filter</h3>
+<p>The filter removes part of the sound. The usual one is a <b>low-pass filter</b>: it lets the low part through and takes away the bright part above a point called the <b>cutoff</b>.</p>
+<ul>
+  <li><b>CUT</b> (cutoff): turn it down and the sound gets darker, softer and further away; up, brighter and closer.</li>
+  <li><b>RES</b> (resonance): makes the filter ring at the cutoff, adding a whistling, vocal edge. High values sound "synthy".</li>
+  <li><b>KTR</b> (key tracking): how much the cutoff follows the notes, so high notes don't sound duller than low ones.</li>
+</ul>
+<p>Not every engine is built this way. GURDY, VOICE, PHYS and the others have their own controls for tone (chapter 15), but the idea holds: some control makes the sound brighter or darker.</p>
+<div class="try"><b class="t">TRY THIS · Open the filter</b>
+<ol>
+  <li>On T2, turn <span class="k">PRESETS</span> to <b>CRYPT PAD</b> (an ANALOG sound) and go to <span class="k">HOME</span>.</li>
+  <li>On HOME, KNOB 1 is CUT and KNOB 2 is RES. Hold a chord with one hand and slowly turn KNOB 1 down, then up: the pad closes and opens like a door.</li>
+  <li>Turn RES up halfway and sweep CUT again: hear the whistle ride along.</li>
+  <li>Tap <span class="k">EDIT</span> for all eight ANALOG controls. Change WAVE (KNOB 1) between SAW, SQR, TRI and SIN and hear the raw tone change. Hold <span class="k">SAVE</span> to undo if you get lost.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch9"><span class="no">9</span>Shape in time: the envelope</h2>
+<p class="lede">An envelope describes how a note changes from the moment you press the key until it falls silent.</p>
+<p>The FM-1's envelope has four stages, called <b>ADSR</b>:</p>
+<table>
+  <tr><th>Stage</th><th>What it sets</th><th>Low</th><th>High</th></tr>
+  <tr><td><b>ATK</b> attack</td><td>How long the note takes to reach full loudness</td><td>Instant: a pluck, a hit</td><td>A slow swell: strings, choirs</td></tr>
+  <tr><td><b>DEC</b> decay</td><td>How long it takes to fall from the peak to the sustain level</td><td>A quick drop</td><td>A slow settle</td></tr>
+  <tr><td><b>SUS</b> sustain</td><td>The loudness while the key stays held (a level, not a time)</td><td>Fades to silence: a harp, a bell</td><td>Holds: an organ, a pad</td></tr>
+  <tr><td><b>REL</b> release</td><td>How long the note rings after you let go</td><td>Stops dead</td><td>Fades out slowly into the reverb</td></tr>
+</table>
+<p>A <b>pluck</b> (harp, lute): attack 0, short decay, sustain 0. A <b>pad</b> (strings, choir): long attack, full sustain, long release. An <b>organ</b>: attack 0, sustain full, short release.</p>
+<h3>The envelope does more than loudness</h3>
+<p>Tap <span class="k">ENV</span> again for <b>ENV DEST</b>: how much the same envelope also moves the filter (FLT), the pitch (PIT) and the engine's shape control (SHP). Envelope on the filter makes a note start bright and darken as it fades, as real plucked strings do.</p>
+<div class="try"><b class="t">TRY THIS · Turn a pad into a harp</b>
+<ol>
+  <li>Keep CRYPT PAD on T2. On HOME, KNOB 3 is attack and KNOB 4 is release; or tap <span class="k">ENV</span> for all four.</li>
+  <li>On ENV, turn ATK (KNOB 1) to zero, DEC (KNOB 2) to about a third, SUS (KNOB 3) to zero. Play a few notes: the pad is now a pluck.</li>
+  <li>Turn REL (KNOB 4) up and hear each pluck ring on after you let go.</li>
+  <li>Now the other way: ATK up high, SUS full. Each note swells in slowly, like a choir taking a breath.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch10"><span class="no">10</span>Movement: the LFO and modulation</h2>
+<p class="lede">A sound that never changes sounds like a machine. Modulation makes it move.</p>
+<h3>The LFO</h3>
+<p>An <b>LFO</b> (low-frequency oscillator) is an oscillator too slow to hear. Instead of making sound, it moves a control up and down for you, smoothly and endlessly.</p>
+<ul>
+  <li><span class="k">LFO</span> page: <b>RATE</b> (how fast), <b>WAVE</b> (the shape of the movement: SIN and TRI glide smoothly, SQR jumps between two values, SAW ramps, S&amp;H jumps to random values), <b>PHS</b> (where in its cycle each note starts) and <b>FADE</b> (how long it waits to come in after a note starts).</li>
+  <li><span class="k">LFO</span> again for <b>LFO 2</b>: <b>SYNC</b> (OFF, or RATE locked to the tempo as a note length, from 4 bars to 1/32), <b>TRIG</b> (NOTE starts the LFO over with each note, FREE lets it run on) and <b>POL</b> (BI moves both ways, UNI only upward).</li>
+  <li><span class="k">LFO</span> a third time for <b>LFO DEST</b>: how much it moves the pitch (PIT), the filter (FLT), the shape (SHP) and the loudness (AMP).</li>
+</ul>
+<table>
+  <tr><th>LFO to…</th><th>Is called</th><th>Sounds like</th></tr>
+  <tr><td>Pitch, slow and small</td><td>Vibrato</td><td>A singer or violinist holding a note</td></tr>
+  <tr><td>Loudness</td><td>Tremolo</td><td>A shimmering organ, a pulsing pad</td></tr>
+  <tr><td>Filter</td><td>A sweep, a "wah"</td><td>The sound breathing open and closed</td></tr>
+</table>
+<h3>The modulation matrix</h3>
+<p>Tap <span class="k">LFO</span> a fourth time for <b>MOD</b>: four slots, each connecting a <b>source</b> to a <b>destination</b> with an amount (AMT, which can be negative to turn the movement upside down). KNOB 1 chooses the slot.</p>
+<ul>
+  <li><b>Sources:</b> LFO, ENV (the envelope), VEL (how hard a MIDI key is struck), KEY (how high the note is), RAND (a new random value each note), and from a MIDI controller MODW (the mod wheel), AT (aftertouch) and EXPR (an expression pedal).</li>
+  <li><b>Destinations:</b> pitch, cutoff, shape, loudness, pan, the four effect sends, the LFO's own rate, vibrato, the engine's eight controls (E1–E8), and VEL and TIME: each note's velocity and a step's timing, read as the note starts (humanize: chapter 17).</li>
+</ul>
+<div class="try"><b class="t">TRY THIS · Make it breathe</b>
+<ol>
+  <li>On T2 with CRYPT PAD, tap <span class="k">LFO</span>: RATE to about a quarter, WAVE to TRI.</li>
+  <li>Tap <span class="k">LFO</span> twice more (LFO DEST). Turn FLT (KNOB 2) up slowly while holding a chord: the pad starts to swell and fade by itself.</li>
+  <li>Set FLT back to 0 and turn PIT (KNOB 1) up only a little: vibrato. Turn RATE up: a nervous warble. Further: a broken tape.</li>
+  <li>On <b>MOD</b>, set slot 1 to SRC RAND, DST CUT, a small AMT: each note comes out a little different, as if played by a person.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch11"><span class="no">11</span>Voices: poly, mono and glide</h2>
+<p class="lede">How many notes a track plays at once, and how it moves between them.</p>
+<p>Tap <span class="k">EDIT</span> until the <b>VOICE</b> page shows. Its first knob, <b>VCE</b>, has four settings:</p>
+<table>
+  <tr><th>VCE</th><th>What it does</th><th>Good for</th></tr>
+  <tr><td><b>POLY</b></td><td>Several notes at once: chords</td><td>Pads, organs, harps</td></tr>
+  <tr><td><b>MONO</b></td><td>One note at a time; a new key cuts the old note</td><td>Basses, lead melodies, the hurdy-gurdy</td></tr>
+  <tr><td><b>LEG</b> (legato)</td><td>One note; if keys overlap, the note slides on without starting again</td><td>Smooth, singing melodies; flutes and voices</td></tr>
+  <tr><td><b>UNI</b> (unison)</td><td>One note played by several voices, detuned against each other</td><td>Huge, wide leads and drones</td></tr>
+</table>
+<ul>
+  <li><b>GLD</b> (glide, also called portamento): the pitch slides from one note to the next instead of jumping. A little sounds like a voice; a lot sounds like a siren.</li>
+  <li><b>GLMOD</b>: RATE (big jumps take longer to slide) or TIME (every slide takes the same time).</li>
+  <li><b>PRIO</b> (mono only): when several keys are held, which one plays: the LAST pressed, the LOW one or the HIGH one.</li>
+  <li><b>VOICE 2</b> (tap EDIT again): <b>DTUNE</b> (how far apart the unison voices are), <b>PAN</b> (where the track sits from left to right) and <b>MUTE</b>.</li>
+</ul>
+<div class="note">The four tracks share 12 voices in all. A UNI track uses several voices for each note, so with long chords on other tracks, some notes may be cut short. If notes drop out, use MONO where a part only needs one note at a time.</div>
+<div class="try"><b class="t">TRY THIS · A singing lead</b>
+<ol>
+  <li>Choose T1 (the hurdy-gurdy) and turn <span class="k">PRESETS</span> to <b>LOFI FLUTE</b> or <b>TENOR RECORD</b>.</li>
+  <li>Tap <span class="k">EDIT</span> until VOICE shows. Set VCE to <b>LEG</b> and GLD to about a fifth.</li>
+  <li>Play a slow tune and let the keys overlap a little: the notes slide into each other. Lift between notes and they start fresh.</li>
+  <li>Try VCE <b>UNI</b> on CRYPT PAD with one finger: one key, a wall of sound.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch12"><span class="no">12</span>Space: effects</h2>
+<p class="lede">Effects put the instrument in a room. In a stone church or a great hall, the room is half the music.</p>
+<table>
+  <tr><th>Effect</th><th>What it does</th></tr>
+  <tr><td><b>Reverb</b></td><td>The echoes of a room, all blurred together: a closet, a chapel, a cathedral. The HALL rings for up to 12 seconds.</td></tr>
+  <tr><td><b>Delay</b></td><td>Distinct repeats of what you play, each quieter than the last: a call across a valley.</td></tr>
+  <tr><td><b>Chorus</b></td><td>A slightly wavering copy of the sound mixed in, as if several players: wider and shimmering.</td></tr>
+  <tr><td><b>Distortion</b></td><td>Overdrives the sound until it breaks up: grit, growl.</td></tr>
+  <tr><td><b>Tape</b></td><td>The whole mix through an old cassette: wavering pitch, warmth, dull treble and hiss.</td></tr>
+  <tr><td><b>Crush</b></td><td>A cheap old sampler: rougher, grainier, robotic at the extreme.</td></tr>
+</table>
+<h3>Sends: one room, four players</h3>
+<p>There is one reverb, one delay and one chorus, shared by all four tracks, just as four musicians share one hall. Each track decides how much of itself to <b>send</b> into each: tap <span class="k">FX</span>, and KNOB 1–4 are the track's distortion, chorus, delay and reverb amounts. A drone drowned in reverb and a dry, close melody in front of it is a classic picture: the band in front of you, the hall behind them.</p>
+<p>Tap <span class="k">FX</span> again to reach the shared effects themselves: <b>SLICER</b>, <b>DLY</b>, <b>REVERB</b>, <b>CHORUS</b> and <b>TAPE</b> (chapter 16).</p>
+<div class="try"><b class="t">TRY THIS · From closet to cathedral</b>
+<ol>
+  <li>Play the scene. Tap <span class="k">FX</span> until <b>REVERB</b> shows. Turn SIZE (KNOB 2) all the way down, then slowly all the way up.</li>
+  <li>Turn DAMP (KNOB 3) up: the echoes go dark, like stone. Down: bright, like glass.</li>
+  <li>Tap FX again until <b>TAPE</b>. Turn TAPE (KNOB 1) up to 100 and listen to the pitch waver. Add CRSH (KNOB 2) slowly: grit, then crunch.</li>
+  <li>Back on the first <b>FX</b> page, choose T1 and turn its REV send (KNOB 4) to zero: the melody steps out of the hall and stands in front of you.</li>
+</ol></div>
+</section>
+
+<section>
+<h2 id="ch13"><span class="no">13</span>Time: tempo, steps and the arpeggiator</h2>
+<p class="lede">Rhythm on the FM-1 comes from a clock that every track follows.</p>
+<h3>Tempo</h3>
+<p>The <b>tempo</b> is measured in <b>BPM</b>, beats per minute: 60 is one beat a second. Dances move: a trotto or a saltarello runs at about 100 to 130, a stately procession or a chant at 50 to 80 (and GHOULBOX's dungeon synth sits slow, 50 to 90). Turn <span class="k">SELECT</span> to change it.</p>
+<h3>Steps</h3>
+<p>A <b>step sequencer</b> divides time into equal boxes, <b>steps</b>, and plays what is in each box in turn, round and round. Each track has its own row of up to 64 steps. Two settings decide how it moves; hold <span class="k">SEQ</span> for them (KNOB 1 and 2):</p>
+<ul>
+  <li><b>LEN</b>: how many steps before it goes round again.</li>
+  <li><b>DIV</b>: how long each step is, as a fraction of a bar (a bar is four beats). 1/4 is one beat per step, 1/8 half a beat, 1/1 a whole bar; <b>8T</b> fits three steps in a beat, for the lilt of a dance in 6/8. The TROTTO uses 8T, GHOULBOX's scenes 1/8.</li>
+</ul>
+<p>LEN 16 at 1/8 is two bars; LEN 4 at 1/1 is four bars, one chord each. Each track can have a different length, so parts drift against each other: a 7-step melody over an 8-step bass never repeats the same way twice in a row.</p>
+<p><b>Swing</b> (SWG) delays every second step a little: a lilt, a dance, a limp.</p>
+<h3>The arpeggiator</h3>
+<p>An <b>arpeggio</b> is a chord played one note at a time, as a harpist does. The arpeggiator does it for you: hold a chord, and it plays its notes in turn, in time with the tempo. Tap <span class="k">ARP</span>:</p>
+<ul>
+  <li><b>MODE</b>: OFF, UP, DN (down), UPDN (up and down), RND (random), ORD (the order you pressed the keys), REPEAT (the whole chord again and again).</li>
+  <li><b>RATE</b>: how fast, as a note length. <b>OCT</b>: how many octaves it climbs (1–4). <b>GATE</b>: how long each note sounds, from short and plucked to tied together.</li>
+  <li><b>ARP 2</b>: SWG (swing), PROB (a chance each note plays, for a sparser, human pattern), <b>HOLD</b> (keeps playing after you let go: hands free) and ORD.</li>
+</ul>
+<div class="try"><b class="t">TRY THIS · A harp that plays itself</b>
+<ol>
+  <li>Choose T1. Turn <span class="k">PRESETS</span> to <b>FOLK HARP</b>. Set its scale to D minor on WHITE as in chapter 7.</li>
+  <li>Tap <span class="k">ARP</span>: MODE <b>UPDN</b>, RATE <b>1/8</b>, OCT <b>2</b>.</li>
+  <li>Hold the C, E and G keys (a D minor chord in WHITE mode): the harp rolls up and down. Move the same three-finger shape to A, C, E (B♭ major) and back.</li>
+  <li>Tap ARP again and turn HOLD on: lift your hand and the harp keeps going. Turn <span class="k">SELECT</span> and hear it follow the tempo.</li>
+</ol></div>
+</section>
+
+<!-- ============================================================ PART III -->
+<div class="part">
+  <div class="n">PART III</div>
+  <h1>Reference</h1>
+  <p>Every page, sound and setting of ESTAMPIE, for looking things up.</p>
+  <p class="small"><b>New in ESTAMPIE 0.1, from Felucca 1.5–1.6.1:</b> an INSERT effect on every track, MIDI LEARN, ANALOG's band- and high-pass filter, envelopes in note values, a step's length and velocity, SEQ › DETAIL, conditional steps and FILL, EUCLID / DOUBLE / HALF, Program Change, a MIDI channel per track, dotted delay times, reverb and echo throws, FOLD for PHASE, humanize, three more drum kits, on-screen HELP, your own colours and the second CPU core (a beta). Each is described in its chapter below. ESTAMPIE also brings back PIANO and FLUTE, retires SAX (its sounds play FLUTE) and leaves out the SLICE engine. From GHOULBOX 2.3: <b>RING</b>, a hurdy-gurdy's drones sounding on through the sequencer's rests (chapter 15).</p>
+  <ol start="14"><li>Every page</li><li>The sounds</li><li>Effects</li><li>Sequencer, patterns and songs</li><li>Saving your work</li><li>The menu</li><li>MIDI, USB and recording</li></ol>
+</div>
+
+<section>
+<h2 id="ch14"><span class="no">14</span>Every page</h2>
+<p>Each page button opens a group of pages; tap it again for the next (it remembers the last one you used). On every page, <span class="k">KNOB 1–4</span> change the four values shown, left to right.</p>
+<table>
+  <tr><th>Button</th><th>Page</th><th>KNOB 1 · 2 · 3 · 4</th></tr>
+  <tr><td rowspan="4"><span class="k">HOME</span></td><td>HOME</td><td>The engine's four main controls (ANALOG: CUT · RES · ATK · REL)</td></tr>
+  <tr><td>MIXER</td><td>The selected track's LEVEL · PAN · REV · MUTE (tap HOME on HOME)</td></tr>
+  <tr><td>CLOCK</td><td>BPM · SWG · CLK (INT, USB, TRS)</td></tr>
+  <tr><td>KEYS</td><td>MODE (OFF, LAYER, SPLIT) · TRK (the second track) · SPLT (where the keyboard divides) · OCT (chapter 15)</td></tr>
+  <tr><td rowspan="2"><span class="k">ENV</span></td><td>ENV</td><td>ATK · DEC · SUS · REL</td></tr>
+  <tr><td>ENV DEST</td><td>FLT · PIT · SHP (how much the envelope moves each) · ESYNC (ON: ATK, DEC and REL in note values of the tempo, from 1/64T to 4 bars)</td></tr>
+  <tr><td rowspan="4"><span class="k">LFO</span></td><td>LFO</td><td>RATE · WAVE · PHS · FADE</td></tr>
+  <tr><td>LFO 2</td><td>SYNC · TRIG · POL</td></tr>
+  <tr><td>LFO DEST</td><td>PIT · FLT · SHP · AMP</td></tr>
+  <tr><td>MOD</td><td>slot (1–4) · SRC · DST · AMT</td></tr>
+  <tr><td rowspan="8"><span class="k">FX</span></td><td>FX</td><td>The track's sends: DST · CHO · DLY · REV</td></tr>
+  <tr><td>SLICER</td><td>SLCR (OFF, GATE, STUT) · PAT (1–16) · RATE · DEPTH</td></tr>
+  <tr><td>INSERT</td><td>TYPE (OFF, SOFT, HARD, FOLD, FUZZ, CRUSH, PHASR, FLANG, CHOR) · and the type's three values (chapter 16)</td></tr>
+  <tr><td>INSERT 2</td><td>MIX: the INSERT's dry / wet (100 % by default)</td></tr>
+  <tr><td>DLY</td><td>TIME · FDBK · COLR · MIX</td></tr>
+  <tr><td>REVERB</td><td>TYPE (ROOM, SPRING, HALL) · SIZE · DAMP</td></tr>
+  <tr><td>CHORUS</td><td>CRT (rate) · CDP (depth)</td></tr>
+  <tr><td>TAPE</td><td>TAPE · CRSH · AMB · CRKL</td></tr>
+  <tr><td rowspan="2"><span class="k">SEL</span></td><td>SCL</td><td>ROOT · SCL · QNT (OFF, SNAP, WHITE, SEQ, SEQ+T: the sequence follows TRN too) · TRN (transpose)</td></tr>
+  <tr><td>CHORD</td><td>CHRD (OFF, DIA3, DIA7, MAJ, MIN, DOM7, MAJ7, MIN7, SUS4, POW) · VOIC (CLOSE, OPEN, INV1, INV2, +OCT) · TEMP (EQUAL, PYTH, MEAN, JUST)</td></tr>
+  <tr><td rowspan="5"><span class="k">EDIT</span></td><td>EDIT 1 · EDIT 2</td><td>The engine's eight controls, four per page (chapter 15)</td></tr>
+  <tr><td>FILTER</td><td>ANALOG only: TYPE (LP, BP, HP: low-, band- or high-pass) · CUT · RES · KTR</td></tr>
+  <tr><td>RING</td><td>GURDY only: RING (OFF, ON: the drones sound on through the rests; chapter 15)</td></tr>
+  <tr><td>VOICE</td><td>VCE · GLD · GLMOD · PRIO</td></tr>
+  <tr><td>VOICE 2</td><td>ALLOC · DTUNE · PAN · MUTE</td></tr>
+  <tr><td><span class="k">GLO</span></td><td>SONG</td><td>SECTION (the row) · TRACK · PAT (A–D, or – for silent) · REPS (1–16)</td></tr>
+  <tr><td rowspan="5"><span class="k">SAVE</span></td><td>USER</td><td>slot (1–32) · LOAD · ERASE · SAVE</td></tr>
+  <tr><td>PRESETS</td><td>sound · engine · mark as favourite · LIST (ALL, FAV, or one kind: BASS, LEAD, PAD, PLUCK, KEYS, DRUM, FX, OTHER)</td></tr>
+  <tr><td>PHRASES</td><td>The factory pattern to load</td></tr>
+  <tr><td>PROJECT</td><td>SLOT (1–4) · ERASE · LOAD · SAVE</td></tr>
+  <tr><td>TOOLS</td><td>PAT (clear the track's steps) · SOUND (INIT: the engine's first sound; one click further, CLEAN: its plain sound with nothing added) · ROW · SONG</td></tr>
+  <tr><td rowspan="2"><span class="k">ARP</span></td><td>ARP</td><td>MODE · RATE · OCT · GATE</td></tr>
+  <tr><td>ARP 2</td><td>SWG · PROB · HOLD · ORD</td></tr>
+  <tr><td rowspan="3"><span class="k">SEQ</span></td><td>STEP</td><td>STEP · NOTE · TIME (NOTE, TIE, REST; on a note: LEN, its length) · FLAG (ACC, SLD, A+S); on a drum track STEP · LANE · HIT · ACC</td></tr>
+  <tr><td>DETAIL</td><td>The cursor step's CHANCE (or a condition) · RATCH · NUDGE · VEL (chapter 17)</td></tr>
+  <tr><td>AUTOMATION</td><td>A list of the track's automation and its steps' CHANCE, RATCH and NUDGE: row · step · parameter · value (chapter 17)</td></tr>
+</table>
+<p><b>Action knobs</b> (LOAD, SAVE, CLEAR and the like): turn the knob right to pick the action, then press <span class="k">OCT+</span> to do it. Anything that would overwrite your work asks first.</p>
+<p><b>HELP</b>: with MENU › SYSTEM › HELP on, each page shows a short hint in its footer for a couple of seconds as it opens, and each quick layer a second hint row.</p>
+<div class="note">The <span class="k">PRESETS</span> knob changes the sound on every page that is not a list, so you can audition sounds from anywhere. On the SEQ pages it moves the step cursor instead, and on the lists it moves the selection.</div>
+</section>
+
+<section>
+<h2 id="ch15"><span class="no">15</span>The sounds</h2>
+<p class="lede">Every sound, {{NSOUNDS}} across 13 engines. Try them all in the browser at <span class="path">{{SITE}}</span>. <span class="es">ES</span> marks ESTAMPIE's own and <span class="gb">GB</span> GHOULBOX's; the rest are Felucca's.</p>
+{{SOUNDS}}
+<p>To jump between engines quickly: <span class="k">SAVE</span> › PRESETS, KNOB 2. To mark a sound as a favourite, KNOB 3 on the same page; KNOB 4 then shows favourites only. <span class="k">SAVE</span> › TOOLS › SOUND resets the track's sound to its engine's first preset (the notes stay).</p>
+<h3>The engines</h3>
+<table>
+  <tr><th>Engine</th><th>How it makes sound</th><th>Controls to try first (EDIT)</th></tr>
+  <tr><td><span class="k">ANALOG</span></td><td>Two oscillators and noise into a resonant filter (low-pass, or band- and high-pass on EDIT › FILTER), like the classic synthesizers. Pads, strings, horns, basses.</td><td>WAVE, DTN (detune), CUT, RES, DRV (drive)</td></tr>
+  <tr><td><span class="k">FM6</span></td><td>Frequency modulation with six operators, like the famous 1980s keyboards: oscillators bending each other's pitch for bells, organs, brass, glassy tones.</td><td>SLOT (the patch), FB (feedback: grit), MLVL (brightness)</td></tr>
+  <tr><td><span class="k">PHASE</span></td><td>Phase distortion: a smooth wave bent into brighter shapes, and folded back on itself for metallic tones.</td><td>WAVE, DCW (how far it's bent), FOLD</td></tr>
+  <tr><td><span class="k">LOFI</span></td><td>Old game-console chips: pulse, triangle, noise. Chiptune melodies and 8-bit dungeons.</td><td>CHIP, WAVE, DUTY, VIB (vibrato)</td></tr>
+  <tr><td><span class="k">SAMPLE</span></td><td>Recordings of real instruments (below).</td><td>SET (the instrument), BITS, CUT</td></tr>
+  <tr><td><span class="k">VOICE</span></td><td>A sung tone shaped into vowels: monks, choirs, low chants.</td><td>VOWL, VOWL2 (the vowels), BRTH (breath)</td></tr>
+  <tr><td><span class="k">TRIO</span></td><td>Three oscillators tuned in intervals, into a filter with several modes. Reeds, shawms, organ-like stacks.</td><td>INT2, INT3 (intervals), CUT, RES</td></tr>
+  <tr><td><span class="k">WHEEL</span></td><td>A tonewheel organ with drawbar registrations and a rotating speaker.</td><td>REG (registration), PERC, ROTR (rotary)</td></tr>
+  <tr><td><span class="k">GRAIN</span></td><td>Granular: thousands of tiny slices of a recording, smeared into clouds and textures.</td><td>POS, SIZE, DENS (density), SPRD</td></tr>
+  <tr><td><span class="k">PHYS</span></td><td>Physical models: strings, bars and drums, simulated as they vibrate. Lutes, bells, dulcimers.</td><td>MODEL, BRIT (brightness), DAMP</td></tr>
+  <tr><td><span class="k">GURDY</span></td><td>A hurdy-gurdy: a melody string over drones, with a buzzing bridge. GHOULBOX's engine (below).</td><td>DRN, BUZZ, COUP, WHL</td></tr>
+  <tr><td><span class="k">NOISE</span></td><td>Noise in many colours: wind, rain, crackle, a cave, a fire.</td><td>MODE, COLR, FREQ, RES</td></tr>
+  <tr><td><span class="k">DRUM</span></td><td>Synthesized drums on eight lanes (below).</td><td>KIT, TUNE, DECY (decay)</td></tr>
+</table>
+<p class="small">On HOME, the four knobs are each engine's most useful four; EDIT shows all eight. To change a track's engine directly, hold <span class="k">EDIT</span> and press a white key.</p>
+</section>
+
+<section>
+<h3 style="margin-top:0">Real recordings (SAMPLE)</h3>
+<p>The SAMPLE engine plays six real instruments, recorded by Versilian Studios and released into the public domain (CC0): a <b>bowed psaltery</b> (a mediæval zither played with a bow), a <b>Renaissance chamber organ</b>, a <b>baroque tenor recorder</b>, a <b>folk harp</b>, a <b>flute</b> and a <b>piano</b>. Held notes on the psaltery, organ, recorder and flute sustain for as long as you hold the key. SAMPLE's SET knob lists them first, then your own samples (USR1–USR3, uploaded or recorded in the web editor). An empty user slot plays a plain tone and the screen says NO SAMPLE.</p>
+<h3>The hurdy-gurdy (GURDY)</h3>
+<p>A hurdy-gurdy is a mediæval string instrument played by turning a crank: a rosined wheel rubs the strings, keys on the side stop the melody string, and other strings drone on without stopping. One of them, the <b>trompette</b>, sits on a loose bridge that buzzes when the player jerks the crank, giving the dance its rhythm. GURDY plays one melody note at a time over its drones. Its eight controls (<span class="k">EDIT</span>):</p>
+<div class="shots">
+  <figure><img src="drone.png" alt="GURDY's DRONE page"><figcaption>EDIT on a GURDY track: the DRONE page (TROTTO GURDY)</figcaption></figure>
+  <figure><img src="ring.png" alt="GURDY's RING page"><figcaption>EDIT twice more: RING</figcaption></figure>
+</div>
+<table>
+  <tr><th>Control</th><th>What it does</th></tr>
+  <tr><td><span class="k">DRN</span></td><td>The drone's note (C–B): set it to your song's key (D for D minor)</td></tr>
+  <tr><td><span class="k">DLVL</span></td><td>Drone level</td></tr>
+  <tr><td><span class="k">5TH</span></td><td>A second drone a fifth above, and its level</td></tr>
+  <tr><td><span class="k">WHL</span></td><td>Wheel pressure: darker when low, brighter and rougher when high</td></tr>
+  <tr><td><span class="k">BUZZ</span></td><td>The trompette: how hard it rattles (0: no buzz)</td></tr>
+  <tr><td><span class="k">COUP</span></td><td>When it buzzes: always (HOLD), in rhythmic strokes in time (1/4, 1/8, 1/8T, 1/16), or by your own hand (CRANK, below)</td></tr>
+  <tr><td><span class="k">BODY</span></td><td>The wooden body's resonance</td></tr>
+  <tr><td><span class="k">WOBL</span></td><td>The wheel's unevenness: a slow wander in pitch and loudness</td></tr>
+</table>
+<h3>Turn the crank yourself</h3>
+<p>Set COUP to <b>CRANK</b> and the <span class="k">SELECT</span> knob becomes the hurdy-gurdy's crank. Hold a key and turn: the faster you turn, the louder and brighter the strings. Stop turning and they fall silent, even with the key held; turn again and the note comes back. A quick flick of the wrist, a sudden speed-up, kicks the trompette's buzz, just as a player's strokes do (BUZZ sets how hard). WHL becomes <b>GEAR</b>: how fast you must turn for full sound (higher: less turning). While a track is in CRANK, change the tempo with <span class="k">GLO</span> + SELECT or HOME › CLOCK. The sequencer still plays the notes, but they only sound while you crank: the pattern fingers the keys, you work the wheel.</p>
+<h3>Drones through the rests (RING)</h3>
+<p>On a real hurdy-gurdy the drones sound as long as the wheel turns, even when no key is pressed. Tap <span class="k">EDIT</span> past the DRONE and WHEEL pages to <b>RING</b>. With RING <b>ON</b>, when the sequencer reaches a rest the melody string fades away (as fast as the sound's release) but the drones keep sounding until the next note. They stop when you stop the sequencer, or turn RING off. HURDY GURDY, DRONE WHEEL and BAGPIPE come with RING on; the other GURDY sounds, and projects saved before RING was added, have it off and play as they always did.</p>
+<h3>Hands-free drones (LATCH)</h3>
+<p>Hold <span class="k">GLO</span> and press the black key for a track one octave above its mute key (F♯, G♯, A♯ or C♯ in the upper octave, for tracks 1–4): the track is <b>latched</b>, and its key and its LTCH cell on the map light up. Now play a chord on it and let go: the chord keeps sounding. Select another track and play a melody over it, or crank the hurdy-gurdy with both hands free. Play a new chord to replace the drone; press one of the drone's notes to stop it (that press stays silent). Press the GLO key again to unlatch and end the drone. Other tracks never take the drone's voices, however busy they get (up to 8 latched notes). The latch isn't saved with the project, and loading a sound ends the drone. It does nothing on a DRUM track, and with the ARP on, ARP › HOLD does the same job. Recording writes the notes as long as you held the keys.</p>
+<h3>Two sounds at once (KEYS: LAYER and SPLIT)</h3>
+<p>Tap <span class="k">HOME</span> on the home screen until <b>KEYS</b> shows (after MIXER and CLOCK). Turn KNOB 1 (MODE):</p>
+<ul>
+  <li><b>LAYER</b>: every key plays the selected track and a second track together: a recorder doubled by strings, a pad under a melody.</li>
+  <li><b>SPLIT</b>: the keys below a point play the second track, the rest the selected one: a drone or a bass in your left hand, the tune in your right.</li>
+</ul>
+<p>KNOB 2 (TRK) picks the second track (T4 to begin with). KNOB 3 (SPLT) is the first key of the upper part (C4 to begin with: the seven keys below it play TRK). KNOB 4 (OCT) moves the second track's notes up or down by up to two octaves; a DRUM track keeps its drums where they are. Each track keeps its own sound, scale and chord settings, and each records what it plays when it is armed. KEYS is saved with the project. On the SEQ pages the keys play the selected track only, because there they write its steps.</p>
+<h3>Drums (DRUM)</h3>
+<p>The DRUM engine's <b>CRYPT</b> kit is built for dungeon synth: a low <b>frame drum</b>, a <b>rope snare</b>, a hand <b>slap</b>, a <b>shaker</b>, <b>jingles</b>, a <b>timpani</b>, a wooden <b>stick</b> and a <b>gong</b>. Two sounds use it: <b>CRYPT KIT</b> and <b>TOMB DRUMS</b> (lower, longer and further back in the hall), both suggesting the TOMBBEAT pattern. ESTAMPIE's <b>DANCE</b> kit is a mediæval dance band's percussion (a tabor and its snare, clapping hands, a tambourine, nakers, bones and a hand bell), played by <b>DANCE KIT</b> and <b>PROCESSION</b>. KIT also offers Felucca's kits (STD, 80, 10, 66, 55, 77), and since Felucca 1.5.6 <b>DEEP</b>, <b>TIGHT</b> and <b>PERC</b>, put together from those kits' pieces (DEEP KIT, TIGHT KIT and PERC KIT in PRESETS).</p>
+<p>The keys follow the General MIDI drum map, the same one drum machines and computer drum tracks use: C is the frame drum, D the rope snare, A the timpani. On a DRUM track, <span class="k">SEQ</span> › STEP becomes a <b>drum grid</b>: the white keys are the steps of the current bar and the black keys choose the lane (the drum); KNOB 1–4 are STEP, LANE, HIT and ACC (accent).</p>
+</section>
+
+<section>
+<h2 id="ch16"><span class="no">16</span>Effects</h2>
+<p>Each track sends to shared effects; the amounts are on the <span class="k">FX</span> page (KNOB 1–4: distortion, chorus, delay, reverb). Tap <span class="k">FX</span> again to reach the effects themselves. Distortion and the slicer belong to each track; the others are shared.</p>
+<h3>REVERB</h3>
+<ul>
+  <li><b>TYPE</b> (KNOB 1): ROOM, SPRING or <b>HALL</b>. The TROTTO scene uses ROOM, a small hall to dance in; GHOULBOX's scenes start in HALL.</li>
+  <li><b>SIZE</b>: from a 1.5-second stone chamber to a 12-second cathedral.</li>
+  <li><b>DAMP</b>: darkens the tail.</li>
+</ul>
+<h3>TAPE</h3>
+<ul>
+  <li><b>TAPE</b>: the whole mix through a worn cassette: wow and flutter (wavering pitch), saturation, treble loss and hiss. The TROTTO scene starts at 12, a touch of warmth; GHOULBOX's scenes at 30 to 55.</li>
+  <li><b>CRSH</b>: a cheap sampler: fewer bits and a lower sample rate. Off by default; a little adds grit, a lot turns to crunch.</li>
+  <li><b>AMB</b>: the ambience, a low cave wind that rises and falls, in the same reverb as your tracks. It uses no track and no voice, and plays even when the song is stopped, like the air in a room. Off (0) by default; the first half of the knob is subtle.</li>
+  <li><b>CRKL</b>: the torch crackle in the ambience: from 0 (wind only) to a busy fire. AMB sets the level of both.</li>
+</ul>
+<h3>INSERT</h3>
+<p>An effect of the track's own, after its distortion and before the slicer. KNOB 1 picks the <b>TYPE</b>; the other three are the type's own:</p>
+<ul>
+  <li><b>SOFT, HARD, FOLD, FUZZ</b> (drives): DRIVE · TONE · LEVEL.</li>
+  <li><b>CRUSH</b> (fewer bits and a lower sample rate): BITS (1–16) · RATE · LPF.</li>
+  <li><b>PHASR, FLANG, CHOR</b>: RATE · DEPTH · FDBK.</li>
+</ul>
+<p>INSERT 2 has the <b>MIX</b> (dry / wet). TYPE OFF or MIX 0 leaves the track exactly as before. The INSERT is part of the sound: user presets and projects keep it, and it can be recorded as automation or locked per step.</p>
+<h3>DLY</h3>
+<p><b>TIME</b> (as a note length, so it follows the tempo; 1/4D, 1/8D and 1/16D are dotted), <b>FDBK</b> (feedback: how many repeats; past 100 it builds up on itself, so ride it carefully), <b>COLR</b> (darker or brighter repeats) and <b>MIX</b>. With HALL selected, the delay is limited to 0.74 s, because the hall borrows part of its memory.</p>
+<h3>CHORUS</h3>
+<p><b>CRT</b> (rate) and <b>CDP</b> (depth). Slow and deep for a seasick, warped-tape shimmer; fast and shallow for a thicker sound.</p>
+<h3>SLICER</h3>
+<p>Chops the track's sound in time with the tempo. <b>GATE</b> cuts it on and off in one of 16 rhythm patterns (a pulsing pad); <b>STUT</b> repeats short slices of it (a stutter). RATE sets how fine the chopping is, DEPTH how deep.</p>
+<h3>The FX layer</h3>
+<p>Hold <span class="k">FX</span> to play performance effects from the keys (repeat, reverse, filter sweeps, tape stop, freeze, a harmonizer with octave shimmer) and mute tracks with the black keys. With MENU › FX LATCH on, they toggle instead of needing to be held. The screen shows which key does what. <b>REV THROW</b> (D5) and <b>ECHO THROW</b> (E5) send every track fully into the reverb or the delay while held, and let the tails ring out when you let go.</p>
+</section>
+
+<section>
+<h2 id="ch17"><span class="no">17</span>Sequencer, patterns and songs</h2>
+<p>Each track has its own sequence of up to 64 steps, with chords, ties, accents, slides, per-step chance and ratchets.</p>
+<h3>Load a factory pattern</h3>
+<p><span class="k">SAVE</span> › PHRASES (tap SAVE three times) lists ready-made patterns. Choose one with KNOB 1 (or PRESETS) and press <span class="k">OCT+</span> to load it into the selected track; if the track has notes you wrote, it asks first. GHOULBOX adds nine, all in D minor, and ESTAMPIE a tenth:</p>
+<table>
+  <tr><th>Pattern</th><th>What it is</th><th>Try it on</th></tr>
+  <tr><td>DIRGE</td><td>Slow pad chords</td><td>CRYPT PAD, DARK STRINGS, PIPE ORGAN</td></tr>
+  <tr><td>BALLAD</td><td>A melody</td><td>HURDY GURDY, LOFI FLUTE, BAGPIPE</td></tr>
+  <tr><td>CHANT</td><td>Low voices</td><td>MONKS, LOW DRONE</td></tr>
+  <tr><td>PEDAL</td><td>One held low D</td><td>DRONE WHEEL, any bass</td></tr>
+  <tr><td>MARCH</td><td>A stepping bass</td><td>DIRGE BASS, TUBA</td></tr>
+  <tr><td>LAMENT</td><td>A falling melody</td><td>TENOR RECORD, BOWED PSALT</td></tr>
+  <tr><td>ARPEGGIO</td><td>Broken chords</td><td>FOLK HARP, VIRGINAL, a lute</td></tr>
+  <tr><td>ANTIPHON</td><td>A call answered an octave lower</td><td>Two voices, a gurdy</td></tr>
+  <tr><td>TOMBBEAT</td><td>A slow beat for the CRYPT drums</td><td>CRYPT KIT, TOMB DRUMS</td></tr>
+  <tr><td>TABOR</td><td>A dance: the tabor's long-short (ESTAMPIE)</td><td>DANCE KIT, PROCESSION</td></tr>
+</table>
+<p>Patterns 1–13 are Felucca's. The TROTTO scene's own parts are longer phrases (36 steps, a whole section of the dance) and are not in the list: to hear them again, start the FM-1 with the TROTTO scene (chapter 18, the note at the end). Loading a sound never changes your pattern, and loading a pattern never changes your sound.</p>
+<h3>Write notes step by step</h3>
+<ol>
+  <li>Go to <span class="k">SEQ</span> › STEP. The cursor is the step being edited (KNOB 1 or PRESETS moves it).</li>
+  <li>Press a key: it is written into the step. Press several together for a chord (up to 4 notes on a POLY track). When you let go of all keys, the cursor moves to the next step.</li>
+  <li>Tap <span class="k">EDIT</span> to empty the step and move on: a rest.</li>
+  <li>Set TIME (KNOB 3) to <b>TIE</b> to hold the previous note through this step instead of playing a new one.</li>
+  <li>FLAG (KNOB 4): <b>ACC</b> plays the step louder, <b>SLD</b> slides into the next note, <b>A+S</b> both.</li>
+  <li>On a note step, KNOB 3 is its <b>LEN</b>: turn right to hold it over the steps after it (it writes TIEs), left to shorten it again.</li>
+</ol>
+<p>When the pattern is longer than 16 steps, the roll follows the play position while it plays; it stays where you are working while you edit, and follows again 3 seconds later.</p>
+<h3>Record live</h3>
+<p>Press <span class="k">REC</span> to arm the selected track (from any page), press <span class="k">PLAY</span>, and play: what you play is written into the steps as they pass. The sequence loops, and you can keep adding on each pass (overdub). Press REC again to stop recording. Knob moves on an armed track are recorded too (<b>automation</b>): the sound changes at those steps every time round. <span class="k">SEQ</span> › AUTOMATION (tap SEQ twice) lists them; its first row turns them off or clears them.</p>
+<h3>A step's details: chance, ratchets, nudge, velocity</h3>
+<p>Tap <span class="k">SEQ</span> on STEP for <b>DETAIL</b>: the same roll, with the cursor step's own four values on the knobs. <b>CHANCE</b> (KNOB 1) is the percentage of times it plays: lower values make a pattern sparse and alive. <b>RATCH</b> (KNOB 2) plays it 2, 3 or 4 times within its length: a drum roll. <b>NUDGE</b> (KNOB 3) moves it a little early or late, and <b>VEL</b> (KNOB 4) sets how hard it plays (steps you enter play 96, recorded ones keep how hard you played). <span class="k">PRESETS</span> walks the steps; on a drum track a white key picks the step. <span class="k">EDIT</span> puts the step back (100 %, ×1, 0, 96). The roll draws them as lanes, and STEP marks a step that has any. SEQ › AUTOMATION lists the same values as rows.</p>
+<h3>Conditions and FILL</h3>
+<p>Turn CHANCE past 100 % for a <b>condition</b>: <b>1:2</b> plays on the first of every two loops, <b>2:2</b> on the second, and so on up to <b>4:4</b> (only every fourth loop): one pattern that changes over two, three or four bars. <b>FILL</b> steps play only while you hold <span class="k">GLO</span> + E4, <b>!FILL</b> steps only while you don't: the plain beat, and a roll when you ask for it.</p>
+<h3>Pattern tools: EUCLID, DOUBLE, HALF</h3>
+<p>Hold <span class="k">SEQ</span> and press F4 for <b>EUCLID</b>: a rhythm with its hits spread as evenly as they can be (KNOB 1 HITS, KNOB 2 STEPS, KNOB 3 ROT), written at once so you hear it; OCT+ keeps it, OCT− cancels. D5 <b>doubles</b> the pattern (its steps once more after them) and E5 <b>halves</b> it. Each is one undo.</p>
+<p class="small">Humanize: in the MOD matrix (chapter 10), RAND → <b>VEL</b> gives every note its own velocity, and RAND → <b>TIME</b> plays steps up to 30 ms late, for a looser, played feel.</p>
+<h3>Length, speed and clearing</h3>
+<ul>
+  <li>Hold <span class="k">SEQ</span>: KNOB 1–4 are LEN (1–64 steps), DIV (step length, from 4 bars to 1/32), SWG (swing) and GATE (how long notes sound within their step).</li>
+  <li><b>Clear</b> the track's steps: hold <span class="k">REC</span> (or <span class="k">SEQ</span>) and press the lowest F key, CLEAR. It clears at once; holding <span class="k">SAVE</span> undoes it. <span class="k">SAVE</span> › TOOLS › PAT does the same but asks first.</li>
+</ul>
+<h3>Songs</h3>
+<p>A song chains up to 16 rows (sections) into a longer piece. Its patterns are <b>saved projects</b>: <b>A</b> is the steps of project 1, <b>B</b> of project 2, <b>C</b> of 3 and <b>D</b> of 4. Each row says, for each track, which of them it plays (or <b>–</b>, silent), so in one section the drone can keep A while the melody moves on to B. The song plays them with the sounds currently loaded.</p>
+<ol>
+  <li>Make a section and save it as project 1 (chapter 18). Change the notes for the next section and save it as project 2, and so on.</li>
+  <li>Tap <span class="k">GLO</span> for the SONG page. KNOB 1 picks a row. The last row, <b>+ ADD</b>, makes a new one when you set a pattern there (a new song starts with only + ADD): a copy of the row before, or every track on that pattern for the first. KNOB 2 picks a track and KNOB 3 its pattern (A–D or –); the A, B, C and D keys (the lowest A, B, C and D) set it too. KNOB 4 sets how many times the row plays (1–16).</li>
+  <li>Press <span class="k">PLAY</span> on the SONG page to play the song from the top. Edit the sections while stopped.</li>
+</ol>
+<p class="small">For example, rows A ×2, B ×1, A ×2, C ×1 give a verse, a bridge, the verse again and an ending (each with all four tracks on that letter). <span class="k">SAVE</span> › TOOLS › ROW deletes a row and SONG clears the whole song.</p>
+</section>
+
+<section>
+<h2 id="ch18"><span class="no">18</span>Saving your work</h2>
+<p>The FM-1 keeps two kinds of things: <b>sounds</b> (one track's sound) and <b>projects</b> (everything). Saving works only while stopped.</p>
+<h3>Save a project (4 slots)</h3>
+<p>A project keeps the whole session: all four tracks, their sounds and sequences, songs, tempo and effects.</p>
+<ol>
+  <li>Stop. Tap <span class="k">SAVE</span> until PROJECT shows.</li>
+  <li>Choose the slot with KNOB 1. Turn KNOB 4 (SAVE) right to pick it, and press <span class="k">OCT+</span>. If the slot already holds a project, it asks first: OCT+ again.</li>
+  <li>Name it with the keys, and press <span class="k">OCT+</span> to save.</li>
+</ol>
+<p>To load: same page, KNOB 3 (LOAD) right, then <span class="k">OCT+</span>.</p>
+<h3>Save a sound (32 user slots)</h3>
+<ol>
+  <li>Stop and tap <span class="k">SAVE</span>: it opens on USER.</li>
+  <li>Pick a slot with KNOB 1, press <span class="k">OCT+</span>, name it with the keys, and press <span class="k">OCT+</span> again.</li>
+</ol>
+<p>Your sounds appear after the factory sounds when you turn <span class="k">PRESETS</span>. On USER and PROJECT, <span class="k">EDIT</span> renames the selected slot.</p>
+<h3>Undo</h3>
+<p>Hold <span class="k">SAVE</span> to go back before the last sound load, pattern load or clear (hold again to redo).</p>
+<h3>Erase a project, start a sound clean</h3>
+<p>On SAVE › PROJECT, KNOB 2 (ERASE) and <span class="k">OCT+</span> twice empties the slot (only while stopped). SAVE › TOOLS › SOUND turned one click past INIT is <b>CLEAN</b>: the engine's plain sound with no sends, no INSERT and no modulation, a blank canvas (in the EDIT layer it is F5, the key after INIT).</p>
+<h3>Backups</h3>
+<p>The web editor (on the installer site) makes a full backup of the FM-1 to your computer and restores it. Do one now and then, and before any experiment you might regret.</p>
+<div class="note">The FM-1 comes back on with your last session: it saves it once you have been stopped for about 10 seconds (MENU › SYSTEM › RESTORE LAST, ON by default). Set RESTORE LAST to OFF to start with the power-on scene (MENU › SYSTEM › SCENE) every time instead. Your saved projects stay in their slots; load one from <span class="k">SAVE</span> › PROJECT.</div>
+</section>
+
+<section>
+<h2 id="ch19"><span class="no">19</span>The menu</h2>
+<p>Hold <span class="k">HOME</span> for the menu. <span class="k">ALGORITHM</span> moves between its five tabs, <span class="k">PRESETS</span> through the rows, and any knob or <span class="k">OCT−</span> / <span class="k">OCT+</span> changes a value. Press <span class="k">HOME</span> to close it.</p>
+<table>
+  <tr><th>Tab</th><th>Settings</th></tr>
+  <tr><td>DISPLAY</td><td><b>COLOR</b> (palette: ESTAMPIE's is VELLUM, TAVERN its dark one, GHOULBOX's CRYPT) · <b>STYLE</b> (FLAT or LINE) · <b>LARGE</b> (bigger knob cards) · <b>ANIM</b> (rolling digits ON or OFF; IDLE also plays a light show on the keys when you leave it alone) · <b>LEDS</b> (OFF, DIM LO, DIM HI, INV, and INV LO and INV HI: INV with the lit keys dimmed) · <b>SCREEN OFF</b> (after NEVER, 5, 15, 30 or 60 minutes) · <b>SCOPE</b> (OUT draws the sound after MASTER, MIX before it) · <b>HOME</b> (SCOPE; TRACKS: all four tracks at a glance; LEVELS: the same, with KNOB 1–4 the four tracks' levels). COLOR has <b>CUSTOM</b> once you have made your own colours in the web editor (Settings › Custom palette).</td></tr>
+  <tr><td>CONTROL</td><td><b>HOLD</b> (how long a quick layer takes to open) · <b>KNOB ACCEL</b> (fast turns move further) · <b>FX LATCH</b> · <b>BPM LOCK</b> (SELECT stops changing the tempo) · <b>SCALE LEDS</b> (the keys light the scale) · <b>CHORD ENTRY</b> (HOLD writes the keys held together into a step; ADD adds each key to it) · <b>NOTE NAMES</b> (the note or chord you play, named large on HOME and at the top of the screen on the other pages) · <b>SELECT</b> (what the SELECT knob does: BPM, the tempo; PAGE, the pages of the button you are on; MODW, a mod wheel; VEL, how hard the keys play)</td></tr>
+  <tr><td>AUDIO</td><td><b>SPEAKER EQ</b> (FLAT, LOWCUT, BASS+; keep FLAT when recording) · <b>USB LEVEL</b> (MASTER or FIXED) · <b>CLICK</b> (a metronome: OFF, REC while recording, or ON) · <b>CLICK LEVEL</b> · <b>COUNT-IN</b> (OFF, 1 BAR, 2 BARS before recording) · <b>TUNE</b> (±50 cents, saved with the project) · <b>STEP PREVIEW</b> (on STEP, the cursor's step sounds as you move to it) · <b>KEY TOUCH</b> (OFF; VEL, how hard you press the keys sets each note's velocity; VEL+AT LO, VEL+AT, VEL+AT HI, and leaning on a held key is aftertouch, from least to most sensitive: see below)</td></tr>
+  <tr><td>MIDI</td><td><b>MIDI IN</b> (which channels play which track: chapter 20; saved with the project) · <b>T1–T4 CHANNEL</b> (with MIDI IN on TRACK) · <b>AUTO SELECT</b> (the track MIDI plays becomes the selected one) · <b>SCREEN WAKE</b> (+MIDI: a note from MIDI wakes the screen; PANEL: only the panel) · <b>LEARN CLEAR</b> (forgets every learned CC)</td></tr>
+  <tr><td>SYSTEM</td><td><b>SCENE</b> (what plays at power-on: TROTTO, CRYPT, TAVERN, CHAPEL, BLANK, DUNGEON or ESTAMPIE; OCT+ loads it now; chapter 3) · <b>USB SERIAL</b> (OFF from 1.2 on; turn it ON only for Felucca's developer console, and keep it OFF on macOS 13–15 so the USB audio input appears) · <b>RESTORE LAST</b> (ON, the default: your last session comes back at power-on; OFF: the scene) · <b>HELP</b> (a hint on each page as it opens) · <b>2ND CORE</b> (a beta: ON lets the chip's second processor share the sound work, from the next power-on; it switches itself OFF if it misbehaves) · <b>CALIBRATION</b> (PANEL: teach it the buttons and knobs; KEY TOUCH: teach it your touch, below) · <b>INFO</b> (the firmware, the USB connection and the CPU load) · ABOUT (the version)</td></tr>
+</table>
+<h3>KEY TOUCH: velocity and pressure from the FM-1's own keys</h3>
+<p>Under each key is a rubber dome with a carbon pill, and the pill conducts better the harder it is pressed. Two of the wires the FM-1 reads its keys through can also measure a voltage, so ESTAMPIE can tell how hard each of the <b>20 keys from F3 to C5</b> lands, with no change to the hardware. The trick is Charles Vestal's, from his Velo and MONK-1 firmwares. The top seven keys (C♯5 to G5) have no such wire: they play at MENU › CONTROL › SELECT's VEL setting, as every key does with KEY TOUCH OFF.</p>
+<ul>
+  <li><b>Velocity</b> is how deep a key sits just after it lands: a firm press is loud, a light one soft. Play the lutes, harps and tabors with it, or anything whose sound follows velocity (and RAND → VEL is no longer the only way to a played feel).</li>
+  <li><b>Aftertouch</b> (VEL+AT): pressing harder on a key you are holding, past where it rests. It reaches the track as aftertouch, so in the MOD matrix (chapter 10) <b>AT</b> → a destination makes it do something: AT → cutoff for a shawm that brightens as you lean in, AT → loudness for a bagpipe's swell, AT → vibrato. VEL+AT LO needs the most pressure for full aftertouch, VEL+AT HI the least.</li>
+  <li>Over USB the keys send their velocity with each note, and with VEL+AT each key's pressure as polyphonic aftertouch.</li>
+</ul>
+<p>Every FM-1's keys are a little different, so <b>calibrate</b> once: MENU › SYSTEM › CALIBRATION, turn KNOB 1 to KEY TOUCH, and press <span class="k">OCT+</span>. The 20 keys light up. Play each lit key <b>gently</b> three times, the lightest touch that still sounds, then each key <b>firmly</b> three times, as hard as you would play. A key's light goes out when it has enough; <span class="k">OCT+</span> moves on early, <span class="k">OCT−</span> cancels. The FM-1 keeps the middle of each key's three presses, so one odd press does no harm. Calibrating also turns KEY TOUCH on (VEL) if it was off. Calibrate again whenever the feel seems uneven.</p>
+<p>As you play, each key also keeps adjusting to your touch: a press lighter or firmer than any it has learnt widens that key's range a little, so a key that reads differently from the rest evens out within a few notes, and the lightest press never goes quieter than a soft note. What a key learns this way lasts until you switch off; the calibration is what's kept.</p>
+<div class="note">KEY TOUCH is new: its starting values come from Charles Vestal's measurements on his own FM-1, so calibrate before judging it. If some keys still feel louder or softer than others, calibrate again; if it still feels wrong, please tell us on GitHub what you see, and turn it OFF meanwhile. With KEY TOUCH on, a note starts a few milliseconds later while its key is measured (about 7 ms). The browser version has no keys to measure: there KEY TOUCH does nothing.</div>
+</section>
+
+<section>
+<h2 id="ch20"><span class="no">20</span>MIDI, USB and recording</h2>
+<p class="lede"><b>MIDI</b> is the language electronic instruments use to talk to each other: which key went down, how hard, which knob moved. It carries no sound, only instructions.</p>
+<h3>What can talk to the FM-1</h3>
+<ul>
+  <li><b>A computer</b> over USB: a DAW (music software) can play the FM-1's tracks, and the FM-1's keys send notes back to it. No driver needed.</li>
+  <li><b>A MIDI keyboard or controller</b>: over USB through a computer, or into the MIDI IN socket with a 3.5 mm adapter (chapter 1). A bigger keyboard gives you more octaves and touch-sensitive keys.</li>
+  <li><b>Another instrument's clock</b>: <span class="k">HOME</span> › CLOCK › CLK (tap HOME twice on HOME) set to USB or TRS makes the FM-1 follow the tempo and start/stop of a computer or drum machine.</li>
+</ul>
+<h3>Channels</h3>
+<p>MIDI has 16 channels, like 16 radio stations on one cable. With MENU › MIDI › MIDI IN on <b>CH1-4</b>, channels 1–4 play tracks 1–4 and the rest are ignored: a DAW can play all four tracks at once. <b>CH5-8</b>, <b>CH9-12</b> and <b>CH13-16</b> do the same with those channels, to share a cable with other instruments. With <b>SEL</b>, every channel plays the selected track. With <b>TRACK</b>, each track has its own channel (MENU › MIDI › T1–T4 CHANNEL: 1–16, OMNI for any channel no other track has, or OFF): drums on 10, a bass on 2, a lead on 11. Pitch bend and the sustain pedal work too. A note from MIDI lights its track's number for a moment, and with AUTO SELECT on, the track you play becomes the selected one.</p>
+<h3>Program Change</h3>
+<p>A <b>Program Change</b> on a track's channel loads that track's sound, numbered from 0 in the order PRESETS lists the engine's sounds (on a DRUM track, its kits; on FM6, its presets and then the voice bank's). The steps and the track's own settings stay. A number past the last is ignored.</p>
+<h3>MIDI LEARN</h3>
+<p>Hold <span class="k">GLO</span> and press D4 (<b>LRN</b>) to start learning. Turn any knob on the FM-1 to pick its parameter, then move a knob or fader on your controller: that CC now sets it (the screen says, for example, "CC74 → T1 CUT"). Turn the next knob to learn the next one; <span class="k">OCT−</span> forgets the picked parameter's CC, and <span class="k">OCT+</span> (or GLO + D4 again) finishes. Up to 16 CCs, kept with the settings; a learned CC takes over from the fixed list below.</p>
+<h3>Control changes (CC)</h3>
+<p>Knobs on a MIDI controller send <b>control changes</b>, numbered 0–127. These turn the FM-1's controls: those marked <i>track</i> on the channel's track, the others for the whole mix:</p>
+<table>
+  <tr><th>CC</th><th>Control</th></tr>
+  <tr><td>7 · 10</td><td>Track level · pan (track)</td></tr>
+  <tr><td>73 · 75 · 79 · 72</td><td>Attack · decay · sustain · release (track)</td></tr>
+  <tr><td>91 · 93 · 94 · 92</td><td>Reverb · chorus · delay · distortion sends (track)</td></tr>
+  <tr><td>76 · 77 · 78</td><td>LFO rate · LFO to pitch (vibrato) · LFO fade-in (track)</td></tr>
+  <tr><td>110 · 111</td><td>LFO to filter · LFO to loudness (tremolo) (track)</td></tr>
+  <tr><td>21–24</td><td>The four engine knobs (the HOME page's) (track)</td></tr>
+  <tr><td>5 · 71</td><td>Glide · the engine's resonance, where it has one (track)</td></tr>
+  <tr><td>85 · 86</td><td>CRSH · TAPE</td></tr>
+  <tr><td>102 · 103</td><td>REVERB SIZE · DAMP</td></tr>
+  <tr><td>104 · 105 · 106 · 107</td><td>DLY TIME (from 4 bars at 0 to 1/32 at 127) · FDBK · COLR · MIX</td></tr>
+  <tr><td>108 · 109</td><td>CHORUS rate · depth</td></tr>
+  <tr><td>74</td><td>The FX layer's filter on the whole mix: below 64 low-pass, above high-pass, 64 off (like the FX layer's own filter, it resets when the FX layer is let go or the menu opens)</td></tr>
+</table>
+<p>On the selected track, while it is armed (<span class="k">REC</span>), these moves are recorded as automation, as when turning its knob. The mod wheel, aftertouch and expression pedal are sources in the MOD matrix (chapter 10).</p>
+<h3>Recording to a computer</h3>
+<p>The FM-1 appears on a computer as a USB audio input named <b>"FM-1"</b>, carrying the master output in stereo at 44.1 kHz, with no driver. Chapter 25 walks through it.</p>
+<h3>A screen reader</h3>
+<p>ESTAMPIE can tell a screen reader on your computer what its screen shows, so you can play and edit it without seeing the screen. Plug the FM-1 into the computer, open the <a href="https://charlesvestal.github.io/fm1-reader/">FM-1 Screen Reader</a> page in Chrome or Edge, and press <b>Connect</b>. It reads the screen with its own voice, or hands it to your own screen reader (VoiceOver, NVDA, JAWS, TalkBack).</p>
+<ul>
+  <li><b>When it connects</b>, and when you ask it to read the whole screen: the track and its sound, the page and its four knobs, the steps that are on, and whether it is playing.</li>
+  <li><b>As you play:</b> each new page with its knobs, a knob's value once you stop turning it, the menu's rows (with their place, "3 of 8"), the sound the PRESETS knob picks, messages, questions with the buttons that answer them, and each letter as you name a sound or a project.</li>
+  <li>The FM-1 says nothing until a reader asks, so nothing changes for a DAW on the same USB port. The words it uses come from this site (<span class="path">{{SITE}}/words/</span>): "ATK 12 ms" is read as "attack 12 milliseconds".</li>
+</ul>
+<p>The browser version reads its screen too: under its panel, choose <b>Your screen reader</b> or <b>This page’s voice</b>. The screen reader is Charles Vestal's <a href="https://github.com/charlesvestal/fm1-reader">fm1-reader</a>, shared by many FM-1 firmwares.</p>
+</section>
+
+<!-- ============================================================ PART IV -->
+<div class="part">
+  <div class="n">PART IV</div>
+  <h1>Making music</h1>
+  <p>The music in a page, a whole dance built step by step, the modes and chords you need, recipes, and how to get it out of the box and into the world.</p>
+  <ol start="21"><li>What mediæval dance music is</li><li>Your first piece, step by step</li><li>Modes and chords</li><li>Recipes</li><li>Recording and sharing</li></ol>
+</div>
+
+<section>
+<h2 id="ch21"><span class="no">21</span>What mediæval dance music is</h2>
+<p class="lede">Tunes for dancing in the halls, squares and taverns of the thirteenth and fourteenth centuries, played by a few musicians from memory.</p>
+<p>Very little mediæval instrumental music was written down: players learned it by ear and made up their own parts. What survives is a few dozen dances in two manuscripts. One, made in France in the thirteenth century, holds eight <b>estampies royales</b>; the ESTAMPIE scene plays the fifth, <i>La Quinte Estampie Real</i>. The other, made in Tuscany around 1390 and now in the British Library, holds the Italian <b>istampitte</b>, <b>saltarelli</b>, a <b>trotto</b> and others. ESTAMPIE's power-on scene is that trotto. Each dance is a single melody line; everything else (the drones, the second parts, the drums) was the players' own, as it is yours here.</p>
+<h3>The dances</h3>
+<table>
+  <tr><th>Dance</th><th>What it is</th></tr>
+  <tr><td><b>Estampie</b> (istampitta)</td><td>The great dance tune of the age, and this firmware's name: several sections, each played twice, first with an "open" ending that leads back, then with a "closed" one that comes home</td></tr>
+  <tr><td><b>Saltarello</b></td><td>A fast leaping dance in a lilting triple time</td></tr>
+  <tr><td><b>Trotto</b></td><td>A running dance in 6/8, built like an estampie: ESTAMPIE's power-on scene</td></tr>
+  <tr><td><b>Ductia</b></td><td>A shorter estampie, with fewer and shorter sections</td></tr>
+  <tr><td><b>Carole</b></td><td>A ring dance sung by the dancers themselves, the most common dance of all</td></tr>
+</table>
+<h3>What makes it sound mediæval</h3>
+<ul>
+  <li><b>One tune, many players.</b> Everyone plays the melody, each in their own way and range: the recorder holds its main notes while the hurdy-gurdy ornaments it (as the TROTTO does). The word for it is <i>heterophony</i>.</li>
+  <li><b>Drones.</b> A low note and its fifth held under everything, by a hurdy-gurdy, a bagpipe or a fiddle's open strings. GURDY with RING on, LOW DRONE, the PEDAL pattern.</li>
+  <li><b>The modes.</b> Dorian above all, then Mixolydian, Lydian and Phrygian (chapter 23), and the old tunings (TEMP PYTH): pure fifths that make a drone ring.</li>
+  <li><b>Lilt.</b> Many dances run in a triple time, three quick notes to a beat (DIV 8T), or swing a straight one (SWG).</li>
+  <li><b>Repetition.</b> Each section twice, the whole dance as often as the dancers want. Let it go round.</li>
+  <li><b>A drum that dances.</b> A tabor or nakers playing a short pattern again and again, often by the same player as the pipe: the DANCE kit and the TABOR pattern.</li>
+  <li><b>Real rooms.</b> A tavern or a hall, not a cathedral: ROOM or a modest HALL, little tape.</li>
+</ul>
+<h3>The instruments</h3>
+<p>Mediæval bands mixed loud instruments for outdoors (shawms, bagpipes, trumpets, drums) and soft ones for indoors (fiddles, harps, lutes, psalteries, recorders, portative organs). On ESTAMPIE: the hurdy-gurdy in TROTTO GURDY, HURDY GURDY, DANCE GURDY and VIELLE; BAGPIPE; SHAWM, RAUSCHPFEIFE and CRUMHORN; TENOR RECORD and RECORDER; LUTE, FOLK HARP, BRAY HARP and DUNGEON HARP; PSALTERY and BOWED PSALT; PORTATIVE, REN ORGAN and the WHEEL organs; and the DANCE KIT's tabor, nakers, tambourine, bones and bell.</p>
+<h3>GHOULBOX's genre: dungeon synth</h3>
+<p><i>Slow keyboard music for imagined castles, forests and crypts, usually made by one person at home.</i></p>
+<p>Dungeon synth grew out of the early-1990s black-metal scene, from the synthesizer intros and side projects of musicians such as Mortiis, and was given its name later. It sounds mediæval or fantastical rather than modern: drones, simple modal melodies, choirs, horns, harpsichords, all drowned in reverb, often on cheap keyboards and recorded onto cassette. The roughness is part of the charm.</p>
+<h4>What makes it sound like dungeon synth</h4>
+<ul>
+  <li><b>Slow.</b> 50–90 BPM, long notes, room to breathe.</li>
+  <li><b>Minor and modal.</b> Natural minor, Dorian, Phrygian, harmonic minor (chapter 23).</li>
+  <li><b>Drones.</b> One low note held under everything: the GURDY drones, PEDAL, LOW DRONE.</li>
+  <li><b>Few, simple parts.</b> A pad, a melody, a bass or drone, perhaps a drum. Repetition is a feature: let a phrase come round many times.</li>
+  <li><b>Huge reverb.</b> HALL with a big SIZE. The space is an instrument.</li>
+  <li><b>Lo-fi.</b> TAPE wobble and hiss, a little CRSH. It should sound found, not produced.</li>
+  <li><b>Old-world instruments.</b> Organs, harps, recorders, horns, choirs, bells, the hurdy-gurdy: the sounds GHOULBOX is built around, all still in ESTAMPIE.</li>
+</ul>
+<h4>Its neighbours</h4>
+<p>Dungeon synth borders <b>dark ambient</b> (no melody, only atmosphere), <b>winter synth</b> (colder, more echo), <b>comfy synth</b> (cosy, major-key, pastoral) and old <b>video-game music</b> (try LOFI). Any of them can be made on ESTAMPIE too.</p>
+<div class="note">The way in, for either, is to listen. Pick a recording you love (an early-music ensemble's estampies, a folk band's trotto, a dungeon-synth tape), play along with it on the FM-1 in WHITE mode, and notice how few notes it really uses.</div>
+</section>
+
+<section>
+<h2 id="ch22"><span class="no">22</span>Your first piece, step by step</h2>
+<p class="lede">A complete dance in four parts and two sections, from empty tracks to a song. Take your time: it's an hour's work the first time, and ten minutes after that.</p>
+<h3>1. Clear the table</h3>
+<ol>
+  <li>This walk-through starts from GHOULBOX's <b>DUNGEON</b> scene, for its hurdy-gurdy and drone. Hold HOME and set SYSTEM › SCENE to DUNGEON and RESTORE LAST to OFF, switch off and on, then set RESTORE LAST back to ON (and SCENE back to TROTTO, if you like, for next time). Don't press PLAY yet.</li>
+  <li>For each track, T1–T4 (<span class="k">ALGORITHM</span>): hold <span class="k">REC</span> and press the lowest F key (CLEAR). The steps are cleared; the sounds stay.</li>
+  <li>Turn <span class="k">SELECT</span> to about 100 BPM: a walking dance.</li>
+</ol>
+<h3>2. The drone (track 4)</h3>
+<ol>
+  <li>Choose T4. Its sound is DRONE WHEEL, a hurdy-gurdy's drones. On <span class="k">EDIT</span>, check DRN is <b>D</b>. Tap EDIT twice more: RING is ON, so the drones will sound on between notes.</li>
+  <li>Tap <span class="k">SAVE</span> twice for PHRASES, choose <b>PEDAL</b> and press <span class="k">OCT+</span>. Press PLAY: a low D that never stops. Leave it playing.</li>
+</ol>
+<h3>3. The chords (track 2)</h3>
+<ol>
+  <li>Choose T2 and turn <span class="k">PRESETS</span> to <b>REN ORGAN</b>, a small Renaissance chamber organ (or keep CRYPT PAD, for a darker dance). On <span class="k">SEL</span>: ROOT <b>D</b>, SCL <b>MIN</b>, QNT <b>WHITE</b>.</li>
+  <li>Hold <span class="k">SEQ</span> and set LEN (KNOB 1) to <b>4</b> and DIV (KNOB 2) to <b>1/1</b>. Four steps, a bar each.</li>
+  <li><span class="k">SEQ</span> › STEP, cursor on step 1 (KNOB 1). Press and release each chord shape in turn; each fills one step:
+    <ul>
+      <li>C + E + G (D minor)</li>
+      <li>A + C + E (B♭ major)</li>
+      <li>B + D + F (C major)</li>
+      <li>C + E + G (D minor again)</li>
+    </ul></li>
+  <li>The organ now plays <b>Dm – B♭ – C – Dm</b>, chords folk musicians still play under old dance tunes, over the drone.</li>
+</ol>
+<h3>4. The melody (track 1)</h3>
+<ol>
+  <li>Choose T1 (HURDY GURDY). On <span class="k">SEL</span>: ROOT D, SCL MIN, QNT WHITE. On <span class="k">EDIT</span>, set COUP to <b>1/8</b>: the trompette buzzes in strokes, in time, as a player's wrist drives the dance.</li>
+  <li>Hold <span class="k">SEQ</span>: LEN <b>32</b>, DIV <b>1/8</b> (four bars, the same length as the chords).</li>
+  <li>Play along with the chords, slowly, until a few notes feel right. Simple is good: a handful of notes, mostly stepping to neighbours, ending on the C key (D).</li>
+  <li>Press <span class="k">REC</span>, wait for the loop to come round, and play it. Press REC again when you're done. Not right? Hold <span class="k">REC</span> and press the lowest F key to clear, and try again.</li>
+</ol>
+<p class="small">Rather not play it live? Load <b>LAMENT</b> or <b>BALLAD</b> from PHRASES instead, or write it a note at a time on STEP (chapter 17).</p>
+<h3>5. The drum (track 3)</h3>
+<ol>
+  <li>Choose T3. Turn <span class="k">PRESETS</span> to <b>DANCE KIT</b>. Load <b>TABOR</b> from PHRASES.</li>
+  <li>Too busy? On <span class="k">SEQ</span> › AUTOMATION, add a CHANCE of 50% to a few steps (chapter 17): the beat thins out and never repeats exactly.</li>
+</ol>
+<h3>6. Mix and room</h3>
+<ol>
+  <li>Hold <span class="k">GLO</span> and turn KNOB 4 and KNOB 3 (the drone's and the drum's levels) down until the melody and chords sit on top.</li>
+  <li><span class="k">FX</span>: give the organ and the drone a good amount of REV, the melody and the drum a little less. <span class="k">FX</span> › REVERB: TYPE ROOM, or HALL with a middling SIZE: a hall to dance in. <span class="k">FX</span> › TAPE: TAPE 10 to 20, a touch of warmth.</li>
+</ol>
+<h3>7. Save it, then make section B</h3>
+<ol>
+  <li>Stop. Save as <b>project 1</b> (chapter 18). Call it VERSE.</li>
+  <li>On T2, go to STEP, move the cursor back to step 1 (KNOB 1) and play new chords over the old ones: <b>Gm – Dm – A – A</b>: keys F + A + C, C + E + G, and for A major, set SCL to HARM first, then G + B + D twice. (Harmonic minor turns the fifth chord major: drama.)</li>
+  <li>On T1, set COUP to <b>1/4</b> for heavier strokes, and record a new melody, or mute it for a quieter middle.</li>
+  <li>Save as <b>project 2</b>, BRIDGE.</li>
+</ol>
+<h3>8. The song</h3>
+<ol>
+  <li>Tap <span class="k">GLO</span> for the SONG page. It shows only <b>+ ADD</b>. Press the <b>A</b> key: the first row, every track on A. Set its REPS (KNOB 4) to 2.</li>
+  <li>Turn KNOB 1 to <b>+ ADD</b> and press the <b>B</b> key: a second row. Its other tracks are still on A: for each one (KNOB 2: T1 to T4) press <b>B</b>. REPS 1.</li>
+  <li>On <b>+ ADD</b> again, press <b>A</b> and set every track back to <b>A</b> the same way; REPS 2. The rows read <b>A ×2</b>, <b>B ×1</b>, <b>A ×2</b>.</li>
+  <li>Press <span class="k">PLAY</span> on the SONG page. That's a piece.</li>
+</ol>
+<div class="note">The song plays the steps of each section with the sounds loaded right now, so the COUP you changed in section B stays on when A comes back. Use the tracks' levels, or a track set to – on a row, rather than sound changes to make sections differ, or set the sound back before saving each section.</div>
+</section>
+
+<section>
+<h2 id="ch23"><span class="no">23</span>Modes and chords</h2>
+<p class="lede">A cheat sheet. You need no theory beyond this page to write a dance, or a dungeon.</p>
+<h3>Chords in a nutshell</h3>
+<p>A <b>chord</b> is three or more notes played together. The basic chord, a <b>triad</b>, is built by taking every other note of the scale: the 1st, 3rd and 5th; or the 2nd, 4th and 6th; and so on. <b>Major</b> chords sound bright, <b>minor</b> chords sad.</p>
+<h3>Shapes on the white keys</h3>
+<p>With QNT on <b>WHITE</b>, every-other-white-key is always a chord of your scale. The shapes below give the chords of D minor with ROOT D and SCL MIN; change ROOT and the same shapes play the same chords in the new key.</p>
+<table>
+  <tr><th>Keys to press</th><th>In D minor</th><th>Degree</th><th>Feel</th></tr>
+  <tr><td>C · E · G</td><td><b>D minor</b> (D F A)</td><td>i</td><td>Home</td></tr>
+  <tr><td>D · F · A</td><td>E diminished (E G B♭)</td><td>ii°</td><td>Tense, unstable: use sparingly</td></tr>
+  <tr><td>E · G · B</td><td><b>F major</b> (F A C)</td><td>III</td><td>Hope, light</td></tr>
+  <tr><td>F · A · C</td><td><b>G minor</b> (G B♭ D)</td><td>iv</td><td>Deeper sadness</td></tr>
+  <tr><td>G · B · D</td><td>A minor (A C E)</td><td>v</td><td>Restless, leading home</td></tr>
+  <tr><td>A · C · E</td><td><b>B♭ major</b> (B♭ D F)</td><td>VI</td><td>Grand, epic</td></tr>
+  <tr><td>B · D · F</td><td><b>C major</b> (C E G)</td><td>VII</td><td>Marching, heroic</td></tr>
+</table>
+<p>With SCL <b>HARM</b> (harmonic minor), G · B · D becomes <b>A major</b> (A C♯ E): a strong pull back home. With <b>PHRY</b>, D · F · A becomes <b>E♭ major</b>: ominous.</p>
+<h3>Progressions that work</h3>
+<table>
+  <tr><th>Progression</th><th>In D minor</th><th>Keys</th><th>Character</th></tr>
+  <tr><td>i – VI – VII – i</td><td>Dm B♭ C Dm</td><td>CEG · ACE · BDF · CEG</td><td>The classic: a quest</td></tr>
+  <tr><td>i – iv – i</td><td>Dm Gm Dm</td><td>CEG · FAC · CEG</td><td>A slow lament</td></tr>
+  <tr><td>i – VII – VI – VII</td><td>Dm C B♭ C</td><td>CEG · BDF · ACE · BDF</td><td>Descending, endless</td></tr>
+  <tr><td>i – III – VII – i</td><td>Dm F C Dm</td><td>CEG · EGB · BDF · CEG</td><td>Brighter, a sunrise over ruins</td></tr>
+  <tr><td>i – V (HARM)</td><td>Dm A</td><td>CEG · GBD</td><td>Castle drama</td></tr>
+  <tr><td>i – ♭II (PHRY)</td><td>Dm E♭</td><td>CEG · DFA</td><td>Dread</td></tr>
+</table>
+<h3>The church modes</h3>
+<p>Mediæval musicians named their scales by the note they come home to, all on the white keys. With QNT <b>WHITE</b>, the white keys play the mode from ROOT upwards, so the same shapes work in any of them:</p>
+<table>
+  <tr><th>Mode</th><th>White keys from</th><th>SCL</th><th>Character</th></tr>
+  <tr><td><b>Dorian</b></td><td>D</td><td>DOR</td><td>The dance mode: minor, but with a bright sixth (the TROTTO, in A)</td></tr>
+  <tr><td><b>Phrygian</b></td><td>E</td><td>PHRY</td><td>Grave and austere, the note above home very close</td></tr>
+  <tr><td><b>Lydian</b></td><td>F</td><td>LYD</td><td>Bright, with a raised fourth; often softened in practice to major</td></tr>
+  <tr><td><b>Mixolydian</b></td><td>G</td><td>MIX</td><td>Major with a flat seventh: pipes and drones, an outdoor dance</td></tr>
+  <tr><td>Aeolian, Ionian</td><td>A, C</td><td>MIN, MAJ</td><td>Named only in the sixteenth century: today's minor and major</td></tr>
+</table>
+<p>In Dorian the chord shapes above change in two places: F · A · C plays <b>G major</b> (the bright sixth's chord, a lift), and A · C · E a sour diminished chord, best left out. A dance in Dorian often just swings between the home chord and the one a step below: in D Dorian, <b>Dm – C</b> (C · E · G, then B · D · F), over a drone on D. Mediæval players thought less in chords than in a tune over a drone: if a chord sounds wrong, play only the drone and the tune.</p>
+<h3>One finger, whole chords</h3>
+<p>On <span class="k">SEL</span> › CHORD, set CHRD to <b>DIA3</b>: each key plays the triad of the scale that starts on it (DIA7 adds a fourth note for a richer sound). In WHITE mode with ROOT D, one finger on the C key plays D minor, on A plays B♭, and so on. VOIC spreads the notes: OPEN for a wide, airy pad, +OCT to double the bass an octave down.</p>
+<h3>Old tunings</h3>
+<p>A modern keyboard is tuned in <b>equal temperament</b>: every step the same size, so every key sounds equally (slightly) out of tune. Mediæval and Renaissance players tuned to pure ratios instead, and their chords shimmer less and ring more. On <span class="k">SEL</span> › CHORD, <b>TEMP</b> (KNOB 3) tunes the track from its ROOT:</p>
+<table>
+  <tr><th>TEMP</th><th>Sound</th></tr>
+  <tr><td>EQUAL</td><td>The default: every note as on any synth</td></tr>
+  <tr><td>PYTH (Pythagorean)</td><td>Pure fifths, sharp bright thirds: drones, plainchant, open fifths</td></tr>
+  <tr><td>MEAN (meantone)</td><td>Pure major thirds, soft and sweet: a chapel organ, slow chords</td></tr>
+  <tr><td>JUST (just intonation)</td><td>Pure chords: in a minor key, i, iv and ♭VI ring still</td></tr>
+</table>
+<p>Set ROOT to your key first: the tuning is built from it. Chords on far-away notes (the sharp fourth, the flat second) can sound sour; that is the price of the pure ones. GURDY's drones follow TEMP too, so a hurdy-gurdy in PYTH buzzes a pure fifth.</p>
+<p>A scene sets TEMP on all four tracks: the ESTAMPIE scene loads in PYTH from C, every other scene in EQUAL. Loading a sound with PRESETS leaves the track's TEMP as it is, so a RAUSCHPFEIFE picked on a PYTH track stays in PYTH.</p>
+<h3>Melody tips</h3>
+<ul>
+  <li>Start and end on the root. Lean on the notes of the current chord on its strong beats.</li>
+  <li>Move mostly by step (to neighbouring white keys); save leaps for moments.</li>
+  <li>Repeat a phrase, then change only its ending.</li>
+  <li>Let the melody rest. Silence in a big reverb is music too.</li>
+</ul>
+</section>
+
+<section>
+<h2 id="ch24"><span class="no">24</span>Recipes</h2>
+<p class="lede">Starting points. Load the sound with PRESETS, then adjust. The dances first, then GHOULBOX's dungeon recipes.</p>
+<h3>The trotto band</h3>
+<p>The power-on scene itself: TROTTO GURDY with the tune, LUTE on root and fifth, TENOR RECORD holding the tune's main notes, DANCE KIT on the tabor, ROOM reverb, 112 BPM in 8T. Make it your own by changing one part's sound with PRESETS: VIELLE or BAGPIPE for the tune, FOLK HARP for the lute.</p>
+<h3>The estampie band</h3>
+<p>The ESTAMPIE scene: RAUSCHPFEIFE on the tune, LUTE on an open fifth, long-short on every beat, TROTTO GURDY's drones and DANCE KIT's tabor, all in TEMP <b>PYTH</b>, 116 BPM and faster as it goes. For a louder band outdoors, swap the RAUSCHPFEIFE for SHAWM; for a softer one, CRUMHORN, or BRAY HARP in place of the lute.</p>
+<h3>Hurdy-gurdy and tabor</h3>
+<p>DANCE GURDY or TROTTO GURDY on the tune with COUP <b>1/8</b> (the trompette in strokes) and RING ON (the drones through the rests), DANCE KIT on the TABOR pattern, SCL DOR, 100–120 BPM, a little swing. Two players, a whole village dancing.</p>
+<h3>Pipes for a procession</h3>
+<p>BAGPIPE on the tune (its drones ring through the rests), SHAWM doubling it an octave up with HOME › KEYS on LAYER (RAUSCHPFEIFE if the shawm bites too hard), PROCESSION on the drum, SCL MIX, 80–90 BPM. Outdoors: ROOM reverb, low sends.</p>
+<h3>Lute and psaltery</h3>
+<p>LUTE on an arpeggio (ARP UPDN at 1/8, or the ARPEGGIO pattern) under PSALTERY (plucked) or BOWED PSALT for the tune, TEMP <b>PYTH</b> on both (chapter 23) so the fifths ring pure, a moderate HALL. An indoor dance, for a feast.</p>
+<h3>Pipe and tabor</h3>
+<p>One player's band: TENOR RECORD or RECORDER on the tune with VCE LEG and a little glide, DANCE KIT on TABOR under it. Nothing else. A saltarello at 120 in 8T, or a carole at 90.</p>
+<h3>The chapel</h3>
+<p>MONKS and CRYPT CHOIR an octave apart on the CHANT pattern, REN ORGAN or PORTATIVE holding the root, TEMP <b>MEAN</b> or PYTH, HALL with a big SIZE. What the dancers heard on Sunday.</p>
+<h3 style="margin-top:20pt">From GHOULBOX: dungeon recipes</h3>
+<h3>Old Tower-style pad</h3>
+<p>CRYPT PAD or DARK STRINGS on a track, the DIRGE pattern from SAVE › PHRASES, REVERB SIZE high, TAPE around 60. Slow everything down: tempo 60–70, DIV 1/4 or 1/2.</p>
+<h3>Lone hurdy-gurdy</h3>
+<p>HURDY GURDY with DRN set to your key. Use COUP 1/8 for rhythmic buzz strokes on a dance tune, or BUZZ at zero for a sad, plain drone.</p>
+<h3>Monastery</h3>
+<p>MONKS on one track and CRYPT CHOIR an octave above on another, the CHANT pattern, REVERB HALL with SIZE at maximum. Add PIPE ORGAN or REN ORGAN holding the root.</p>
+<h3>Tavern ballad</h3>
+<p>FOLK HARP or a lute on an arpeggio (ARP), TENOR RECORD or LOFI FLUTE for the tune, BAGPIPE for a reedy lead over its drones. SCL DOR or MAJ for a lighter mood, a little swing.</p>
+<h3>War council</h3>
+<p>FRENCH HORN or WAR HORN playing slow open chords (VOIC OPEN), TUBA or DIRGE BASS on MARCH, TOMB DRUMS on TOMBBEAT. SCL HARM.</p>
+<h3>The cave</h3>
+<p>A NOISE sound for dripping water or wind on one track, LOW DRONE on another, nothing else. DLY with long TIME and high FDBK on the noise. Dark ambient in two tracks.</p>
+<h3>8-bit dungeon</h3>
+<p>LOFI sounds for melody and bass, ARP on UPDN at 1/16 for the chords, ROOM reverb instead of HALL, no tape: an old console's dungeon level.</p>
+<h3>Lo-fi cassette demo</h3>
+<p>Any of the above with TAPE 80–100 and CRSH 30–50: the sound of a 1990s dungeon-synth tape.</p>
+</section>
+
+<section>
+<h2 id="ch25"><span class="no">25</span>Recording and sharing</h2>
+<p class="lede">The FM-1 is its own audio interface: one USB-C cable carries your music to a computer, with no extra hardware.</p>
+<h3>Into a computer</h3>
+<ol>
+  <li>Hold <span class="k">HOME</span> for the menu. On AUDIO, set SPEAKER EQ to <b>FLAT</b> (the other settings colour the recording). For a level that doesn't depend on the MASTER knob, set USB LEVEL to <b>FIXED</b>.</li>
+  <li>Connect the FM-1 with a USB data cable. It appears as an audio input named <b>"FM-1"</b>, stereo, 44.1 kHz. No driver is needed on Windows, macOS or Linux. (On a Mac with macOS 13–15, MENU › SYSTEM › USB SERIAL must be OFF; it is, from 1.2 on.)</li>
+  <li>In recording software (Audacity is free; any DAW works), choose "FM-1" as the input, stereo, and record while the song plays.</li>
+  <li>Watch the level meter: the loudest moments should stay below the top. If it hits the top, turn the track levels down (hold <span class="k">GLO</span>: KNOB 1–4), or MASTER if USB LEVEL is on MASTER.</li>
+</ol>
+<h3>Into a recorder or a mixer</h3>
+<p>Use the 3.5 mm audio out with a stereo cable. Turn MASTER to about three-quarters and set the level on the receiving end.</p>
+<h3>Finishing</h3>
+<ul>
+  <li>Trim the silence at the start and end, and let the last reverb tail ring out fully before cutting.</li>
+  <li>Fade in and out if the piece starts or ends abruptly.</li>
+  <li>Export as WAV for keeping, MP3 for sharing.</li>
+</ul>
+<h3>Sharing</h3>
+<p>Early music, folk and dungeon synth all live on Bandcamp, YouTube and SoundCloud. Tag it with the dance or the genre ("estampie", "medieval", "dungeon synth") and the instrument (FM-1, ESTAMPIE); people do look. To share it with other ESTAMPIE players, post a link in the project's GitHub discussions (<span class="path">github.com/ocean/estampie</span>).</p>
+</section>
+
+<!-- ============================================================ PART V -->
+<div class="part">
+  <div class="n">PART V</div>
+  <h1>Help</h1>
+  <p>When something goes wrong, a word you don't know, and who made what.</p>
+  <ol start="26"><li>Troubleshooting</li><li>Glossary</li><li>Credits and licence</li></ol>
+</div>
+
+<section>
+<h2 id="ch26"><span class="no">26</span>Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>What to try</th></tr>
+  <tr><td>No sound</td><td>Turn up MASTER; check the track isn't muted (HOME › MIXER, or hold GLO: a muted track's black key is dark) and its level isn't at zero; headphones in the jack silence the speaker.</td></tr>
+  <tr><td>Sound from the speaker even with headphones in</td><td>Use a stereo (TRS) plug; a headset (TRRS) plug may not switch the speaker off.</td></tr>
+  <tr><td>Notes cut off or missing</td><td>All four tracks share 12 voices. Use MONO on parts that play one note at a time, fewer UNI tracks, or shorter releases.</td></tr>
+  <tr><td>A key plays nothing</td><td>QNT is on WHITE: the black keys are silent. Set QNT to OFF on <span class="k">SEL</span> for the full keyboard.</td></tr>
+  <tr><td>The keys play the wrong notes</td><td>Check the SCL page (<span class="k">SEL</span>: ROOT, SCL, QNT, TRN) and the octave (OCT− / OCT+).</td></tr>
+  <tr><td>"STOP TO EDIT" / "STOP TO SAVE"</td><td>Stop playback first. Songs and saving need the transport stopped.</td></tr>
+  <tr><td>The song won't play</td><td>Each row's section (A–D) needs a saved project in that slot (A = project 1). The SONG page needs at least one row.</td></tr>
+  <tr><td>The tempo won't change</td><td>MENU › CONTROL › BPM LOCK is on, or HOME › CLOCK › CLK follows an external clock (set it to INT).</td></tr>
+  <tr><td>The installer can't find the FM-1</td><td>Use a USB data cable, close other music software, use Chrome or Edge.</td></tr>
+  <tr><td>The installer stops after "update mode"</td><td>Unplug and replug the USB cable and press Install again. The FM-1 waits in update mode until finished.</td></tr>
+  <tr><td>"NO SAMPLE" and a plain tone</td><td>The SAMPLE or GRAIN source is an empty user slot (USR1–3). Pick a built-in set or upload a sample in the web editor.</td></tr>
+  <tr><td>A keyboard or DAW plays the wrong track</td><td>MENU › MIDI › MIDI IN: CH1-4 sends channels 1–4 to tracks 1–4 (CH5-8 and the rest: those channels); SEL sends every channel to the selected track.</td></tr>
+  <tr><td>A keyboard on MIDI IN plays nothing</td><td>Try the other type of 3.5 mm MIDI adapter (Type A or B), and check the keyboard sends on a channel MENU › MIDI › MIDI IN listens to (1–4 on CH1-4), or set MIDI IN to SEL.</td></tr>
+  <tr><td>No USB audio on a Mac</td><td>MENU › SYSTEM › USB SERIAL OFF (macOS 13–15).</td></tr>
+  <tr><td>The recording sounds thin or boomy</td><td>MENU › AUDIO › SPEAKER EQ to FLAT.</td></tr>
+  <tr><td>The screen is black after an interrupted update</td><td>Switch the FM-1 on while holding <span class="k">OCT−</span>: ESTAMPIE starts in its USB rescue (no sound, no menu), and the installer can install again from there; two failed starts in a row open it on their own (chapter 2, <i>If it won't start</i>). If the computer sees a device named WL80UBOOT, the FM-1 is in its boot mode and can be recovered: try another cable and run the installer again. Felucca's README describes further recovery.</td></tr>
+  <tr><td>Something else</td><td>Report it at <span class="path">github.com/ocean/estampie/issues</span> with your OS, browser and the installer's log text.</td></tr>
+</table>
+</section>
+
+<section>
+<h2 id="ch27"><span class="no">27</span>Glossary</h2>
+<dl class="gl">
+  <dt>Accent</dt><dd>A step played louder than the others (FLAG ACC).</dd>
+  <dt>ADSR</dt><dd>Attack, decay, sustain, release: the four stages of an envelope (chapter 9).</dd>
+  <dt>Arpeggiator</dt><dd>Plays a held chord one note at a time, in time with the tempo (ARP).</dd>
+  <dt>Attack</dt><dd>How long a note takes to reach full loudness.</dd>
+  <dt>Automation</dt><dd>Knob moves recorded into the sequence so they happen by themselves.</dd>
+  <dt>Bar</dt><dd>A group of four beats; music is counted in bars.</dd>
+  <dt>BPM</dt><dd>Beats per minute: the tempo.</dd>
+  <dt>Cent</dt><dd>A hundredth of a semitone; used for fine tuning (TUNE).</dd>
+  <dt>Chord</dt><dd>Three or more notes played together.</dd>
+  <dt>Chorus</dt><dd>An effect that adds a wavering copy of the sound, making it wider.</dd>
+  <dt>Cutoff</dt><dd>The point above which a low-pass filter removes the sound's brightness (CUT).</dd>
+  <dt>DAW</dt><dd>Digital audio workstation: music software for recording and arranging.</dd>
+  <dt>Decay</dt><dd>How long a note takes to fall from its peak to the sustain level.</dd>
+  <dt>Delay</dt><dd>An effect that repeats the sound, each repeat quieter.</dd>
+  <dt>Detune</dt><dd>Putting two oscillators or voices slightly out of tune with each other, for width.</dd>
+  <dt>Drone</dt><dd>A long, unchanging note held under the music.</dd>
+  <dt>Ductia</dt><dd>A short mediæval dance tune, built like a small estampie.</dd>
+  <dt>Engine</dt><dd>One of ESTAMPIE's 13 ways of making sound.</dd>
+  <dt>Estampie</dt><dd>The great dance tune of the thirteenth and fourteenth centuries: sections each played twice, with an open then a closed ending. This firmware's name.</dd>
+  <dt>Envelope</dt><dd>A shape over time, started by each note, that moves loudness (and more).</dd>
+  <dt>Filter</dt><dd>Removes part of a sound's frequencies; changes its tone.</dd>
+  <dt>FM</dt><dd>Frequency modulation: oscillators changing each other's pitch very fast, making complex tones.</dd>
+  <dt>Formant</dt><dd>The resonances that make a voice sound like one vowel or another (VOICE).</dd>
+  <dt>Gate</dt><dd>How long a note sounds within its step.</dd>
+  <dt>Glide</dt><dd>A slide in pitch from one note to the next (also portamento).</dd>
+  <dt>Granular</dt><dd>Making sound from many tiny overlapping slices of a recording (GRAIN).</dd>
+  <dt>Heterophony</dt><dd>Several players playing the same tune at once, each in their own way.</dd>
+  <dt>Legato</dt><dd>Notes joined smoothly, without starting again.</dd>
+  <dt>LFO</dt><dd>Low-frequency oscillator: a slow, inaudible wave that moves other controls.</dd>
+  <dt>MIDI</dt><dd>The language instruments use to send notes and control moves to each other.</dd>
+  <dt>MIDI CC</dt><dd>A control change: a MIDI message for a knob or slider, numbered 0–127.</dd>
+  <dt>Mode (scale)</dt><dd>One of the old scales: Dorian, Phrygian and others.</dd>
+  <dt>Modulation</dt><dd>One thing moving another: an LFO moving pitch, an envelope moving the filter.</dd>
+  <dt>Mono / poly</dt><dd>One note at a time / several notes at once.</dd>
+  <dt>Nakers</dt><dd>A pair of small kettledrums, played with sticks: in the DANCE kit.</dd>
+  <dt>Octave</dt><dd>The distance from a note to the next of the same name: twice the pitch.</dd>
+  <dt>Oscillator</dt><dd>The part that makes the raw sound by repeating a waveform.</dd>
+  <dt>Overdub</dt><dd>Recording more on top of what is already recorded.</dd>
+  <dt>Pad</dt><dd>A soft, sustained background sound, usually chords.</dd>
+  <dt>Pan</dt><dd>Where a sound sits between left and right.</dd>
+  <dt>Pattern</dt><dd>A track's row of steps.</dd>
+  <dt>Preset</dt><dd>A ready-made sound (also: patch).</dd>
+  <dt>Progression</dt><dd>A sequence of chords.</dd>
+  <dt>Project</dt><dd>A saved session: all four tracks, sounds, steps and settings.</dd>
+  <dt>Quantize</dt><dd>Moving notes onto a grid: of pitch (a scale) or of time (steps).</dd>
+  <dt>Punctum</dt><dd>A section of an estampie (plural puncta).</dd>
+  <dt>Ratchet</dt><dd>A step played several times quickly within its length.</dd>
+  <dt>Release</dt><dd>How long a note rings after the key is let go.</dd>
+  <dt>Resonance</dt><dd>A filter ringing at its cutoff, adding a whistling edge (RES).</dd>
+  <dt>Reverb</dt><dd>The blurred echoes of a room.</dd>
+  <dt>Root</dt><dd>The home note of a key or chord.</dd>
+  <dt>Saltarello</dt><dd>A fast, leaping Italian dance.</dd>
+  <dt>Scale</dt><dd>A set of notes that belong together.</dd>
+  <dt>Semitone</dt><dd>The smallest step on the keyboard: one key to the very next.</dd>
+  <dt>Send</dt><dd>How much of a track goes into a shared effect.</dd>
+  <dt>Sequencer</dt><dd>Plays stored notes in time, round and round.</dd>
+  <dt>Step</dt><dd>One box of time in the sequencer.</dd>
+  <dt>Sustain</dt><dd>The loudness a note holds at while the key stays down.</dd>
+  <dt>Swing</dt><dd>Delaying every second step a little, for a lilt.</dd>
+  <dt>Tabor</dt><dd>A small drum with a snare, often played by a piper with the other hand.</dd>
+  <dt>Temperament</dt><dd>A way of tuning the twelve notes; the old ones (TEMP) make some chords pure and others sour.</dd>
+  <dt>Tie</dt><dd>A step that holds the previous note on instead of playing a new one.</dd>
+  <dt>Timbre</dt><dd>The tone or colour of a sound.</dd>
+  <dt>Track</dt><dd>One of the four parts, each with its own sound and steps.</dd>
+  <dt>Transpose</dt><dd>Moving notes up or down by a number of semitones.</dd>
+  <dt>Trotto</dt><dd>A running Italian dance in 6/8: ESTAMPIE's power-on scene.</dd>
+  <dt>Triad</dt><dd>A three-note chord built from every other note of a scale.</dd>
+  <dt>Trompette</dt><dd>The hurdy-gurdy's buzzing string (BUZZ).</dd>
+  <dt>Unison</dt><dd>One note played by several detuned voices at once.</dd>
+  <dt>Velocity</dt><dd>How hard a key is struck (from a MIDI keyboard).</dd>
+  <dt>Voice</dt><dd>One sounding note; the FM-1 has 12, shared by the tracks.</dd>
+  <dt>Waveform</dt><dd>The shape an oscillator repeats: sine, triangle, square, saw.</dd>
+  <dt>Wow and flutter</dt><dd>The slow and fast pitch wavering of old tape (TAPE).</dd>
+</dl>
+</section>
+
+<section>
+<h2 id="ch28"><span class="no">28</span>Credits and licence</h2>
+<p>ESTAMPIE © 2026 Drew Robinson: the mediæval dance sounds and scenes, the look and the build. Free software under the <b>GPL-3.0-only</b> licence; the source is at <span class="path">github.com/ocean/estampie</span>.</p>
+<p>Built on <b>GHOULBOX</b> by Jason Persinger (GPL-3.0-only, <span class="path">github.com/jasonpersinger/ghoulbox-fm1-dungeon-synth</span>): the hurdy-gurdy, the old tunings, the drone latch, RING, the reverb and tape, the dungeon sounds and scenes, and <b>this guide</b>, which is his GHOULBOX User Guide reworked for ESTAMPIE. GHOULBOX takes support on Ko-fi (<span class="path">ko-fi.com/ghoulbox</span>).</p>
+<p>Both are built entirely on <b>Felucca</b> by Leo Kuroshita / Hügelton Instruments (GPL-3.0-only), with Felucca's engines from Felucca-Engines (MIT). Please support the original: GitHub Sponsors (hugelton) or itch.io (hugelton.itch.io/felucca).</p>
+<ul>
+  <li>Samples: Versilian Studios, VSCO-2 Community Edition and VCSL (CC0 1.0)</li>
+  <li>Fonts on the screen: Alegreya Sans by Juan Pablo del Peral (Huerta Tipográfica), Cinzel by Natanael Gama, Inter Tight by the Inter Project Authors; in the name: UnifrakturMaguntia by J. "Mach" Wust; in this guide and on the site: IM Fell English (the Fell Types, revived by Igino Marini) and Alegreya by Juan Pablo del Peral (all SIL OFL 1.1)</li>
+  <li>The TROTTO is from London, British Library, Add. MS 29987 (Tuscany, about 1390), arranged for the scene</li>
+  <li><i>La Quinte Estampie Real</i> is from Paris, BnF fr. 844 (France, about 1300), transcribed from Pierre Aubry's edition, <i>Estampies et danses royales</i> (Paris, 1907), and checked against Andy Hornby's transcription</li>
+  <li>Felucca's engines draw on Dexed (FM6), DaisySP and Mutable Instruments' code (PHYS), klattsch (VOICE) and CrispyZebra (PHASE); see Felucca's README for the full credits</li>
+  <li>Hardware facts in chapter 1 are from M-VAVE's FM-1 manual, in our own words.</li>
+</ul>
+<p class="small">M-VAVE and FM-1 are trademarks of their respective owners. ESTAMPIE is not affiliated with or endorsed by them, by Hügelton Instruments or by the makers of GHOULBOX. Inspired by the idea of teenage engineering's EP-1320 <i>medieval</i>; not affiliated with them.</p>
+</section>
+</main>
+
+</body>
+</html>

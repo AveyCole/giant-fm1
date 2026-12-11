@@ -1,0 +1,2 @@
+﻿Upstream: https://github.com/jasonpersinger/ghoulbox-fm1-dungeon-synth @ 3b61f24384bcbe32b95c49c8e898c6a56ad92758
+Cloned 2026-11-30 for the FM13DS 3DS port, unchanged; trimmed to what the port builds from and the licence files.

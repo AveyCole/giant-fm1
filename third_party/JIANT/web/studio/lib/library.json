@@ -1,0 +1,1093 @@
+{
+"title": "Stems, Loops, and Samples",
+"author": "Guido1291",
+"source": "https://www.reddit.com/r/WeAreTheMusicMakers/",
+"drive": "https://drive.google.com/drive/folders/12T5M8vR0Oa6RjI6TuzUAjPpdHDKAT16o",
+"folders": [
+{
+"name": "Samples",
+"items": [
+{
+"n": "Ankle Bells",
+"f": "samples/ankle-bells.flac",
+"d": 0.5
+},
+{
+"n": "Bell Ting C Mallet",
+"f": "samples/bell-ting-c-mallet.flac",
+"d": 2.49
+},
+{
+"n": "Bell Tone C Finger",
+"f": "samples/bell-tone-c-finger.flac",
+"d": 3.0
+},
+{
+"n": "Bell Tone C Mallet",
+"f": "samples/bell-tone-c-mallet.flac",
+"d": 3.0
+},
+{
+"n": "Bell Water C",
+"f": "samples/bell-water-c.flac",
+"d": 3.0
+},
+{
+"n": "Big Pot 1",
+"f": "samples/big-pot-1.flac",
+"d": 4.02
+},
+{
+"n": "Big Pot 2",
+"f": "samples/big-pot-2.flac",
+"d": 6.79
+},
+{
+"n": "Big Pot 3",
+"f": "samples/big-pot-3.flac",
+"d": 3.32
+},
+{
+"n": "Can 1",
+"f": "samples/can-1.flac",
+"d": 1.23
+},
+{
+"n": "Can 2",
+"f": "samples/can-2.flac",
+"d": 1.17
+},
+{
+"n": "Can 3",
+"f": "samples/can-3.flac",
+"d": 1.13
+},
+{
+"n": "Clave",
+"f": "samples/clave.flac",
+"d": 0.5
+},
+{
+"n": "Djembe Closed Bass",
+"f": "samples/djembe-closed-bass.flac",
+"d": 1.5
+},
+{
+"n": "Djembe Closed Tone",
+"f": "samples/djembe-closed-tone.flac",
+"d": 1.5
+},
+{
+"n": "Djembe Open Bass",
+"f": "samples/djembe-open-bass.flac",
+"d": 1.5
+},
+{
+"n": "Djembe Open Tone",
+"f": "samples/djembe-open-tone.flac",
+"d": 2.0
+},
+{
+"n": "Glass Bottle 1",
+"f": "samples/glass-bottle-1.flac",
+"d": 1.42
+},
+{
+"n": "Glass Bottle 2",
+"f": "samples/glass-bottle-2.flac",
+"d": 1.27
+},
+{
+"n": "Glass Bottle 3",
+"f": "samples/glass-bottle-3.flac",
+"d": 0.49
+},
+{
+"n": "Glass Bottle 4",
+"f": "samples/glass-bottle-4.flac",
+"d": 1.37
+},
+{
+"n": "Glass Bottle 5",
+"f": "samples/glass-bottle-5.flac",
+"d": 1.44
+},
+{
+"n": "Guitar Body",
+"f": "samples/guitar-body.flac",
+"d": 4.75
+},
+{
+"n": "Guitar Dissonant 2",
+"f": "samples/guitar-dissonant-2.flac",
+"d": 12.36
+},
+{
+"n": "Guitar Dissonant",
+"f": "samples/guitar-dissonant.flac",
+"d": 7.73
+},
+{
+"n": "Guitar e high",
+"f": "samples/guitar-e-high.flac",
+"d": 7.56
+},
+{
+"n": "Guitar E low f 1",
+"f": "samples/guitar-e-low-f-1.flac",
+"d": 6.11
+},
+{
+"n": "Guitar E low f 2",
+"f": "samples/guitar-e-low-f-2.flac",
+"d": 12.13
+},
+{
+"n": "Guitar E low p",
+"f": "samples/guitar-e-low-p.flac",
+"d": 8.2
+},
+{
+"n": "Jug C# Long",
+"f": "samples/jug-c-long.flac",
+"d": 1.42
+},
+{
+"n": "Jug C# med",
+"f": "samples/jug-c-med.flac",
+"d": 1.01
+},
+{
+"n": "Jug C# short",
+"f": "samples/jug-c-short.flac",
+"d": 0.84
+},
+{
+"n": "Maraca Swirl",
+"f": "samples/maraca-swirl.flac",
+"d": 3.5
+},
+{
+"n": "Nut Shaker",
+"f": "samples/nut-shaker.flac",
+"d": 0.5
+},
+{
+"n": "One Shot",
+"f": "samples/one-shot.flac",
+"d": 0.5
+},
+{
+"n": "Pan 1",
+"f": "samples/pan-1.flac",
+"d": 1.58
+},
+{
+"n": "Pizza pan 1",
+"f": "samples/pizza-pan-1.flac",
+"d": 1.69
+},
+{
+"n": "Pizza pan 2",
+"f": "samples/pizza-pan-2.flac",
+"d": 2.46
+},
+{
+"n": "Pizza pan 3",
+"f": "samples/pizza-pan-3.flac",
+"d": 2.17
+},
+{
+"n": "Plastic Bowl 1",
+"f": "samples/plastic-bowl-1.flac",
+"d": 1.0
+},
+{
+"n": "Plastic Bowl 2",
+"f": "samples/plastic-bowl-2.flac",
+"d": 0.87
+},
+{
+"n": "Plastic Bowl 3",
+"f": "samples/plastic-bowl-3.flac",
+"d": 0.94
+},
+{
+"n": "Plastic Bowl 4",
+"f": "samples/plastic-bowl-4.flac",
+"d": 0.21
+},
+{
+"n": "Pot 1",
+"f": "samples/pot-1.flac",
+"d": 2.03
+},
+{
+"n": "Pot 2",
+"f": "samples/pot-2.flac",
+"d": 0.29
+},
+{
+"n": "pot 3",
+"f": "samples/pot-3.flac",
+"d": 1.92
+},
+{
+"n": "Pot Lid 1",
+"f": "samples/pot-lid-1.flac",
+"d": 6.26
+},
+{
+"n": "Pot Lid 2",
+"f": "samples/pot-lid-2.flac",
+"d": 7.9
+},
+{
+"n": "Pot Lid 3",
+"f": "samples/pot-lid-3.flac",
+"d": 6.71
+},
+{
+"n": "Pot Lid 4",
+"f": "samples/pot-lid-4.flac",
+"d": 9.46
+},
+{
+"n": "Tamborine Shake",
+"f": "samples/tamborine-shake.flac",
+"d": 4.0
+}
+]
+},
+{
+"name": "Drum Loops",
+"items": [
+{
+"n": "Cave 120bpm",
+"f": "drum-loops/cave-120bpm.m4a",
+"d": 56.0
+},
+{
+"n": "Debate 130bpm",
+"f": "drum-loops/debate-130bpm.m4a",
+"d": 66.46
+},
+{
+"n": "DnB 150bpm",
+"f": "drum-loops/dnb-150bpm.m4a",
+"d": 25.6
+},
+{
+"n": "Funkier Djembe 125bpm",
+"f": "drum-loops/funkier-djembe-125bpm.m4a",
+"d": 30.72
+},
+{
+"n": "Funky Djembe 125bpm",
+"f": "drum-loops/funky-djembe-125bpm.m4a",
+"d": 61.44
+},
+{
+"n": "Jungle 130bpm",
+"f": "drum-loops/jungle-130bpm.m4a",
+"d": 88.62
+},
+{
+"n": "Linear 150bpm",
+"f": "drum-loops/linear-150bpm.m4a",
+"d": 38.4
+},
+{
+"n": "Machine 180bpm",
+"f": "drum-loops/machine-180bpm.m4a",
+"d": 85.33
+},
+{
+"n": "Offbeets 150bpm",
+"f": "drum-loops/offbeets-150bpm.m4a",
+"d": 102.4
+},
+{
+"n": "Smack 180bpm",
+"f": "drum-loops/smack-180bpm.m4a",
+"d": 85.33
+},
+{
+"n": "Smack Atk 180bpm",
+"f": "drum-loops/smack-atk-180bpm.m4a",
+"d": 85.33
+},
+{
+"n": "Throwback 180bpm",
+"f": "drum-loops/throwback-180bpm.m4a",
+"d": 85.33
+},
+{
+"n": "World Disco 130bpm",
+"f": "drum-loops/world-disco-130bpm.m4a",
+"d": 118.15
+}
+]
+},
+{
+"name": "1:25 AM · F# 125bpm",
+"items": [
+{
+"n": "125 Bass 1",
+"f": "1-25-am-f-125bpm-stems/125-bass-1.m4a",
+"d": 15.36
+},
+{
+"n": "125 Bass 2",
+"f": "1-25-am-f-125bpm-stems/125-bass-2.m4a",
+"d": 15.36
+},
+{
+"n": "125 Bass 3",
+"f": "1-25-am-f-125bpm-stems/125-bass-3.m4a",
+"d": 15.36
+},
+{
+"n": "125 Bass 4",
+"f": "1-25-am-f-125bpm-stems/125-bass-4.m4a",
+"d": 15.36
+},
+{
+"n": "125 Clave 1",
+"f": "1-25-am-f-125bpm-stems/125-clave-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Djembe 1",
+"f": "1-25-am-f-125bpm-stems/125-djembe-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Djembe 2",
+"f": "1-25-am-f-125bpm-stems/125-djembe-2.m4a",
+"d": 7.68
+},
+{
+"n": "125 Hi Hat 1",
+"f": "1-25-am-f-125bpm-stems/125-hi-hat-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Kick 1",
+"f": "1-25-am-f-125bpm-stems/125-kick-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Kick 2",
+"f": "1-25-am-f-125bpm-stems/125-kick-2.m4a",
+"d": 7.68
+},
+{
+"n": "125 Kick 3",
+"f": "1-25-am-f-125bpm-stems/125-kick-3.m4a",
+"d": 7.68
+},
+{
+"n": "125 Organ 1",
+"f": "1-25-am-f-125bpm-stems/125-organ-1.m4a",
+"d": 15.36
+},
+{
+"n": "125 Ride 1",
+"f": "1-25-am-f-125bpm-stems/125-ride-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Ride 2",
+"f": "1-25-am-f-125bpm-stems/125-ride-2.m4a",
+"d": 7.68
+},
+{
+"n": "125 Ride 3",
+"f": "1-25-am-f-125bpm-stems/125-ride-3.m4a",
+"d": 7.68
+},
+{
+"n": "125 Shaker 1",
+"f": "1-25-am-f-125bpm-stems/125-shaker-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Snare 1",
+"f": "1-25-am-f-125bpm-stems/125-snare-1.m4a",
+"d": 7.68
+},
+{
+"n": "125 Snare 2",
+"f": "1-25-am-f-125bpm-stems/125-snare-2.m4a",
+"d": 4.8
+},
+{
+"n": "125 Synth 1",
+"f": "1-25-am-f-125bpm-stems/125-synth-1.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 2",
+"f": "1-25-am-f-125bpm-stems/125-synth-2.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 3",
+"f": "1-25-am-f-125bpm-stems/125-synth-3.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 4",
+"f": "1-25-am-f-125bpm-stems/125-synth-4.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 5",
+"f": "1-25-am-f-125bpm-stems/125-synth-5.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 6",
+"f": "1-25-am-f-125bpm-stems/125-synth-6.m4a",
+"d": 7.68
+},
+{
+"n": "125 Synth 7",
+"f": "1-25-am-f-125bpm-stems/125-synth-7.m4a",
+"d": 15.36
+},
+{
+"n": "125 Synth 8",
+"f": "1-25-am-f-125bpm-stems/125-synth-8.m4a",
+"d": 15.36
+},
+{
+"n": "125 Tamborine 1",
+"f": "1-25-am-f-125bpm-stems/125-tamborine-1.m4a",
+"d": 7.68
+}
+]
+},
+{
+"name": "Bombs over Agrabah · C 130bpm",
+"items": [
+{
+"n": "BOA Bass 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-bass-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Bass 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-bass-2.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Bass 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-bass-3.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Bass 4",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-bass-4.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Bass 5",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-bass-5.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Doubmek 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-doubmek-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Doubmek 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-doubmek-2.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Doubmek 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-doubmek-3.m4a",
+"d": 14.77
+},
+{
+"n": "BOA FX 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-fx-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Hi Hat 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-hi-hat-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Hi Hat 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-hi-hat-2.m4a",
+"d": 7.38
+},
+{
+"n": "BOA Hi Hat 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-hi-hat-3.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Hi Hat 4",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-hi-hat-4.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Hi Hat 5",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-hi-hat-5.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Kick 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-kick-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Kick 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-kick-2.m4a",
+"d": 7.38
+},
+{
+"n": "BOA Kick 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-kick-3.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Pad 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-pad-1.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Pad 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-pad-2.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Shaker 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-shaker-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Shaker 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-shaker-2.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Shaker 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-shaker-3.m4a",
+"d": 7.45
+},
+{
+"n": "BOA Snare 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-snare-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Snare 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-snare-2.m4a",
+"d": 7.38
+},
+{
+"n": "BOA Snare 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-snare-3.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Snare 4",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-snare-4.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Synth 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-1.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Synth 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-2.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Synth 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-3.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Synth 4",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-4.m4a",
+"d": 29.54
+},
+{
+"n": "BOA Synth 5",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-5.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Synth 6",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-6.m4a",
+"d": 29.54
+},
+{
+"n": "BOA Synth 7",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-7.m4a",
+"d": 14.77
+},
+{
+"n": "BOA Synth 8",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-synth-8.m4a",
+"d": 7.38
+},
+{
+"n": "BOA Toms 1",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-toms-1.m4a",
+"d": 7.38
+},
+{
+"n": "BOA Toms 2",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-toms-2.m4a",
+"d": 33.23
+},
+{
+"n": "BOA Toms 3",
+"f": "bombs-over-agrabah-c-130bpm-stems/boa-toms-3.m4a",
+"d": 14.77
+}
+]
+},
+{
+"name": "Centric · Dmin 100bpm",
+"items": [
+{
+"n": "Centric Bell 1",
+"f": "centric-dmin-100bpm-stems/centric-bell-1.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Bell 2",
+"f": "centric-dmin-100bpm-stems/centric-bell-2.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Bell 3",
+"f": "centric-dmin-100bpm-stems/centric-bell-3.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Bell 4",
+"f": "centric-dmin-100bpm-stems/centric-bell-4.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Bowl",
+"f": "centric-dmin-100bpm-stems/centric-bowl.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Clave",
+"f": "centric-dmin-100bpm-stems/centric-clave.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Djembe",
+"f": "centric-dmin-100bpm-stems/centric-djembe.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Guitar 1",
+"f": "centric-dmin-100bpm-stems/centric-guitar-1.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Guitar 2",
+"f": "centric-dmin-100bpm-stems/centric-guitar-2.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Kick",
+"f": "centric-dmin-100bpm-stems/centric-kick.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Pan",
+"f": "centric-dmin-100bpm-stems/centric-pan.m4a",
+"d": 19.2
+},
+{
+"n": "Centric Shaker",
+"f": "centric-dmin-100bpm-stems/centric-shaker.m4a",
+"d": 19.2
+}
+]
+},
+{
+"name": "Lounge · Bmin 170",
+"items": [
+{
+"n": "Lounge bass",
+"f": "lounge-bmin-170/lounge-bass.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge Piano L",
+"f": "lounge-bmin-170/lounge-piano-l.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge Piano R",
+"f": "lounge-bmin-170/lounge-piano-r.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge Strings",
+"f": "lounge-bmin-170/lounge-strings.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge Strings",
+"f": "lounge-bmin-170/lounge-strings.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge Synth Stab",
+"f": "lounge-bmin-170/lounge-synth-stab.m4a",
+"d": 11.29
+},
+{
+"n": "Lounge",
+"f": "lounge-bmin-170/lounge.m4a",
+"d": 79.06
+}
+]
+},
+{
+"name": "Saturday Morning · Eb 120bpm",
+"items": [
+{
+"n": "SM Bass 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-bass-1.m4a",
+"d": 16.0
+},
+{
+"n": "SM Bass Wubwubwub",
+"f": "saturday-morning-eb-120bpm-stems/sm-bass-wubwubwub.m4a",
+"d": 16.0
+},
+{
+"n": "SM Bell 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-bell-1.m4a",
+"d": 8.0
+},
+{
+"n": "SM Bell 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-bell-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Dance Strings",
+"f": "saturday-morning-eb-120bpm-stems/sm-dance-strings.m4a",
+"d": 16.0
+},
+{
+"n": "SM Hi Hat 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-hi-hat-1.m4a",
+"d": 8.0
+},
+{
+"n": "SM Hi Hat 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-hi-hat-2.m4a",
+"d": 8.0
+},
+{
+"n": "SM Kick 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-kick-1.m4a",
+"d": 8.0
+},
+{
+"n": "SM Kick 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-kick-2.m4a",
+"d": 8.0
+},
+{
+"n": "SM Kick 3",
+"f": "saturday-morning-eb-120bpm-stems/sm-kick-3.m4a",
+"d": 8.0
+},
+{
+"n": "SM Kick 4",
+"f": "saturday-morning-eb-120bpm-stems/sm-kick-4.m4a",
+"d": 8.0
+},
+{
+"n": "SM Kick 5",
+"f": "saturday-morning-eb-120bpm-stems/sm-kick-5.m4a",
+"d": 8.0
+},
+{
+"n": "SM Organ 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-organ-1.m4a",
+"d": 16.0
+},
+{
+"n": "SM Organ 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-organ-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Organ 3",
+"f": "saturday-morning-eb-120bpm-stems/sm-organ-3.m4a",
+"d": 16.0
+},
+{
+"n": "SM Perc 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-perc-1.m4a",
+"d": 8.0
+},
+{
+"n": "SM Snare 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-snare-1.m4a",
+"d": 8.0
+},
+{
+"n": "SM Snare 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-snare-2.m4a",
+"d": 8.0
+},
+{
+"n": "SM Snare 3",
+"f": "saturday-morning-eb-120bpm-stems/sm-snare-3.m4a",
+"d": 8.0
+},
+{
+"n": "SM Strings Alto 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-alto-1.m4a",
+"d": 32.0
+},
+{
+"n": "SM Strings Alto 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-alto-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Strings Baritone 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-baritone-1.m4a",
+"d": 32.0
+},
+{
+"n": "SM Strings Baritone 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-baritone-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Strings Bass 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-bass-1.m4a",
+"d": 32.0
+},
+{
+"n": "SM Strings Bass 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-bass-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Strings Soprano 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-soprano-1.m4a",
+"d": 32.0
+},
+{
+"n": "SM Strings Soprano 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-soprano-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Strings Tenor 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-tenor-1.m4a",
+"d": 32.0
+},
+{
+"n": "SM Strings Tenor 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-strings-tenor-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Arp 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-arp-1.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Arp 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-arp-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Arp 3",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-arp-3.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Arp 4",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-arp-4.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Lead 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-lead-1.m4a",
+"d": 16.0
+},
+{
+"n": "SM Synth Lead 2",
+"f": "saturday-morning-eb-120bpm-stems/sm-synth-lead-2.m4a",
+"d": 16.0
+},
+{
+"n": "SM Tom 1",
+"f": "saturday-morning-eb-120bpm-stems/sm-tom-1.m4a",
+"d": 8.0
+}
+]
+},
+{
+"name": "Sonder · F 180bpm",
+"items": [
+{
+"n": "S Bass 1",
+"f": "sonder-f-180bpm-stems/s-bass-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Bass 2",
+"f": "sonder-f-180bpm-stems/s-bass-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Bass 3",
+"f": "sonder-f-180bpm-stems/s-bass-3.m4a",
+"d": 10.67
+},
+{
+"n": "S Clap 1",
+"f": "sonder-f-180bpm-stems/s-clap-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Clap 2",
+"f": "sonder-f-180bpm-stems/s-clap-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 1",
+"f": "sonder-f-180bpm-stems/s-hi-hat-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 2",
+"f": "sonder-f-180bpm-stems/s-hi-hat-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 3",
+"f": "sonder-f-180bpm-stems/s-hi-hat-3.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 4",
+"f": "sonder-f-180bpm-stems/s-hi-hat-4.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 5",
+"f": "sonder-f-180bpm-stems/s-hi-hat-5.m4a",
+"d": 10.67
+},
+{
+"n": "S Hi hat 6",
+"f": "sonder-f-180bpm-stems/s-hi-hat-6.m4a",
+"d": 5.33
+},
+{
+"n": "S Kick 1",
+"f": "sonder-f-180bpm-stems/s-kick-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Kick 2",
+"f": "sonder-f-180bpm-stems/s-kick-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Kick 3",
+"f": "sonder-f-180bpm-stems/s-kick-3.m4a",
+"d": 10.67
+},
+{
+"n": "S Kick 4",
+"f": "sonder-f-180bpm-stems/s-kick-4.m4a",
+"d": 10.67
+},
+{
+"n": "S Organ 1",
+"f": "sonder-f-180bpm-stems/s-organ-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Organ 2",
+"f": "sonder-f-180bpm-stems/s-organ-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Snare 1",
+"f": "sonder-f-180bpm-stems/s-snare-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Snare 2",
+"f": "sonder-f-180bpm-stems/s-snare-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Strings 1",
+"f": "sonder-f-180bpm-stems/s-strings-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Strings 2",
+"f": "sonder-f-180bpm-stems/s-strings-2.m4a",
+"d": 10.67
+},
+{
+"n": "S Synth Lead 1",
+"f": "sonder-f-180bpm-stems/s-synth-lead-1.m4a",
+"d": 10.67
+},
+{
+"n": "S Synth Lead 2",
+"f": "sonder-f-180bpm-stems/s-synth-lead-2.m4a",
+"d": 5.33
+},
+{
+"n": "S Synth Lead 3",
+"f": "sonder-f-180bpm-stems/s-synth-lead-3.m4a",
+"d": 10.67
+},
+{
+"n": "S Synth Lead 4",
+"f": "sonder-f-180bpm-stems/s-synth-lead-4.m4a",
+"d": 10.67
+},
+{
+"n": "S Synth Lead 5",
+"f": "sonder-f-180bpm-stems/s-synth-lead-5.m4a",
+"d": 10.67
+},
+{
+"n": "S Synth Lead 6",
+"f": "sonder-f-180bpm-stems/s-synth-lead-6.m4a",
+"d": 10.67
+}
+]
+}
+]
+}

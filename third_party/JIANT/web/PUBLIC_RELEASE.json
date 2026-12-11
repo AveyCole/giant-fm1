@@ -1,0 +1,18 @@
+{
+  "source": "c1fb1571a3e45f51f63936446ad8ed27ab84171c",
+  "version": "V10.9.07",
+  "released_site_run": 48396181257,
+  "previous_public_source": "f46621612c6bf3e8f23a027079e0ecd24c8cd5e8",
+  "audit_source": "c1fb1571a3e45f51f63936446ad8ed27ab84171c",
+  "candidate_run_id": 48391843892,
+  "sha256": "e35838e3ff9cb1ca646c59191b208789b2e16239e1c2a8cfcd7cf66c3059e568",
+  "regressions": [
+    "loop_song",
+    "song_generator",
+    "song_draft",
+    "gen"
+  ],
+  "publication_revision": 1,
+  "emulator_sha256": "1ff2100fd135d6a7355c1164d4f5e722a776cc913954ee22076b6e01b3f9bbf2",
+  "loader_sha256": "c13f07ab46a5ee62dd570164a158c5dc04b177b4bbc3f8eade5875f03502b0f0"
+}

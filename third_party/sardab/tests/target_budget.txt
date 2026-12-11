@@ -1,0 +1,81 @@
+# FELUCCA target cost budget (tests/target_budget.py): instructions in the loops of each
+# function in build/felucca.dis, x4 per nesting level, divides x9. The check allows +10 %.
+# Rewritten by BUDGET_UPDATE=1.
+analog_render 616
+phase_render 77
+phase_render_f 107
+lofi_render 123
+sample_render 128
+formant_render 312
+trio_render 341
+trio_pass 175
+wheel_render 267
+wheel_block 86
+grain_render 1722
+grain_block 136
+phys_render 400
+drum_render 89
+noise_render 240
+fm6_render 367
+fm6_op_run 72
+fm6_op_fb 26
+px_modal_block 111
+px_modal_run 192
+px_memb_block 106
+px_string_excite 171
+px_string_run 264
+px_symp_run 252
+dv_metal_run 26
+dv_kick_run 151
+dv_snare_run 154
+dv_clap_run 74
+dv_hat_run 61
+dv_tom_run 75
+dv_rim_run 61
+dv_bell_run 52
+dv_cym_run 67
+dv_out 35
+dv_metal_mix 16
+slicer_track 558
+fm1_alnk0_irq 8208
+fm1_timer5_irq 103
+usb_poll 25269
+fm1__frame 134
+fm1__keys 204
+click_render 30
+mod_begin 280
+mod_voice 48
+mod_end 20
+perf_begin 28
+perf_mute 18
+perf_pre 26
+perf_block 853
+perf_master 22
+perf_flanger 368
+perf_phaser 448
+perf_throw 50
+rev_room 249
+rev_spring 126
+rev_hall 1994
+rev_side_mix 9
+track_insert 3
+ins_drive 280
+ins_swept 228
+mix_part_run 1360
+master_block 259
+texture_mix 48
+cave_gen 257
+texture_gen 954
+
+# SARDAB contact velocity: isolated routines (2026-10-16); ISR budgets unchanged.
+keyboard_block 212
+kv_keys 138
+fm1_kv_finish 81
+fm1_kv_contacts 28
+fm1_kv_start 9
+fm1_kv_drive 0
+
+# October ports: new AMP and grain routines; previous budgets unchanged.
+ins_amp 147
+dly_grain 77
+mod_tsrc 0

@@ -1,0 +1,20 @@
+# SOURCE OFF on unmodified FORMAT 2 97100073e05c0cfb573f07862924df2965b9ba26
+# RETRIG SCALE; Suite image GCC. Frozen before feature comparison.
+poly_keys       audio=829cfde528efcafb events=f32206e9f77487ee midiout=f6f75991ebd8d0aa blocks=2068 noteevents=18 midiout_packets=18
+mono_keys       audio=381353376cc0475d events=896e19d8a359f72e midiout=ee43c096274c495a blocks=3170 noteevents=28 midiout_packets=22
+unison_keys     audio=03cc1c477d5b3856 events=8878ecfd594985f1 midiout=9cc57a5ffbb6b47f blocks=2757 noteevents=68 midiout_packets=10
+chrd_dia3_voic  audio=0887981fa8e37805 events=5f031af35847e50e midiout=bd5461df2c374b2e blocks=3032 noteevents=74 midiout_packets=74
+chrd_shapes     audio=a00fd305e2db4473 events=1a7f4c3aaf9f1d7a midiout=65672183f30e2abe blocks=2757 noteevents=80 midiout_packets=80
+chrd_bus        audio=243ad8fa73d2bbd5 events=c958ba5b12fc3c79 midiout=6ec1537d60741a0f blocks=6891 noteevents=24 midiout_packets=24
+chrd_midi       audio=98b5fb4ce14c6726 events=725f65d48463ad9f midiout=cbf29ce484222325 blocks=2619 noteevents=40 midiout_packets=0
+latch_new       audio=9268c6ff38fd1b14 events=f46f490807c0f783 midiout=837cc9f80d1dde80 blocks=2757 noteevents=28 midiout_packets=22
+latch_stack     audio=bbc6a20cc30bfaa0 events=0e1999b7f7f8c8c9 midiout=9e68bdbe53436baf blocks=2619 noteevents=20 midiout_packets=24
+arp_modes_a     audio=9b5daf6905f0165a events=26bf844716800ee4 midiout=d79defc75c126119 blocks=4893 noteevents=82 midiout_packets=8
+arp_modes_b     audio=ffc6860a2aa2f93b events=65858a53f55c496d midiout=3032c944d8901f8a blocks=5375 noteevents=116 midiout_packets=6
+arp_hold_chord  audio=69d1654065df0c99 events=d6fada6b2e2cc720 midiout=8ed5331eb0b03f93 blocks=6202 noteevents=212 midiout_packets=14
+seq_harmony     audio=b278c87158f6d726 events=ab2a258c4d50b9a6 midiout=cbf29ce484222325 blocks=6340 noteevents=354 midiout_packets=0
+link_retrig     audio=a7b1ed1c91b0f0cf events=71c96d15fe680796 midiout=4cfe27f807c56d0e blocks=4962 noteevents=32 midiout_packets=12
+midi_channels   audio=4d078ea4469c4e3d events=c0d3f4d75d80ac81 midiout=cbf29ce484222325 blocks=2757 noteevents=38 midiout_packets=0
+midi_track_sel  audio=95b04b0922ed7ac8 events=ccdc7e8632fb102d midiout=cbf29ce484222325 blocks=2343 noteevents=20 midiout_packets=0
+sustain_panic   audio=616727dfa0951335 events=972cb405dc7cd85b midiout=b7a4ac0aac42e13a blocks=2619 noteevents=23 midiout_packets=4
+follow          audio=866a5da083f166d4 events=4f9d026b60dc0727 midiout=4f7f106c71c73426 blocks=4962 noteevents=206 midiout_packets=10

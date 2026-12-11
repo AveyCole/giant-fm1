@@ -1,0 +1,70 @@
+# Giant FM-1: builds GiantFM1.apk with the Android SDK's own tools (no Gradle).
+# Needs: Android SDK (platform 35, build-tools 35.0.0, NDK, CMake 3.22.1) and JDK 17 for signing.
+param([switch]$Preview)   # -Preview: the scripted flat-screen version for the Android emulator (x86-64)
+$ErrorActionPreference = 'Stop'
+$Root  = $PSScriptRoot
+$Sdk   = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "$env:LOCALAPPDATA\Android\Sdk" }
+$Ndk   = Get-ChildItem "$Sdk\ndk" -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+$Cmake = "$Sdk\cmake\3.22.1\bin"
+$Bt    = "$Sdk\build-tools\35.0.0"
+$Jar   = "$Sdk\platforms\android-35\android.jar"
+$Jdk   = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { "$env:LOCALAPPDATA\Android\jdk17" }
+$Out   = if ($Preview) { "$env:TEMP\giantfm1-preview" } else { "$env:TEMP\giantfm1-build" }   # (short: Windows paths have a length limit)
+$Abi   = if ($Preview) { 'x86_64' } else { 'arm64-v8a' }
+$Manifest = if ($Preview) { "$Root\AndroidManifest.preview.xml" } else { "$Root\AndroidManifest.xml" }
+$Apk  = if ($Preview) { "$Root\GiantFM1-preview.apk" } else { "$Root\GiantFM1.apk" }
+$PreviewFlag = if ($Preview) { 'ON' } else { 'OFF' }
+
+New-Item -ItemType Directory -Force "$Out\cmake", "$Out\apk\lib\$Abi" | Out-Null
+
+Write-Host '== native code'
+& "$Cmake\cmake.exe" -S $Root -B "$Out\cmake" -G Ninja "-DCMAKE_MAKE_PROGRAM=$Cmake\ninja.exe" `
+    "-DCMAKE_TOOLCHAIN_FILE=$Ndk\build\cmake\android.toolchain.cmake" "-DANDROID_ABI=$Abi" `
+    -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release "-DPREVIEW=$PreviewFlag" | Out-Host
+if ($LASTEXITCODE) { throw 'cmake configure failed' }
+& "$Cmake\cmake.exe" --build "$Out\cmake" | Out-Host
+if ($LASTEXITCODE) { throw 'native build failed' }
+
+Copy-Item "$Out\cmake\libgiantfm1.so" "$Out\apk\lib\$Abi\" -Force
+$Libs = @("lib/$Abi/libgiantfm1.so")
+if (-not $Preview) { Copy-Item "$Root\third_party\openxr\lib\$Abi\libopenxr_loader.so" "$Out\apk\lib\$Abi\" -Force; $Libs += "lib/$Abi/libopenxr_loader.so" }
+& "$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe" --strip-unneeded "$Out\apk\lib\$Abi\libgiantfm1.so"
+if (-not $Preview) {
+    Write-Host '== firmware cartridges'
+    $Bash = @("$env:ProgramFiles\Git\bin\bash.exe", 'C:\devkitPro\msys2\usr\bin\bash.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $Bash) { $Bash = (Get-Command bash -ErrorAction Stop).Source }
+    & $Bash "$Root/cartridges/build.sh" ("$Out/carts" -replace '\\','/') | Out-Host
+    if ($LASTEXITCODE) { throw 'cartridge build failed' }
+    foreach ($c in Get-ChildItem "$Out\carts\libcart_*.so") {
+        Copy-Item $c.FullName "$Out\apk\lib\$Abi\" -Force
+        & "$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe" --strip-unneeded "$Out\apk\lib\$Abi\$($c.Name)"
+        $Libs += "lib/$Abi/$($c.Name)"
+    }
+}
+
+Write-Host '== package'
+Remove-Item "$Out\unaligned.apk", "$Out\aligned.apk" -ErrorAction SilentlyContinue
+& "$Bt\aapt2.exe" link -o "$Out\unaligned.apk" --manifest $Manifest -I $Jar
+if ($LASTEXITCODE) { throw 'aapt2 link failed' }
+Push-Location "$Out\apk"
+& "$Bt\aapt.exe" add "$Out\unaligned.apk" @Libs | Out-Host
+$code = $LASTEXITCODE
+Pop-Location
+if ($code) { throw 'aapt add failed' }
+& "$Bt\zipalign.exe" -f -p 4 "$Out\unaligned.apk" "$Out\aligned.apk"
+if ($LASTEXITCODE) { throw 'zipalign failed' }
+
+Write-Host '== sign (the Android debug key)'
+$Ks = "$env:USERPROFILE\.android\debug.keystore"
+if (-not (Test-Path $Ks)) {
+    & "$Jdk\bin\keytool.exe" -genkeypair -keystore $Ks -storepass android -keypass android -alias androiddebugkey `
+        -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+}
+$env:JAVA_HOME = $Jdk
+$env:PATH = "$Jdk\bin;$env:PATH"
+& "$Bt\apksigner.bat" sign --ks $Ks --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey `
+    --out $Apk "$Out\aligned.apk"
+if ($LASTEXITCODE) { throw 'apksigner failed' }
+& "$Bt\apksigner.bat" verify $Apk
+if ($LASTEXITCODE) { throw 'apk verify failed' }
+Write-Host "== done: $Apk"

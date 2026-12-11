@@ -1,0 +1,5 @@
+#define PCAT_SWARM "L"
+#define PCAT_FMTONE "L"
+#define PCAT_WAVETONE "LUUPLLL"
+#define PCAT_SHDRUM "D"
+#define PCAT_DRUM "D"

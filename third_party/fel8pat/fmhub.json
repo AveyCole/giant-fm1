@@ -1,0 +1,10 @@
+{
+  "what": "A Felucca expansion with 8 patterns/track, 128 steps/pattern, pattern chain, per-step patch switching, chord and generative modes, and OP-X4 (Opsix), LEAD (Nord), DRUMX (Microtonic), SH-DRUM (SH-4d), SWARM, FM-TONE, and WAVETONE (@ Mini-Tone) synth engines. No samples.",
+  "author": "echoe",
+  "kinds": ["groove"],
+  "play": "https://joakimeriksson.github.io/fm1-emu/?fw=argo",
+  "editor": "https://echoe.github.io/argo_fm1/webapp/editor/",
+  "image": "docs/pics/card_large.png",
+  "cheat": "https://raw.githubusercontent.com/echoe/argo_fm1/refs/heads/main/docs/pics/cheatsheet.png",
+  "color": "#FA8069"
+}

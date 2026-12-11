@@ -1,0 +1,195 @@
+# the FM pages: a third press on an FM voice; the algorithm overridden, kept by the piece; a non-FM voice: greyed.
+# (1.4.0) The chord's fifth press (its fourth before format 36's Chord filter page): its LFO page (format 30, layout B: Drift on Form's Drift, Wave: the wave's share
+# against the wander, Rate: 1 to 32 bars, Target, ALGORITHM's too); then back. The pings' and the
+# bass's FM pages: their fourth knob none now (their LFO gone). (1.4.0, the user's) The Chord FM page for every voice,
+# its fourth knob Colour (on a voice not FM the only one); ALGORITHM on the Chord LFO page its Destination (Cutoff,
+# Reso, Colour), the big ring naming it, the moving knob on its page. (1.4.0, the user's: the layers' pages) the Pings FM
+# page: Algo, Ratio (the modulator's), Feedback, Upper (operators 3 and 4's); the Bass FM page: Algo, Ratio, Feedback,
+# Bite (every voice's: on Sub, not FM, the only one)
+listen
+wait 3000
+tap ENV
+wait 200
+turn ALGO 1
+wait 300
+said VOICE Keys
+tap ENV
+tap ENV
+tap ENV
+wait 400
+said Chord FM page, voice Keys: Algo Voice, Ratio 0, Feedback 0, Colour 0
+expect view 12
+spin K1 1
+wait 300
+expect par52 1
+said Algo 1
+spin K3 40
+wait 300
+expect par54 40
+wait 4000
+expect peak_db_max -0.5
+tap ENV
+wait 400
+expect view 22
+said Chord LFO page, destination Cutoff: Drift -2, Wave 51, Rate 4 bars, Target Cutoff
+# (format 30: Basic's Depth 30 and Drift 45 as Drift 41, the page's Drift -2 and Wave 51: the wave's share they gave)
+# ALGORITHM: the Destination, round (Cutoff, Reso, Colour), the voice left be
+turn ALGO 1
+wait 300
+expect par134 1
+said DESTINATION Reso
+expect par22 1
+shot lfo_dest.png
+turn ALGO 1
+wait 300
+expect par134 2
+said DESTINATION Colour
+turn ALGO 1
+wait 300
+expect par134 0
+said DESTINATION Cutoff
+spin K3 1
+wait 300
+expect par127 3
+said Rate 8 bars
+spin K3 9
+wait 300
+expect par127 5
+said Rate 32 bars
+spin K3 -3
+wait 300
+expect par127 2
+spin K1 10
+wait 300
+expect par166 0
+said Drift 0
+spin K2 9
+wait 300
+expect par129 60
+said Wave 60
+spin K4 1
+wait 300
+expect par134 1
+said Target Reso
+spin K4 -1
+wait 300
+expect par134 0
+spin K1 -80
+wait 300
+expect par166 -50
+said Drift Still
+expect par55 30
+expect par127 2
+# (format 41: then the Chord glide page)
+tap ENV
+wait 300
+expect view 33
+tap ENV
+wait 300
+expect view 1
+turn ALGO -1
+wait 300
+said VOICE Saws
+tap ENV
+tap ENV
+tap ENV
+wait 300
+expect view 12
+# (Saws isn't FM: the page's knobs grey at 0, and turning them changes nothing; Keys' feedback, 40, kept; but Colour,
+# every voice's, turns)
+said Chord FM page, voice Saws, not FM: Colour 0
+spin K3 -40
+spin K1 3
+wait 300
+expect par54 40
+expect par52 1
+spin K4 22
+wait 300
+expect par37 20
+said Colour +20
+shot fm_off.png
+spin K4 -20
+wait 300
+expect par37 0
+tap ENV
+tap ENV
+tap ENV
+wait 300
+expect view 1
+tap ARP
+tap ARP
+tap ARP
+wait 300
+expect view 13
+said Pings FM page, voice Blip: Algo Voice, Ratio 0, Feedback 0
+said_none Upper
+spin K1 9
+wait 3000
+expect par56 9
+expect peak_db_max -0.5
+# (1.4.0, the user's: the pings' Ratio here, the modulator's; Upper, operators 3 and 4's, grey on a two-operator
+# algorithm (the 9th): turned, nothing; ARP again: back to Pings)
+spin K2 12
+wait 300
+expect par41 10
+said Ratio +10
+spin K4 20
+wait 300
+expect par57 0
+spin K1 -1
+wait 300
+spin K4 22
+wait 300
+expect par57 20
+said Upper +20
+spin K4 -20
+spin K2 -10
+tap ARP
+wait 300
+expect view 2
+# the bass's FM page on Sub (not FM): its Bite alone, every voice's (1.4.0, the user's)
+tap LFO
+tap LFO
+tap LFO
+wait 300
+expect view 14
+said Bass FM page, voice Sub, not FM: Bite 0
+spin K4 12
+wait 300
+expect par44 10
+said Bite +10
+spin K1 3
+wait 300
+expect par60 0
+spin K4 -10
+tap LFO
+wait 300
+expect view 3
+# the chord's LFO works on every voice: on Saws (not FM) its page as on Keys
+tap HOME
+tap ENV
+wait 300
+expect par22 0
+tap ENV
+tap ENV
+tap ENV
+tap ENV
+wait 300
+expect view 22
+spin K1 30
+wait 300
+expect par166 -20
+tap ENV
+wait 300
+expect view 33
+tap ENV
+wait 300
+expect view 1
+tap ENV
+tap ENV
+tap ENV
+wait 300
+expect view 12
+spin K1 3
+wait 300
+expect par52 1

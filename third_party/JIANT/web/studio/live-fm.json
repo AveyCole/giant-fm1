@@ -1,0 +1,2998 @@
+{
+ "firmware": "fm",
+ "labels": {
+  "ATK": {
+   "es": {
+    "what": "El ataque: cuánto tarda cada nota en llegar a su volumen máximo. En ENV 2 es lo mismo para la segunda envolvente (la fuente ENV2 de la matriz).",
+    "how": "Bajo, golpes y plucks que pegan al instante; alto, pads y cuerdas que entran de a poco."
+   },
+   "en": {
+    "what": "Attack: how long each note takes to reach full level. On ENV 2 it is the same for the second envelope (the matrix's ENV2 source).",
+    "how": "Low for hits and plucks that strike at once; high for pads and strings that fade in."
+   },
+   "learn": "env"
+  },
+  "DEC": {
+   "es": {
+    "what": "El decaimiento: cuánto tarda la nota en bajar desde el pico hasta el nivel de SUS. En ENV 2 es lo mismo para la segunda envolvente (la fuente ENV2 de la matriz).",
+    "how": "Corto y con SUS bajo, notas que pegan y se apagan, ideales para bajos y plucks; largo, una caída suave."
+   },
+   "en": {
+    "what": "Decay: how long the note takes to fall from its peak to the SUS level. On ENV 2 it is the same for the second envelope (the matrix's ENV2 source).",
+    "how": "Short with a low SUS gives notes that hit and die away, great for basses and plucks; long gives a gentle fall."
+   },
+   "learn": "env"
+  },
+  "SUS": {
+   "es": {
+    "what": "El sustain: el nivel en que queda la nota mientras mantenés la tecla. En ENV 2 es lo mismo para la segunda envolvente (la fuente ENV2 de la matriz).",
+    "how": "Alto, órganos y pads que se sostienen; en 0 la nota se apaga sola aunque sigas apretando, como un pluck."
+   },
+   "en": {
+    "what": "Sustain: the level the note holds while you keep the key down. On ENV 2 it is the same for the second envelope (the matrix's ENV2 source).",
+    "how": "High for organs and pads that hold; at 0 the note dies on its own even while held, like a pluck."
+   },
+   "learn": "env"
+  },
+  "REL": {
+   "es": {
+    "what": "El release: cuánto sigue sonando la nota después de soltar la tecla. En MASTER, cuánto tarda en volver el DUCK. En ENV 2 es lo mismo para la segunda envolvente (la fuente ENV2 de la matriz).",
+    "how": "Corto para notas secas y precisas; largo para colas que se funden entre sí. En MASTER, corto bombea más."
+   },
+   "en": {
+    "what": "Release: how long the note rings after you let go. On MASTER, how fast DUCK recovers. On ENV 2 it is the same for the second envelope (the matrix's ENV2 source).",
+    "how": "Short for dry, tight notes; long for tails that melt into each other. On MASTER, short pumps harder."
+   },
+   "learn": "env"
+  },
+  "FILTER": {
+   "es": {
+    "what": "Cuánto mueve la envolvente o el LFO al filtro de la pista (o a lo que el motor usa como brillo).",
+    "how": "Positivo abre, negativo cierra. Con la ENV da el wow de cada nota; con el LFO, un barrido que respira."
+   },
+   "en": {
+    "what": "How much the envelope or the LFO moves the track's filter (or whatever the engine uses as brightness).",
+    "how": "Positive opens, negative closes. On the ENV it gives each note its wow; on the LFO, a breathing sweep."
+   },
+   "learn": "env"
+  },
+  "PITCH": {
+   "es": {
+    "what": "Mueve la afinación: la ENV o el LFO sobre la altura, la transposición de la pista, o los semitonos de ecos y cortes.",
+    "how": "En el LFO, valores chicos dan vibrato; en la ENV, el golpe de altura de un zap o un tom; en la pista, transpone."
+   },
+   "en": {
+    "what": "Moves pitch: the ENV or LFO on pitch, the track's transpose, or the semitones of delay grains and slicer steps.",
+    "how": "On the LFO small values give vibrato; on the ENV, the pitch drop of a zap or tom; on the track, a transpose."
+   },
+   "learn": "lfo"
+  },
+  "SHAPE": {
+   "es": {
+    "what": "Cuánto mueve la envolvente o el LFO al timbre propio del motor: el ancho de onda, el zumbido, el doblez…",
+    "how": "Positivo empuja el timbre hacia un lado, negativo hacia el otro. Sirve para animar el color sin tocar el filtro."
+   },
+   "en": {
+    "what": "How much the envelope or the LFO moves the engine's own timbre: pulse width, buzz, fold…",
+    "how": "Positive pushes the timbre one way, negative the other. A way to animate colour without touching the filter."
+   },
+   "learn": "lfo"
+  },
+  "LOOP": {
+   "es": {
+    "what": "Hace que la envolvente vuelva a empezar mientras mantenés la nota: un latido con forma de ADSR.",
+    "how": "ON con ATK y DEC cortos da un pulso rítmico; con tiempos largos, una respiración lenta."
+   },
+   "en": {
+    "what": "Makes the envelope start again while you hold the note: a pulse shaped like an ADSR.",
+    "how": "ON with short ATK and DEC gives a rhythmic pulse; with long times, a slow breath."
+   },
+   "learn": "env"
+  },
+  "RATE": {
+   "es": {
+    "what": "La velocidad de lo que se mueve en la página: el LFO, el arpegiador, el AUTO PAN, el CHORUS, la REVERB o el SLICER.",
+    "how": "Bajo, movimiento lento; alto, rápido. En el LFO, por debajo de 0 va a tempo, de 16BAR a 1/32."
+   },
+   "en": {
+    "what": "The speed of whatever the page moves: the LFO, the arpeggiator, AUTO PAN, CHORUS, the reverb's motion or the SLICER.",
+    "how": "Low is slow motion, high is fast. On the LFO, below 0 it locks to tempo, from 16BAR to 1/32."
+   },
+   "learn": "lfo"
+  },
+  "WAVE": {
+   "es": {
+    "what": "La forma de onda: la del LFO (SIN, TRI, SAW, SQR, S&H, DRIFT), la del AUTO PAN (las mismas, sin DRIFT) o la del oscilador del motor.",
+    "how": "En el LFO, SIN y TRI mecen suave, SQR salta, S&H da pasos al azar y DRIFT deriva lento para pads que respiran."
+   },
+   "en": {
+    "what": "The waveform: the LFO's (SIN, TRI, SAW, SQR, S&H, DRIFT), AUTO PAN's (the same without DRIFT), or the engine oscillator's.",
+    "how": "On the LFO, SIN and TRI rock gently, SQR jumps, S&H steps at random and DRIFT wanders slowly for breathing pads."
+   },
+   "learn": "lfo"
+  },
+  "PHASE": {
+   "es": {
+    "what": "En qué punto de su onda arranca el LFO cuando se reinicia; en −1 queda libre y nunca se reinicia.",
+    "how": "Fijalo para que cada frase arranque igual; libre, el LFO corre entre notas y suena más orgánico."
+   },
+   "en": {
+    "what": "Where in its wave the LFO starts when it restarts; at −1 it runs free and never restarts.",
+    "how": "Set it so every phrase starts the same; free, the LFO keeps running between notes and feels more organic."
+   },
+   "learn": "lfo"
+  },
+  "FADE": {
+   "es": {
+    "what": "Cuánto tarda el LFO en entrar después de cada nota: un fade-in del movimiento.",
+    "how": "En 0 mueve desde el principio; subilo para un vibrato que aparece solo en las notas largas, como un cantante."
+   },
+   "en": {
+    "what": "How long the LFO takes to come in after each note: a fade-in of the motion.",
+    "how": "At 0 it moves from the start; raise it for a vibrato that only shows on long notes, like a singer."
+   },
+   "learn": "lfo"
+  },
+  "AMP": {
+   "es": {
+    "what": "Cuánto mueve el LFO el volumen de la pista: un trémolo.",
+    "how": "Bajo, un latido suave; alto, un corte rítmico. Con el RATE del LFO a tempo queda un trémolo en el compás."
+   },
+   "en": {
+    "what": "How much the LFO moves the track's volume: a tremolo.",
+    "how": "Low is a soft throb; high is a rhythmic chop. With the LFO RATE on tempo you get a tremolo in time."
+   },
+   "learn": "lfo"
+  },
+  "SRC1": {
+   "es": {
+    "what": "La fuente de la ruta 1 de la matriz MOD: qué la mueve (LFO, ENV, velocidad, aftertouch, azar, macros, otras pistas…).",
+    "how": "Elegí primero la fuente, después el destino en DEST y cuánto en AMT. OFF apaga la ruta."
+   },
+   "en": {
+    "what": "The source of route 1 in the MOD matrix: what drives it (LFO, ENV, velocity, aftertouch, random, macros, other tracks…).",
+    "how": "Pick the source first, then the target in DEST and how much in AMT. OFF switches the route off."
+   },
+   "learn": "mod-matrix"
+  },
+  "DEST1": {
+   "es": {
+    "what": "El destino de la ruta 1 de la matriz MOD: qué parámetro mueve (PITCH, CUT, PAN, los efectos, E1–E8, las macros…).",
+    "how": "Con la fuente elegida, buscá acá qué querés que se mueva; E1–E8 aparecen con el nombre que les da el motor de la pista."
+   },
+   "en": {
+    "what": "The target of route 1 in the MOD matrix: which parameter it moves (PITCH, CUT, PAN, the effects, E1–E8, the macros…).",
+    "how": "With the source chosen, pick here what should move; E1–E8 show under the names the track's engine gives them."
+   },
+   "learn": "mod-matrix"
+  },
+  "AMT1": {
+   "es": {
+    "what": "Cuánto y en qué sentido mueve la fuente al destino en la ruta 1 de la matriz MOD.",
+    "how": "En 0 la ruta no hace nada; positivo empuja hacia arriba, negativo hacia abajo. Empezá con poco y subí hasta que se note. Llega a ±200 %: con 100 % ya recorre todo el rango."
+   },
+   "en": {
+    "what": "How much, and which way, the source moves the target in route 1 of the MOD matrix.",
+    "how": "At 0 the route does nothing; positive pushes up, negative down. Start small and raise it until you hear it. It reaches ±200 %: at 100 % it already sweeps the whole range."
+   },
+   "learn": "mod-matrix"
+  },
+  "SRC2": {
+   "es": {
+    "what": "La fuente de la ruta 2 de la matriz MOD: qué la mueve (LFO, ENV, velocidad, aftertouch, azar, macros, otras pistas…).",
+    "how": "Elegí primero la fuente, después el destino en DEST y cuánto en AMT. OFF apaga la ruta."
+   },
+   "en": {
+    "what": "The source of route 2 in the MOD matrix: what drives it (LFO, ENV, velocity, aftertouch, random, macros, other tracks…).",
+    "how": "Pick the source first, then the target in DEST and how much in AMT. OFF switches the route off."
+   },
+   "learn": "mod-matrix"
+  },
+  "DEST2": {
+   "es": {
+    "what": "El destino de la ruta 2 de la matriz MOD: qué parámetro mueve (PITCH, CUT, PAN, los efectos, E1–E8, las macros…).",
+    "how": "Con la fuente elegida, buscá acá qué querés que se mueva; E1–E8 aparecen con el nombre que les da el motor de la pista."
+   },
+   "en": {
+    "what": "The target of route 2 in the MOD matrix: which parameter it moves (PITCH, CUT, PAN, the effects, E1–E8, the macros…).",
+    "how": "With the source chosen, pick here what should move; E1–E8 show under the names the track's engine gives them."
+   },
+   "learn": "mod-matrix"
+  },
+  "AMT2": {
+   "es": {
+    "what": "Cuánto y en qué sentido mueve la fuente al destino en la ruta 2 de la matriz MOD.",
+    "how": "En 0 la ruta no hace nada; positivo empuja hacia arriba, negativo hacia abajo. Empezá con poco y subí hasta que se note. Llega a ±200 %: con 100 % ya recorre todo el rango."
+   },
+   "en": {
+    "what": "How much, and which way, the source moves the target in route 2 of the MOD matrix.",
+    "how": "At 0 the route does nothing; positive pushes up, negative down. Start small and raise it until you hear it. It reaches ±200 %: at 100 % it already sweeps the whole range."
+   },
+   "learn": "mod-matrix"
+  },
+  "SRC3": {
+   "es": {
+    "what": "La fuente de la ruta 3 de la matriz MOD: qué la mueve (LFO, ENV, velocidad, aftertouch, azar, macros, otras pistas…).",
+    "how": "Elegí primero la fuente, después el destino en DEST y cuánto en AMT. OFF apaga la ruta."
+   },
+   "en": {
+    "what": "The source of route 3 in the MOD matrix: what drives it (LFO, ENV, velocity, aftertouch, random, macros, other tracks…).",
+    "how": "Pick the source first, then the target in DEST and how much in AMT. OFF switches the route off."
+   },
+   "learn": "mod-matrix"
+  },
+  "DEST3": {
+   "es": {
+    "what": "El destino de la ruta 3 de la matriz MOD: qué parámetro mueve (PITCH, CUT, PAN, los efectos, E1–E8, las macros…).",
+    "how": "Con la fuente elegida, buscá acá qué querés que se mueva; E1–E8 aparecen con el nombre que les da el motor de la pista."
+   },
+   "en": {
+    "what": "The target of route 3 in the MOD matrix: which parameter it moves (PITCH, CUT, PAN, the effects, E1–E8, the macros…).",
+    "how": "With the source chosen, pick here what should move; E1–E8 show under the names the track's engine gives them."
+   },
+   "learn": "mod-matrix"
+  },
+  "AMT3": {
+   "es": {
+    "what": "Cuánto y en qué sentido mueve la fuente al destino en la ruta 3 de la matriz MOD.",
+    "how": "En 0 la ruta no hace nada; positivo empuja hacia arriba, negativo hacia abajo. Empezá con poco y subí hasta que se note. Llega a ±200 %: con 100 % ya recorre todo el rango."
+   },
+   "en": {
+    "what": "How much, and which way, the source moves the target in route 3 of the MOD matrix.",
+    "how": "At 0 the route does nothing; positive pushes up, negative down. Start small and raise it until you hear it. It reaches ±200 %: at 100 % it already sweeps the whole range."
+   },
+   "learn": "mod-matrix"
+  },
+  "SRC4": {
+   "es": {
+    "what": "La fuente de la ruta 4 de la matriz MOD: qué la mueve (LFO, ENV, velocidad, aftertouch, azar, macros, otras pistas…).",
+    "how": "Elegí primero la fuente, después el destino en DEST y cuánto en AMT. OFF apaga la ruta."
+   },
+   "en": {
+    "what": "The source of route 4 in the MOD matrix: what drives it (LFO, ENV, velocity, aftertouch, random, macros, other tracks…).",
+    "how": "Pick the source first, then the target in DEST and how much in AMT. OFF switches the route off."
+   },
+   "learn": "mod-matrix"
+  },
+  "DEST4": {
+   "es": {
+    "what": "El destino de la ruta 4 de la matriz MOD: qué parámetro mueve (PITCH, CUT, PAN, los efectos, E1–E8, las macros…).",
+    "how": "Con la fuente elegida, buscá acá qué querés que se mueva; E1–E8 aparecen con el nombre que les da el motor de la pista."
+   },
+   "en": {
+    "what": "The target of route 4 in the MOD matrix: which parameter it moves (PITCH, CUT, PAN, the effects, E1–E8, the macros…).",
+    "how": "With the source chosen, pick here what should move; E1–E8 show under the names the track's engine gives them."
+   },
+   "learn": "mod-matrix"
+  },
+  "AMT4": {
+   "es": {
+    "what": "Cuánto y en qué sentido mueve la fuente al destino en la ruta 4 de la matriz MOD.",
+    "how": "En 0 la ruta no hace nada; positivo empuja hacia arriba, negativo hacia abajo. Empezá con poco y subí hasta que se note. Llega a ±200 %: con 100 % ya recorre todo el rango."
+   },
+   "en": {
+    "what": "How much, and which way, the source moves the target in route 4 of the MOD matrix.",
+    "how": "At 0 the route does nothing; positive pushes up, negative down. Start small and raise it until you hear it. It reaches ±200 %: at 100 % it already sweeps the whole range."
+   },
+   "learn": "mod-matrix"
+  },
+  "SLEW": {
+   "es": {
+    "what": "Suaviza el salto entre los pasos del MSEQ.",
+    "how": "En 0 cambia en escalones; subilo para curvas suaves, como un LFO que dibujaste vos."
+   },
+   "en": {
+    "what": "Smooths the jump between MSEQ steps.",
+    "how": "At 0 it moves in stairs; raise it for smooth curves, like an LFO you drew yourself."
+   },
+   "learn": "mseq"
+  },
+  "LEVEL": {
+   "es": {
+    "what": "El volumen de la pista en la mezcla, o el valor de un paso del MSEQ.",
+    "how": "En la mezcla, balanceá las pistas de oído; en el MSEQ, dibujá la forma de la modulación paso a paso."
+   },
+   "en": {
+    "what": "The track's volume in the mix, or the value of one MSEQ step.",
+    "how": "In the mix, balance tracks by ear; in the MSEQ, draw the modulation shape step by step."
+   }
+  },
+  "MODE": {
+   "es": {
+    "what": "El modo: el orden en que el arpegiador toca las notas (UP, DN, RND, CHORD, TRNS…) o el del SLICER (GATE, STUT).",
+    "how": "UP y UPDN son los clásicos; RND y WALK suenan más sueltos; TRNS hace que las teclas transpongan la secuencia. OFF lo apaga."
+   },
+   "en": {
+    "what": "The mode: the order the arpeggiator plays notes in (UP, DN, RND, CHORD, TRNS…) or the SLICER's (GATE, STUT).",
+    "how": "UP and UPDN are the classics; RND and WALK feel looser; TRNS lets the keys transpose the sequence. OFF turns it off."
+   },
+   "learn": "arp"
+  },
+  "OCT": {
+   "es": {
+    "what": "Cuántas octavas recorre el arpegio, de 1 a 4.",
+    "how": "En 1 queda dentro del acorde; 2 o 3 lo abren hacia arriba y lo vuelven más brillante y trance."
+   },
+   "en": {
+    "what": "How many octaves the arpeggio spans, 1 to 4.",
+    "how": "At 1 it stays inside the chord; 2 or 3 open it upwards, brighter and more trance-like."
+   },
+   "learn": "arp"
+  },
+  "GATE": {
+   "es": {
+    "what": "El largo de cada nota del arpegio o de la secuencia: qué parte del paso suena.",
+    "how": "Bajo, notas cortas y staccato; alto, notas largas y ligadas que llenan el paso."
+   },
+   "en": {
+    "what": "The length of each arpeggio or sequence note: how much of the step sounds.",
+    "how": "Low for short, staccato notes; high for long, legato notes that fill the step."
+   },
+   "learn": "pattern"
+  },
+  "SWING": {
+   "es": {
+    "what": "Atrasa los contratiempos para que el groove se balancee: en el tema entero, en la secuencia o en el arpegio.",
+    "how": "En 0 es recto; entre 20 y 40 da el balanceo del hip hop o el house. Distinto swing por pista suena más humano."
+   },
+   "en": {
+    "what": "Delays the off-beats so the groove swings: for the whole song, a sequence or an arpeggio.",
+    "how": "At 0 it's straight; 20 to 40 gives the bounce of hip hop or house. Different swing per track feels more human."
+   },
+   "learn": "pattern"
+  },
+  "PROB": {
+   "es": {
+    "what": "La probabilidad de que suene cada nota del arpegio.",
+    "how": "En 127 suenan todas; bajala para que falten algunas y el arpegio respire distinto en cada vuelta."
+   },
+   "en": {
+    "what": "The chance that each arpeggio note plays.",
+    "how": "At 127 they all play; lower it so some drop out and the arpeggio breathes differently each time."
+   },
+   "learn": "arp"
+  },
+  "HOLD": {
+   "es": {
+    "what": "Mantiene el arpegio sonando aunque sueltes las teclas.",
+    "how": "Prendelo, tocá un acorde y soltá: queda arpegiando y tenés las manos libres para otra cosa."
+   },
+   "en": {
+    "what": "Keeps the arpeggio running after you let go of the keys.",
+    "how": "Turn it on, play a chord and let go: it keeps arpeggiating and your hands are free."
+   },
+   "learn": "arp"
+  },
+  "ORDER": {
+   "es": {
+    "what": "En qué orden arpegia: NOTE por altura, PLAY en el orden en que tocaste las teclas.",
+    "how": "PLAY te deja componer la figura con el orden de tus dedos; NOTE la ordena siempre de grave a agudo."
+   },
+   "en": {
+    "what": "Which order it arpeggiates in: NOTE by pitch, PLAY in the order you pressed the keys.",
+    "how": "PLAY lets you compose the figure with the order of your fingers; NOTE always sorts it low to high."
+   },
+   "learn": "arp"
+  },
+  "ROOT": {
+   "es": {
+    "what": "La tónica de la escala del tema, de C a B.",
+    "how": "Fijala una vez y todas las pistas melódicas la siguen. Con SCL mantenido, una tecla también la cambia."
+   },
+   "en": {
+    "what": "The root note of the song's scale, C to B.",
+    "how": "Set it once and every melodic track follows. Holding SCL and pressing a key changes it too."
+   },
+   "learn": "scale"
+  },
+  "SCALE": {
+   "es": {
+    "what": "La escala del tema: cromática, mayor, menor, dórica, pentatónicas, blues y más.",
+    "how": "Con QUANT prendido nada desafina; MIN o PEN son un buen punto de partida para improvisar."
+   },
+   "en": {
+    "what": "The song's scale: chromatic, major, minor, dorian, pentatonics, blues and more.",
+    "how": "With QUANT on nothing goes out of key; MIN or PEN are a good place to start improvising."
+   },
+   "learn": "scale"
+  },
+  "QUANT": {
+   "es": {
+    "what": "Ajusta las notas a la escala: SNAP las teclas, WHITE hace que las blancas recorran la escala, SEQ también la secuencia.",
+    "how": "SNAP para tocar sin errores; WHITE para tocar cualquier escala como si fuera Do mayor. En SL PITCH elige CHR o SCL."
+   },
+   "en": {
+    "what": "Fits notes to the scale: SNAP the keys, WHITE makes the white keys walk the scale, SEQ the sequencer too.",
+    "how": "SNAP to play without wrong notes; WHITE to play any scale as if it were C major. On SL PITCH it picks CHR or SCL."
+   },
+   "learn": "scale"
+  },
+  "TRANS": {
+   "es": {
+    "what": "Transpone lo que suena la pista en semitonos, hasta dos octavas para arriba o para abajo. En el FM-1 está en SCL > CHORD, KNOB 4.",
+    "how": "Usalo para llevar un bajo una octava abajo (−12) o subir una melodía sin reescribirla."
+   },
+   "en": {
+    "what": "Transposes what the track plays in semitones, up to two octaves up or down. On the FM-1 it is on SCL > CHORD, KNOB 4.",
+    "how": "Use it to drop a bass an octave (−12) or lift a melody without rewriting it."
+   },
+   "learn": "scale"
+  },
+  "ALL TRK": {
+   "es": {
+    "what": "Mueve todas las secuencias melódicas a la vez hacia arriba o abajo por la escala, hasta ±14 grados.",
+    "how": "Es la forma rápida de cambiar de acorde sin reescribir nada: probá +2 o +4 para un pasaje nuevo y volvé a 0."
+   },
+   "en": {
+    "what": "Moves every melodic sequence up or down the scale at once, up to ±14 degrees.",
+    "how": "The quick way to change chord without rewriting anything: try +2 or +4 for a new passage, then back to 0."
+   },
+   "learn": "scale"
+  },
+  "PROG": {
+   "es": {
+    "what": "Elige la progresión de acordes que siguen todas las secuencias melódicas (POP, ANDALUZ, II-V-I, NEO SOUL…).",
+    "how": "OFF deja todo en la tónica. Elegí una y tus secuencias cambian de acorde solas, sin desafinar."
+   },
+   "en": {
+    "what": "Picks the chord progression every melodic sequence follows (POP, ANDALUZ, II-V-I, NEO SOUL…).",
+    "how": "OFF keeps everything on the root. Pick one and your sequences change chord by themselves, always in key."
+   },
+   "learn": "harmony"
+  },
+  "LENGTH": {
+   "es": {
+    "what": "Cuánto dura cada acorde de la progresión de HARMONY, de 1/4 a 4 compases.",
+    "how": "1 BAR es lo más común; 2 o 4 BARS para armonías lentas y aireadas, 1/4 para cambios rápidos."
+   },
+   "en": {
+    "what": "How long each chord of the HARMONY progression lasts, from 1/4 to 4 bars.",
+    "how": "1 BAR is the usual; 2 or 4 BARS for slow, airy harmony, 1/4 for fast changes."
+   },
+   "learn": "harmony"
+  },
+  "EVOLVE": {
+   "es": {
+    "what": "Desde la segunda vuelta de la progresión de HARMONY, la probabilidad de que cada acorde se sustituya por otro (una cuarta arriba, o su relativo).",
+    "how": "En 0 se repite igual; subilo para que la armonía se transforme sola sin perder el rumbo."
+   },
+   "en": {
+    "what": "From the progression's second round on, the chance that each HARMONY chord is replaced by another (a fourth up, or its relative).",
+    "how": "At 0 it repeats exactly; raise it so the harmony transforms by itself without losing its way."
+   },
+   "learn": "harmony"
+  },
+  "SKIP": {
+   "es": {
+    "what": "Elige una pista que no sigue la progresión de HARMONY.",
+    "how": "Usalo para que un bajo pedal o un drone se quede quieto mientras las otras pistas cambian de acorde."
+   },
+   "en": {
+    "what": "Picks one track that does not follow the HARMONY progression.",
+    "how": "Use it to keep a pedal bass or a drone still while the other tracks change chord."
+   },
+   "learn": "harmony"
+  },
+  "CHORD": {
+   "es": {
+    "what": "Hace que una tecla toque un acorde: en la escala (TRIAD, 7TH, ADD9, SUS2, SUS4), fijo (MAJ, MIN, 7, MAJ7, MIN7, POWER) o un set (POP, JAZZ, SOUL, DREAM, QUART).",
+    "how": "Los de escala y los sets nunca se salen del tono; un set le da a cada grado su color, para tocar progresiones con un dedo. OFF lo apaga."
+   },
+   "en": {
+    "what": "Makes one key play a chord: in the scale (TRIAD, 7TH, ADD9, SUS2, SUS4), fixed (MAJ, MIN, 7, MAJ7, MIN7, POWER) or a set (POP, JAZZ, SOUL, DREAM, QUART).",
+    "how": "The scale ones and the sets never leave the key; a set gives each degree its own colour, to play progressions with one finger. OFF turns it off."
+   },
+   "learn": "chord"
+  },
+  "VOICING": {
+   "es": {
+    "what": "Cómo se arma el acorde de CHORD: CLOSE (cerrado), LEAD (la inversión más cercana al acorde anterior), OPEN (abierto) o +BASS (la tónica una octava abajo).",
+    "how": "LEAD encadena los acordes casi sin saltos, como un tecladista; +BASS le da peso a un pad."
+   },
+   "en": {
+    "what": "How CHORD's chord is laid out: CLOSE, LEAD (the inversion nearest the previous chord), OPEN or +BASS (the root an octave down).",
+    "how": "LEAD chains the chords with hardly a jump, like a keyboard player; +BASS gives a pad weight."
+   },
+   "learn": "chord"
+  },
+  "STRUM": {
+   "es": {
+    "what": "Rasguea el acorde de CHORD: separa sus notas de grave a agudo, hasta unos 63 ms entre una y otra.",
+    "how": "En 0 suenan todas juntas; un poco suena a guitarra o arpa; mucho, un arpegio rápido."
+   },
+   "en": {
+    "what": "Strums CHORD's chord: spreads its notes from low to high, up to about 63 ms apart.",
+    "how": "At 0 they sound together; a little sounds like a guitar or harp; a lot, a fast arpeggio."
+   },
+   "learn": "chord"
+  },
+  "LEN": {
+   "es": {
+    "what": "El largo en pasos: de la secuencia (1–64), del MSEQ, de la secuencia de SL PITCH o del carril de punch-in.",
+    "how": "Largos distintos entre pistas hacen que los patrones giren unos contra otros y el loop nunca se repita igual."
+   },
+   "en": {
+    "what": "Length in steps: of the sequence (1–64), the MSEQ, the SL PITCH sequence or the punch-in lane.",
+    "how": "Different lengths across tracks make patterns turn against each other, so the loop never repeats the same."
+   },
+   "learn": "pattern"
+  },
+  "DIV": {
+   "es": {
+    "what": "La figura de cada paso: 1/16, 1/8, tresillos, hasta 4 compases por paso (en la secuencia o en el MSEQ).",
+    "how": "1/16 es lo normal; 1/8 va a media velocidad y 1/32 al doble. DIV distintas entre pistas arman polirritmias."
+   },
+   "en": {
+    "what": "The note value of each step: 1/16, 1/8, triplets, up to 4 bars a step (for the sequence or the MSEQ).",
+    "how": "1/16 is normal; 1/8 is half speed and 1/32 double. Different DIVs across tracks make polyrhythms."
+   },
+   "learn": "pattern"
+  },
+  "ROTATE": {
+   "es": {
+    "what": "Corre la secuencia de la pista unos pasos antes o después, sin cambiar las notas.",
+    "how": "Probá ±1 o ±2 para que el patrón caiga en otro lugar del compás: un groove nuevo con la misma música."
+   },
+   "en": {
+    "what": "Shifts the track's sequence some steps earlier or later without changing the notes.",
+    "how": "Try ±1 or ±2 so the pattern lands somewhere else in the bar: a new groove with the same music."
+   },
+   "learn": "pattern"
+  },
+  "CHANCE": {
+   "es": {
+    "what": "La probabilidad de toda la pista: escala la chance de cada uno de sus pasos.",
+    "how": "Con todo sonando, bajala para que falten pasos al azar y el patrón respire. El número que llega va al revés: 0 es 100 %."
+   },
+   "en": {
+    "what": "The whole track's probability: it scales the chance of each of its steps.",
+    "how": "From everything playing, lower it so steps drop out at random and the pattern breathes. The number sent runs backwards: 0 is 100 %."
+   },
+   "learn": "pattern"
+  },
+  "HUMAN": {
+   "es": {
+    "what": "Cuánto varían al azar la fuerza, el momento y el largo de cada nota que toca la secuencia.",
+    "how": "Un poco le saca lo mecánico; mucho suena a músico distraído. El número que llega va al revés: 127 es nada."
+   },
+   "en": {
+    "what": "How much the force, timing and length of each sequenced note vary at random.",
+    "how": "A little takes the machine out of it; a lot sounds like a distracted player. The number sent runs backwards: 127 is none."
+   },
+   "learn": "pattern"
+  },
+  "REC GRID": {
+   "es": {
+    "what": "Cuánto se ajusta a la grilla lo que grabás en vivo: al máximo cada nota cae justo en su paso.",
+    "how": "Bajalo antes de grabar para conservar parte de tu propio timing en vez de cuantizar todo."
+   },
+   "en": {
+    "what": "How much live recording snaps to the grid: at maximum every note lands right on its step.",
+    "how": "Lower it before recording to keep some of your own timing instead of quantising everything."
+   },
+   "learn": "live-rec"
+  },
+  "C.LEN": {
+   "es": {
+    "what": "Hace que los componentes de los pasos (COMP) corran como un carril propio de 1 a 64 pasos; OFF deja a cada paso el suyo.",
+    "how": "Con un largo distinto del de la secuencia, los componentes giran contra las notas: polimetría sin reescribir nada."
+   },
+   "en": {
+    "what": "Makes the steps' components (COMP) run as a lane of their own, 1 to 64 steps long; OFF leaves each step its own.",
+    "how": "With a length unlike the sequence's, the components turn against the notes: polymetre without rewriting anything."
+   },
+   "learn": "comp"
+  },
+  "DIST": {
+   "es": {
+    "what": "Cuánta distorsión propia tiene la pista, antes de los efectos compartidos.",
+    "how": "Bajo calienta, alto rompe. Elegí el carácter en TYPE (SOFT, HARD, FOLD, CRUSH, RECT, AMP o las de fórmula RING, STEPS, XOR, WOB, SFOLD, SAT) y el color en TONE."
+   },
+   "en": {
+    "what": "How much of its own distortion the track has, before the shared effects.",
+    "how": "Low warms, high breaks. Pick the character in TYPE (SOFT, HARD, FOLD, CRUSH, RECT, AMP or the formula ones RING, STEPS, XOR, WOB, SFOLD, SAT) and the colour in TONE."
+   },
+   "learn": "sends"
+  },
+  "CHORUS": {
+   "es": {
+    "what": "Cuánto de esta pista se manda al CHORUS compartido.",
+    "how": "Un poco abre el sonido a los costados; mucho lo hace ondular. Ideal en pads y teclados, poco en bombo y bajo."
+   },
+   "en": {
+    "what": "How much of this track goes to the shared CHORUS.",
+    "how": "A little widens the sound; a lot makes it wobble. Great on pads and keys, keep it low on kick and bass."
+   },
+   "learn": "sends"
+  },
+  "DLY": {
+   "es": {
+    "what": "Cuánto de esta pista se manda al DELAY compartido.",
+    "how": "Un toque da profundidad, mucho la llena de ecos. Más en leads y percusiones sueltas, poco en bombo y bajo."
+   },
+   "en": {
+    "what": "How much of this track goes to the shared DELAY.",
+    "how": "A touch adds depth, a lot fills it with echoes. More on leads and loose percussion, little on kick and bass."
+   },
+   "learn": "sends"
+  },
+  "REV": {
+   "es": {
+    "what": "Cuánto de esta pista se manda a la REVERB compartida.",
+    "how": "Poco la ubica en una sala; mucho la aleja y la vuelve ambiente. Dejá el bombo y el bajo más secos."
+   },
+   "en": {
+    "what": "How much of this track goes to the shared REVERB.",
+    "how": "A little places it in a room; a lot pushes it far away into ambience. Keep kick and bass drier."
+   },
+   "learn": "sends"
+  },
+  "TYPE": {
+   "es": {
+    "what": "Elige el tipo: de la distorsión de la pista (SOFT, HARD, FOLD, CRUSH, RECT, AMP, y las de fórmula RING, STEPS, XOR, WOB, SFOLD, SAT), del filtro (LP, HP, BP, COMB, COMB-), de la reverb o del delay.",
+    "how": "En DIST, AMP suena a ampli de guitarra, CRUSH a bits rotos y RING a metal; en el filtro, LP oscurece, HP afina y COMB resuena a la nota."
+   },
+   "en": {
+    "what": "Picks the type: of the track's distortion (SOFT, HARD, FOLD, CRUSH, RECT, AMP, and the formula ones RING, STEPS, XOR, WOB, SFOLD, SAT), the filter (LP, HP, BP, COMB, COMB-), the reverb or the delay.",
+    "how": "On DIST, AMP is a guitar amp, CRUSH broken bits and RING metallic; on the filter, LP darkens, HP thins and COMB rings at the note."
+   },
+   "learn": "sends"
+  },
+  "TONE": {
+   "es": {
+    "what": "El color: en DIST, el de la distorsión de la pista; en el DELAY, el de las repeticiones (abiertas en el medio, abajo más oscuras, arriba más finas).",
+    "how": "Oscuro para una mugre cálida o ecos tipo cinta que se pierden; hacia arriba los ecos pierden graves y se despegan de la mezcla."
+   },
+   "en": {
+    "what": "The colour: on DIST, the track distortion's; on the DELAY, the repeats' (open in the middle, darker below, thinner above).",
+    "how": "Dark for warm grit or tape-like echoes that fade away; upwards the echoes lose their lows and stand clear of the mix."
+   },
+   "learn": "delay"
+  },
+  "PAN": {
+   "es": {
+    "what": "Ubica la pista en el estéreo, de izquierda a derecha.",
+    "how": "Abrí las pistas a los costados para que cada una tenga su lugar; el bombo y el bajo, mejor al medio."
+   },
+   "en": {
+    "what": "Places the track in the stereo field, left to right.",
+    "how": "Spread tracks to the sides so each has its own place; keep kick and bass in the middle."
+   }
+  },
+  "MUTE": {
+   "es": {
+    "what": "Silencia la pista sin detener su secuencia.",
+    "how": "Sacar y meter pistas es la forma más simple de arreglar en vivo: probá mutear la batería antes de un drop."
+   },
+   "en": {
+    "what": "Silences the track without stopping its sequence.",
+    "how": "Dropping tracks in and out is the simplest way to arrange live: try muting the drums before a drop."
+   },
+   "learn": "mutes"
+  },
+  "DEPTH": {
+   "es": {
+    "what": "La profundidad de un efecto que se mece: el AUTO PAN de la pista, el CHORUS o el SLICER; en FX › OTT, cuánto comprime (0 lo apaga); en WHEEL (MORE), la del parlante giratorio del órgano.",
+    "how": "Bajo, un movimiento sutil; alto, un efecto marcado. Arrancá por la mitad y ajustá de oído."
+   },
+   "en": {
+    "what": "The depth of a moving effect: the track's AUTO PAN, the CHORUS or the SLICER; on FX › OTT, how much it compresses (0 turns it off); on WHEEL (MORE), that of the organ's rotating speaker.",
+    "how": "Low for a subtle motion; high for an obvious effect. Start halfway and adjust by ear."
+   }
+  },
+  "SYNC": {
+   "es": {
+    "what": "Si el AUTO PAN va libre (FREE, en Hz) o atado al tempo (BEAT).",
+    "how": "BEAT para que el paneo vaya con el compás; FREE para un vaivén que no se alinea y suena más suelto."
+   },
+   "en": {
+    "what": "Whether AUTO PAN runs free (FREE, in Hz) or locked to the tempo (BEAT).",
+    "how": "BEAT keeps the panning in time with the bar; FREE gives a sway that drifts against it, looser."
+   },
+   "learn": "sends"
+  },
+  "POLY": {
+   "es": {
+    "what": "Cómo toca la pista: POLY (acordes), MONO (una nota), LEG (una nota, ligada) o UNI (varias voces juntas en una nota).",
+    "how": "MONO o LEG para bajos y leads con GLIDE; UNI para un lead gordo, abrilo con UNISON."
+   },
+   "en": {
+    "what": "How the track plays: POLY (chords), MONO (one note), LEG (one note, legato) or UNI (stacked voices on one note).",
+    "how": "MONO or LEG for basses and leads with GLIDE; UNI for a fat lead, spread it with UNISON."
+   }
+  },
+  "GLIDE": {
+   "es": {
+    "what": "El tiempo que tarda una nota en deslizarse hasta la siguiente: el portamento.",
+    "how": "En 0 salta; un poco da slides suaves en un bajo MONO o LEG; mucho, glissandos largos."
+   },
+   "en": {
+    "what": "How long a note takes to slide into the next one: portamento.",
+    "how": "At 0 it jumps; a little gives smooth slides on a MONO or LEG bass; a lot, long glissandos."
+   }
+  },
+  "GL TYPE": {
+   "es": {
+    "what": "Cómo se mide el GLIDE: RATE (a velocidad fija, los saltos grandes tardan más) o TIME (siempre el mismo tiempo).",
+    "how": "TIME para slides parejos estilo acid; RATE para un portamento más natural, como un cantante."
+   },
+   "en": {
+    "what": "How GLIDE is measured: RATE (a fixed speed, so big jumps take longer) or TIME (always the same time).",
+    "how": "TIME for even, acid-style slides; RATE for a more natural portamento, like a singer."
+   }
+  },
+  "NOTE PRI": {
+   "es": {
+    "what": "En MONO o LEG, qué nota gana cuando mantenés varias: la última, la más grave o la más aguda.",
+    "how": "LAST es lo natural; LOW para bajos que siempre tocan la de abajo; HIGH para leads que siguen la de arriba."
+   },
+   "en": {
+    "what": "In MONO or LEG, which note wins when you hold several: the last, the lowest or the highest.",
+    "how": "LAST feels natural; LOW for basses that always play the bottom note; HIGH for leads that follow the top."
+   }
+  },
+  "VOICE OR": {
+   "es": {
+    "what": "Qué voz toma cada nota nueva: ROT las va rotando, REUSE usa la libre que estaba más cerca en altura.",
+    "how": "REUSE hace que los glides en POLY salgan de la nota vecina; ROT deja que las colas se superpongan."
+   },
+   "en": {
+    "what": "Which voice takes each new note: ROT rotates through them, REUSE takes the free one nearest in pitch.",
+    "how": "REUSE makes POLY glides start from the neighbouring note; ROT lets tails overlap."
+   }
+  },
+  "UNISON": {
+   "es": {
+    "what": "Cuánto se separan en afinación las voces del modo UNI.",
+    "how": "Bajo, un lead apenas engordado; alto, un muro ancho tipo supersaw. Solo actúa con POLY en UNI."
+   },
+   "en": {
+    "what": "How far apart in pitch the voices of UNI mode are spread.",
+    "how": "Low for a lead only slightly fattened; high for a wide supersaw wall. It only acts with POLY on UNI."
+   }
+  },
+  "VEL": {
+   "es": {
+    "what": "Cuánto responde el sonido a la fuerza de cada nota: al máximo, tal como se tocó; en 0, todas las notas iguales.",
+    "how": "Bajalo en bajos y leads que tienen que sonar parejos; dejalo alto en pianos y percusiones expresivas."
+   },
+   "en": {
+    "what": "How much the sound responds to each note's force: at maximum, as played; at 0, every note the same.",
+    "how": "Lower it on basses and leads that must stay even; keep it high on expressive pianos and percussion."
+   },
+   "learn": "velocity"
+  },
+  "IMAGE": {
+   "es": {
+    "what": "La imagen estéreo de la pista: en un sinte reparte las voces a lo ancho; en DRUM recorre los mapas de paneo del kit.",
+    "how": "Sin imagen todo queda al medio; la DIST de la pista la angosta. En un sinte el número que llega va al revés: 127 es nada."
+   },
+   "en": {
+    "what": "The track's stereo image: on a synth it spreads the voices across the field; on DRUM it sweeps the kit's pan maps.",
+    "how": "With no image everything sits in the middle; the track's DIST narrows it. On a synth the number sent runs backwards: 127 is none."
+   }
+  },
+  "DRIFT": {
+   "es": {
+    "what": "Hace que cada voz derive lento en afinación (y en filtro), cada una a su manera, como un sinte analógico inestable.",
+    "how": "Un poco le da vida a un pad; mucho lo desafina. El número que llega va al revés: 127 es nada."
+   },
+   "en": {
+    "what": "Makes each voice wander slowly in pitch (and filter), each its own way, like an unstable analogue synth.",
+    "how": "A little brings a pad to life; a lot puts it out of tune. The number sent runs backwards: 127 is none."
+   }
+  },
+  "CUT": {
+   "es": {
+    "what": "La frecuencia de corte del filtro: cuánto brillo deja pasar.",
+    "how": "Bajalo para un sonido oscuro y lejano, subilo para abrirlo. Moverlo mientras suena es el gesto clásico; con RES alto, canta."
+   },
+   "en": {
+    "what": "The filter's cutoff frequency: how much brightness gets through.",
+    "how": "Lower it for a dark, distant sound, raise it to open up. Sweeping it while playing is the classic move; with high RES it sings."
+   },
+   "learn": "filter"
+  },
+  "RES": {
+   "es": {
+    "what": "La resonancia del filtro: realza la zona del corte hasta que silba. En el carril de punch-in, RES es la grilla de sus pasos.",
+    "how": "Bajo, un filtro suave; alto, un pico que canta cuando movés CUT. Con el peine (COMB), cuánto resuena la nota."
+   },
+   "en": {
+    "what": "The filter's resonance: boosts the area around the cutoff until it whistles. On the punch-in lane, RES is its step grid.",
+    "how": "Low for a gentle filter; high for a peak that sings as you move CUT. With COMB, how much the note rings."
+   },
+   "learn": "filter"
+  },
+  "KICK": {
+   "es": {
+    "what": "El volumen del bombo (KICK) dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The kick's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "SNARE": {
+   "es": {
+    "what": "El volumen del redoblante (SNARE) dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The snare's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "CLAP": {
+   "es": {
+    "what": "El volumen del aplauso (CLAP) dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The clap's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "HH CL": {
+   "es": {
+    "what": "El volumen del hi-hat cerrado dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The closed hi-hat's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "HH OP": {
+   "es": {
+    "what": "El volumen del hi-hat abierto dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The open hi-hat's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "TOM": {
+   "es": {
+    "what": "El volumen del tom dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The tom's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "RIM": {
+   "es": {
+    "what": "El volumen del aro (RIM) dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The rimshot's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "BELL": {
+   "es": {
+    "what": "El volumen del cencerro (BELL) dentro del kit de DRUM-X.",
+    "how": "Balanceá el kit sin tocar los sonidos: bajalo para que quede de fondo, subilo para que mande."
+   },
+   "en": {
+    "what": "The cowbell's volume inside the DRUM-X kit.",
+    "how": "Balance the kit without touching the sounds: lower it to sit in the back, raise it to lead."
+   },
+   "learn": "drum-x"
+  },
+  "TIME": {
+   "es": {
+    "what": "El tiempo del DELAY: a tempo (1/16, 1/8, con puntillo, tresillos) o libre, en milisegundos y segundos. En FX › OTT, qué tan rápido suelta el compresor (48 de fábrica, para que bombee con el bombo; el ataque es casi instantáneo hasta 50).",
+    "how": "1/8D es el eco clásico que rellena; tiempos cortos (5–40 ms) dan doblados y sonidos metálicos."
+   },
+   "en": {
+    "what": "The DELAY time: in tempo (1/16, 1/8, dotted, triplets) or free, in milliseconds and seconds. On FX › OTT, how fast the compressor lets go (48 by default, so it pumps with the kick; the attack is near instant up to 50).",
+    "how": "1/8D is the classic filling echo; short times (5–40 ms) give doubling and metallic sounds."
+   },
+   "learn": "delay"
+  },
+  "FEEDBK": {
+   "es": {
+    "what": "Realimentación: la salida vuelve a entrar. En el DELAY, cuántas repeticiones hay.",
+    "how": "Bajo, uno o dos ecos; alto, una cola larga. En ANALOG, pasado 100 % el lazo se sostiene solo: cuidado, crece."
+   },
+   "en": {
+    "what": "Feedback: the output goes back in. On the DELAY, how many repeats there are.",
+    "how": "Low gives one or two echoes; high, a long tail. On ANALOG, past 100 % the loop sustains itself: careful, it grows."
+   },
+   "learn": "delay"
+  },
+  "MIX": {
+   "es": {
+    "what": "La mezcla entre el sonido seco y el efecto; en el DELAY, cuánto se escuchan los ecos.",
+    "how": "Con los envíos de cada pista ya regulados, usalo para subir o bajar los ecos de todo el tema a la vez."
+   },
+   "en": {
+    "what": "The blend between dry sound and effect; on the DELAY, how loud the echoes are.",
+    "how": "With each track's sends set, use it to bring every echo in the song up or down at once."
+   },
+   "learn": "delay"
+  },
+  "WIDE": {
+   "es": {
+    "what": "El ancho estéreo: separa el eco derecho del DELAY y las voces del CHORUS, o abre la REVERB a los costados.",
+    "how": "Un poco da aire y espacio; mucho, una mezcla enorme. Si la escuchás en mono, no te pases."
+   },
+   "en": {
+    "what": "Stereo width: spreads the DELAY's right echo and the CHORUS voices, or opens the REVERB to the sides.",
+    "how": "A little adds air and space; a lot makes the mix huge. If it will be heard in mono, don't overdo it."
+   },
+   "learn": "delay"
+  },
+  "SCATTER": {
+   "es": {
+    "what": "En el delay GRAIN, desordena los granos: cada repetición sale de un lugar al azar.",
+    "how": "En 0 es un delay común; subilo para nubes de ecos rotos. Combinalo con PITCH para un shimmer granular."
+   },
+   "en": {
+    "what": "In the GRAIN delay, scatters the grains: each repeat comes from a random place.",
+    "how": "At 0 it's a plain delay; raise it for clouds of broken echoes. Combine with PITCH for a granular shimmer."
+   },
+   "learn": "delay"
+  },
+  "MOD": {
+   "es": {
+    "what": "Modulación de un efecto: en el DELAY, la deriva de la cinta (wow y flutter); en la REVERB, cuánto se mueve su cola.",
+    "how": "En 0 las repeticiones son copias exactas; cerca de 20 suena a cinta; mucho, un chorus mareado."
+   },
+   "en": {
+    "what": "An effect's modulation: on the DELAY, the tape drift (wow and flutter); on the REVERB, how much its tail moves.",
+    "how": "At 0 repeats are exact copies; around 20 it sounds like tape; a lot, a seasick chorus."
+   },
+   "learn": "delay"
+  },
+  "PING": {
+   "es": {
+    "what": "Ping-pong: los ecos del DELAY saltan izquierda, derecha, izquierda…",
+    "how": "Prendelo para abrir la mezcla con ecos que viajan; queda muy bien con TIME en 1/8 o 1/8D."
+   },
+   "en": {
+    "what": "Ping-pong: the DELAY's echoes bounce left, right, left…",
+    "how": "Turn it on to open the mix with travelling echoes; it works great with TIME on 1/8 or 1/8D."
+   },
+   "learn": "delay"
+  },
+  "RIGHT": {
+   "es": {
+    "what": "El tiempo propio del eco derecho del DELAY, como proporción del izquierdo (=L, igual).",
+    "how": "x3/4 o x2/3 hacen ecos que se cruzan entre los costados; =L vuelve al delay común."
+   },
+   "en": {
+    "what": "The DELAY's right echo time, as a ratio of the left one (=L, the same).",
+    "how": "x3/4 or x2/3 make echoes that cross between the sides; =L goes back to a plain delay."
+   },
+   "learn": "delay"
+  },
+  "DRIVE": {
+   "es": {
+    "what": "Satura para dar calor y mugre: en DLY 3, dentro del lazo del delay; en un motor, su propia saturación.",
+    "how": "En el delay, cada repetición se ensucia un poco más, como una cinta empujada; en 0 queda limpio."
+   },
+   "en": {
+    "what": "Saturates for warmth and grit: on DLY 3, inside the delay's loop; on an engine, its own drive.",
+    "how": "On the delay each repeat gets a little dirtier, like a pushed tape; at 0 it stays clean."
+   },
+   "learn": "delay"
+  },
+  "SIZE": {
+   "es": {
+    "what": "El tamaño: en la REVERB, cuánto dura su cola en todos los modelos; en CLOUD, al máximo la congela.",
+    "how": "Bajo, una habitación chica; alto, una catedral. Con muchas pistas, una reverb más corta deja la mezcla clara."
+   },
+   "en": {
+    "what": "Size: on the REVERB, how long its tail lasts in every model; on CLOUD, at maximum it freezes.",
+    "how": "Low is a small room; high, a cathedral. With many tracks, a shorter reverb keeps the mix clear."
+   },
+   "learn": "reverb"
+  },
+  "DAMP": {
+   "es": {
+    "what": "Cuánto se apagan los agudos en la cola de la REVERB. En RESO este lugar es FOLLOW: la pista cuyas notas sigue el acorde (0 ninguna, 1–6 la pista).",
+    "how": "Bajo, un espacio brillante y metálico; alto, uno cálido y oscuro que molesta menos en la mezcla."
+   },
+   "en": {
+    "what": "How much the treble dies away in the REVERB's tail. On RESO this slot is FOLLOW: the track whose notes the chord follows (0 none, 1–6 the track).",
+    "how": "Low gives a bright, metallic space; high, a warm, dark one that crowds the mix less."
+   },
+   "learn": "reverb"
+  },
+  "PRE": {
+   "es": {
+    "what": "El pre-delay de la REVERB, en ms: el silencio antes de que llegue el espacio (en SHIMR y CLOUD, AIR; en RESO, PITCH).",
+    "how": "Unos 20–40 ms separan la voz de su reverb y la dejan clara. En SHIMR y CLOUD mueve el aire; en RESO, el acorde."
+   },
+   "en": {
+    "what": "The REVERB pre-delay, in ms: the gap before the space arrives (on SHIMR and CLOUD, AIR; on RESO, PITCH).",
+    "how": "About 20–40 ms separates a sound from its reverb and keeps it clear. On SHIMR and CLOUD it moves the air; on RESO, the chord."
+   },
+   "learn": "reverb"
+  },
+  "FILT": {
+   "es": {
+    "what": "El tono de lo que entra a la REVERB: negativo más oscuro, positivo más brillante.",
+    "how": "Oscurecela para que el espacio no tape la mezcla; brillante para colas de aire. Tiene una resonancia suave para tallar el lugar."
+   },
+   "en": {
+    "what": "The tone of what goes into the REVERB: negative darker, positive brighter.",
+    "how": "Darken it so the space doesn't cloud the mix; brighten it for airy tails. A soft resonance helps carve the space."
+   },
+   "learn": "reverb"
+  },
+  "STEREO": {
+   "es": {
+    "what": "El ancho del CHORUS: hacia abajo hasta mono, hacia arriba casi el doble de ancho. En HOME › LIFE (KNOB 3, antes PUMP): cuánto se corre cada pista en el estéreo empujada por sus vecinas.",
+    "how": "En 0 suena como siempre; subilo para pads enormes, bajalo si el chorus te desarma el centro."
+   },
+   "en": {
+    "what": "The CHORUS width: down to mono, up to nearly twice as wide. On HOME › LIFE (KNOB 3, was PUMP): how far each track drifts across the stereo field, pushed by its neighbours.",
+    "how": "At 0 it sounds as usual; raise it for huge pads, lower it if the chorus blurs the centre."
+   },
+   "learn": "chorus"
+  },
+  "PAT": {
+   "es": {
+    "what": "Elige el patrón de cortes del SLICER, de 1 a 16.",
+    "how": "Probá varios mientras suena el tema: cada uno corta la mezcla con otro ritmo."
+   },
+   "en": {
+    "what": "Picks the SLICER's chopping pattern, 1 to 16.",
+    "how": "Try several while the song plays: each one chops the mix with a different rhythm."
+   },
+   "learn": "slicer"
+  },
+  "T1": {
+   "es": {
+    "what": "Si la pista 1 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 1 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "T2": {
+   "es": {
+    "what": "Si la pista 2 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 2 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "T3": {
+   "es": {
+    "what": "Si la pista 3 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 3 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "T4": {
+   "es": {
+    "what": "Si la pista 4 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 4 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "T5": {
+   "es": {
+    "what": "Si la pista 5 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 5 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "T6": {
+   "es": {
+    "what": "Si la pista 6 entra al SLICER.",
+    "how": "Prendé solo las pistas que querés cortar: por ejemplo, los sintes sí y la batería no."
+   },
+   "en": {
+    "what": "Whether track 6 goes into the SLICER.",
+    "how": "Switch on only the tracks you want chopped: for example the synths, but not the drums."
+   },
+   "learn": "slicer"
+  },
+  "FX": {
+   "es": {
+    "what": "Si las colas de los efectos (delay, reverb y chorus) también entran al SLICER.",
+    "how": "ON corta también los ecos y la reverb, más prolijo; OFF deja las colas sonando libres alrededor de los cortes."
+   },
+   "en": {
+    "what": "Whether the effect tails (delay, reverb and chorus) also go into the SLICER.",
+    "how": "ON chops the echoes and reverb too, tighter; OFF leaves the tails ringing freely around the cuts."
+   },
+   "learn": "slicer"
+  },
+  "CLIP": {
+   "es": {
+    "what": "Saturación del master: le suma carácter y densidad a toda la mezcla, sin subir el volumen.",
+    "how": "Un poco pega la mezcla; mucho la ensucia como una consola empujada. Escuchalo en los golpes de la batería."
+   },
+   "en": {
+    "what": "Master saturation: adds character and density to the whole mix without raising the level.",
+    "how": "A little glues the mix; a lot dirties it like a pushed desk. Listen to the drum hits."
+   },
+   "learn": "master"
+  },
+  "PUNCH": {
+   "es": {
+    "what": "Engorda las pistas de batería: más golpe en el ataque y más cuerpo.",
+    "how": "Subilo para que el kit pegue más fuerte en la mezcla sin subir su volumen."
+   },
+   "en": {
+    "what": "Fattens the drum tracks: more snap in the attack and more body.",
+    "how": "Raise it so the kit hits harder in the mix without turning it up."
+   },
+   "learn": "master"
+  },
+  "DUCK": {
+   "es": {
+    "what": "El bombo hace bajar todo lo demás: el bombeo del sidechain.",
+    "how": "Un poco le hace lugar al bombo; mucho bombea como en el house. REL decide qué tan rápido vuelve."
+   },
+   "en": {
+    "what": "The kick pushes everything else down: sidechain pumping.",
+    "how": "A little makes room for the kick; a lot pumps like house music. REL sets how fast it comes back."
+   },
+   "learn": "master"
+  },
+  "DJ FILT": {
+   "es": {
+    "what": "Un filtro sobre toda la mezcla: a la izquierda cierra los agudos, a la derecha corta los graves; en 0 no hace nada.",
+    "how": "Llevalo lento hacia un lado para armar tensión antes de un cambio y volvé al medio para el drop. En el FM-1: GLO > MIXER, KNOB 4; OCT+ lo alterna con BPM."
+   },
+   "en": {
+    "what": "One filter over the whole mix: left closes the treble, right cuts the bass; at 0 it does nothing.",
+    "how": "Move it slowly to one side to build tension before a change, then back to the middle for the drop. On the FM-1: GLO > MIXER, KNOB 4; OCT+ swaps it with BPM."
+   },
+   "learn": "dj-filter"
+  },
+  "BPM": {
+   "es": {
+    "what": "El tempo del tema, de 40 a 240 pulsos por minuto.",
+    "how": "Todo lo que va a tempo lo sigue: secuencias, arpegios, delays y LFOs. Con CLOCK externo, manda el otro aparato."
+   },
+   "en": {
+    "what": "The song's tempo, 40 to 240 beats per minute.",
+    "how": "Everything in tempo follows it: sequences, arpeggios, delays and LFOs. With an external CLOCK, the other device leads."
+   }
+  },
+  "CLOCK": {
+   "es": {
+    "what": "De dónde toma el tempo el FM-1: su reloj interno (INT), USB y Bluetooth, o el jack TRS.",
+    "how": "Dejalo en INT para tocar solo; cambialo cuando quieras que la computadora u otro aparato marque el tempo."
+   },
+   "en": {
+    "what": "Where the FM-1 gets its tempo: its internal clock (INT), USB and Bluetooth, or the TRS jack.",
+    "how": "Leave it on INT to play alone; change it when a computer or another device should set the tempo."
+   }
+  },
+  "TUNE": {
+   "es": {
+    "what": "La afinación fina de todo el FM-1, en cents (±50).",
+    "how": "Dejalo en 0, salvo para afinar con otros instrumentos o con una grabación que no está en 440."
+   },
+   "en": {
+    "what": "Fine tuning for the whole FM-1, in cents (±50).",
+    "how": "Leave it at 0 unless you need to match other instruments or a recording that isn't at 440."
+   }
+  },
+  "MIDI": {
+   "es": {
+    "what": "Un ajuste guardado (USB o TRS) que no cambia nada: ya no tiene página en el FM-1 (GLO > SYSTEM 2 se fue en V10.8.38).",
+    "how": "No hace falta tocarlo: solo puede llegar desde el editor, y nada en el aparato lo lee."
+   },
+   "en": {
+    "what": "A stored setting (USB or TRS) that changes nothing: it has no page on the FM-1 any more (GLO > SYSTEM 2 went in V10.8.38).",
+    "how": "No need to touch it: it can only come from the editor, and nothing on the device reads it."
+   }
+  },
+  "ROUTE": {
+   "es": {
+    "what": "Qué pista toca cada canal MIDI que entra: CH1-6 (canales 1–6 a pistas 1–6) o SEL (todo a la pista elegida).",
+    "how": "SEL para tocar la pista que mirás desde un teclado externo; CH1-6 para secuenciar las seis pistas desde la computadora."
+   },
+   "en": {
+    "what": "Which track each incoming MIDI channel plays: CH1-6 (channels 1–6 to tracks 1–6) or SEL (all to the selected track).",
+    "how": "SEL to play the track you're on from an external keyboard; CH1-6 to sequence all six tracks from a computer."
+   },
+   "learn": "midi-learn"
+  },
+  "CPU": {
+   "es": {
+    "what": "Muestra cuánta carga de procesador está usando el FM-1; no cambia el sonido.",
+    "how": "Si se acerca al máximo, probá con menos voces, efectos más livianos o LOAD en LITE o ECO."
+   },
+   "en": {
+    "what": "Shows how much processor load the FM-1 is using; it doesn't change the sound.",
+    "how": "If it nears the top, try fewer voices, lighter effects or LOAD on LITE or ECO."
+   }
+  },
+  "SLOT": {
+   "es": {
+    "what": "Elige la parte del proyecto, A a D (1 = A … 4 = D), sobre la que actúan PLAY/EDIT, SAVE y ERASE en SAVE › PROJECT.",
+    "how": "Mirá bien la letra antes de guardar, para no pisar una parte que querías conservar."
+   },
+   "en": {
+    "what": "Picks the project's part, A to D (1 = A … 4 = D), that PLAY/EDIT, SAVE and ERASE act on, on SAVE › PROJECT.",
+    "how": "Check the letter before saving so you don't overwrite a part you wanted to keep."
+   },
+   "learn": "save"
+  },
+  "LOAD": {
+   "es": {
+    "what": "Abre la parte del proyecto que elige SLOT (A–D); en SAVE › PROJECT se llama PLAY/EDIT.",
+    "how": "Poné GO para tocarla y editarla. Guardá antes la actual si no querés perder lo que cambiaste."
+   },
+   "en": {
+    "what": "Opens the project's part that SLOT picks (A–D); on SAVE › PROJECT it is called PLAY/EDIT.",
+    "how": "Set GO to play and edit it. Save the current one first if you don't want to lose your changes."
+   },
+   "learn": "save"
+  },
+  "SAVE": {
+   "es": {
+    "what": "Guarda el proyecto en su lugar, con sus partes y sonidos, adentro del FM-1.",
+    "how": "Poné GO para guardar; guardá seguido mientras armás un tema."
+   },
+   "en": {
+    "what": "Saves the project to its slot, with its parts and sounds, inside the FM-1.",
+    "how": "Set GO to save; save often while you build a song."
+   },
+   "learn": "save"
+  },
+  "ENG": {
+   "es": {
+    "what": "Elige el motor de síntesis de la pista: DRUM, ANALOG, PHASE, FM6, VOICE, ANIMAL, MATH, WHEEL, WEST, STRING, ADD o EXT.",
+    "how": "Recorré los motores para elegir la especie de sonido; después buscá entre los sonidos de ese motor."
+   },
+   "en": {
+    "what": "Picks the track's synthesis engine: DRUM, ANALOG, PHASE, FM6, VOICE, ANIMAL, MATH, WHEEL, WEST, STRING, ADD or EXT.",
+    "how": "Browse the engines to choose the species of sound, then look through that engine's sounds."
+   },
+   "learn": "organism"
+  },
+  "CLEAR SE": {
+   "es": {
+    "what": "Borra los pasos y la automatización de la pista elegida.",
+    "how": "Poné GO para limpiar la pista y empezar de cero; si te arrepentís, UNDO la devuelve."
+   },
+   "en": {
+    "what": "Clears the selected track's steps and automation.",
+    "how": "Set GO to wipe the track and start over; if you regret it, UNDO brings it back."
+   },
+   "learn": "undo"
+  },
+  "INIT": {
+   "es": {
+    "what": "Devuelve el sonido de la pista al punto de partida de su motor: sus valores por defecto y su primer sonido. Los pasos quedan.",
+    "how": "Poné GO para partir de una base conocida y construir tu sonido desde ahí; UNDO lo devuelve."
+   },
+   "en": {
+    "what": "Resets the track's sound to its engine's starting point: its defaults and its first sound. The steps stay.",
+    "how": "Set GO to start from a known base and build your own sound from there; UNDO brings it back."
+   },
+   "learn": "undo"
+  },
+  "INT": {
+   "es": {
+    "what": "El intervalo del segundo oscilador de ANALOG, de −24 a +24 semitonos.",
+    "how": "7 suma una quinta, 12 una octava: acordes de power y bajos gordos. Equilibralos con MIX."
+   },
+   "en": {
+    "what": "The interval of ANALOG's second oscillator, −24 to +24 semitones.",
+    "how": "7 adds a fifth, 12 an octave: power chords and fat basses. Balance them with MIX."
+   },
+   "learn": "analog"
+  },
+  "INT 3": {
+   "es": {
+    "what": "El intervalo del tercer oscilador de ANALOG en SAW3 y PLS3, de −24 a +24 semitonos; ocupa el lugar de NOISE.",
+    "how": "Con INT y INT 3 armás un acorde de tres osciladores: probá 7 y 12, o −12 para sumar un sub."
+   },
+   "en": {
+    "what": "The interval of ANALOG's third oscillator on SAW3 and PLS3, −24 to +24 semitones; it takes NOISE's place.",
+    "how": "With INT and INT 3 you build a three-oscillator chord: try 7 and 12, or −12 to add a sub."
+   },
+   "learn": "analog"
+  },
+  "DETUNE": {
+   "es": {
+    "what": "Desafina una onda respecto de la otra, en cents: el batido que engorda el sonido.",
+    "how": "Un poco da un sonido gordo y vivo; mucho, el desafinado de un sinte viejo."
+   },
+   "en": {
+    "what": "Detunes one wave against the other, in cents: the beating that fattens the sound.",
+    "how": "A little makes it fat and alive; a lot, the out-of-tune charm of an old synth."
+   },
+   "learn": "analog"
+  },
+  "NOISE": {
+   "es": {
+    "what": "Cuánto ruido se mezcla en el sonido.",
+    "how": "Un poco suma aire y textura; mucho, soplido y chasquido. Probalo en percusiones y efectos."
+   },
+   "en": {
+    "what": "How much noise is mixed into the sound.",
+    "how": "A little adds air and texture; a lot, hiss and crack. Try it on percussion and effects."
+   }
+  },
+  "WAVE2": {
+   "es": {
+    "what": "La segunda onda de PHASE, que se alterna con la primera: SAW, SQR, PLS, DSIN y más; ‘-’ la apaga.",
+    "how": "Elegí una distinta de WAVE para que el timbre cambie entre ciclos; mezclalas o multiplicalas con LINE."
+   },
+   "en": {
+    "what": "PHASE's second wave, alternating with the first: SAW, SQR, PLS, DSIN and more; ‘-’ turns it off.",
+    "how": "Pick one unlike WAVE so the timbre shifts between cycles; blend or multiply them with LINE."
+   },
+   "learn": "phase"
+  },
+  "BRIGHT": {
+   "es": {
+    "what": "El brillo del sonido; cómo se logra depende del motor.",
+    "how": "Bajalo para un sonido redondo y oscuro, subilo para que tenga filo y corte la mezcla."
+   },
+   "en": {
+    "what": "The sound's brightness; how it is made depends on the engine.",
+    "how": "Lower it for a round, dark sound; raise it for edge that cuts through the mix."
+   }
+  },
+  "ENV": {
+   "es": {
+    "what": "Cuánto se mueve el doblez de la fase de PHASE en cada nota: un brillo que se abre y se cierra.",
+    "how": "Bajo, un timbre quieto; alto, notas que arrancan brillantes y se apagan, como un bajo de sinte clásico."
+   },
+   "en": {
+    "what": "How much PHASE's phase bend moves with each note: a brightness that opens and closes.",
+    "how": "Low keeps the timbre still; high gives notes that start bright and fade, like a classic synth bass."
+   },
+   "learn": "phase"
+  },
+  "LINE": {
+   "es": {
+    "what": "Cómo se juntan las dos ondas de PHASE: MIX las suma, RING las multiplica.",
+    "how": "MIX para sonidos llenos; RING para campanas y timbres metálicos e inarmónicos."
+   },
+   "en": {
+    "what": "How PHASE's two waves combine: MIX adds them, RING multiplies them.",
+    "how": "MIX for full sounds; RING for bells and metallic, inharmonic timbres."
+   },
+   "learn": "phase"
+  },
+  "SUB": {
+   "es": {
+    "what": "Suma graves por debajo del sonido.",
+    "how": "Subilo para bajos con peso; bajalo si el sonido se pelea con el bombo."
+   },
+   "en": {
+    "what": "Adds low end beneath the sound.",
+    "how": "Raise it for basses with weight; lower it if the sound fights the kick."
+   }
+  },
+  "CHIP": {
+   "es": {
+    "what": "La resolución del sonido de MATH en BYTE: 4 bits, 4 bits retenidos (4B/2), 8 bits o 1 bit. En FLOAT esta perilla es ALGO B.",
+    "how": "8BIT suena más suave; 4BIT y 1BIT, crudos, de consola vieja. 4B/2 agrega todavía más grano."
+   },
+   "en": {
+    "what": "MATH's sound resolution on BYTE: 4 bits, held 4 bits (4B/2), 8 bits or 1 bit. On FLOAT this knob is ALGO B.",
+    "how": "8BIT is smoother; 4BIT and 1BIT are raw, old-console sounds. 4B/2 adds even more grain."
+   },
+   "learn": "math"
+  },
+  "ALGO": {
+   "es": {
+    "what": "Elige la fórmula de MATH: una línea de matemática que da ritmo, melodía y timbre a la vez. Hay 48 por tipo: B01–B48 en BYTE, F01–F48 en FLOAT. Si mandaste una fórmula propia desde la pestaña MATH del editor, el primer valor es USER (V10.8.75).",
+    "how": "Girala despacio: cada cuatro valores cambia la fórmula. Cuando encontrás una que te gusta, mutala con VARIANT."
+   },
+   "en": {
+    "what": "Picks MATH's formula: one line of maths that gives rhythm, melody and timbre at once. There are 48 per type: B01–B48 on BYTE, F01–F48 on FLOAT. If you sent a formula of your own from the editor's MATH tab, the first value is USER (V10.8.75).",
+    "how": "Turn it slowly: the formula changes every four values. When you find one you like, mutate it with VARIANT."
+   },
+   "learn": "math"
+  },
+  "VARIANT": {
+   "es": {
+    "what": "Muta la fórmula elegida en ALGO: transforma su tiempo (escalones, saltos, la frase al revés…) y con él el patrón.",
+    "how": "Probá valores cercanos para variaciones de la misma idea; lockealo en pasos distintos para que cada uno suene diferente."
+   },
+   "en": {
+    "what": "Mutates the formula chosen in ALGO: transforms its time (stairs, holes, the phrase backwards…), and the pattern with it.",
+    "how": "Try nearby values for variations on the same idea; lock it on different steps so each sounds different."
+   },
+   "learn": "math"
+  },
+  "MOTION": {
+   "es": {
+    "what": "El movimiento propio del motor: el tiempo de la fórmula en MATH o el barrido del espectro en ADD.",
+    "how": "En ADD, 0 lo deja quieto; en MATH, 64 corre la fórmula tal cual está escrita."
+   },
+   "en": {
+    "what": "The engine's own motion: the formula's time in MATH or the spectrum sweep in ADD.",
+    "how": "On ADD, 0 keeps it still; on MATH, 64 runs the formula as written."
+   }
+  },
+  "GRIT": {
+   "es": {
+    "what": "Ensucia la fórmula de MATH en BYTE: retiene cada muestra hasta 16 veces más. En FLOAT esta perilla es FEEDBK.",
+    "how": "Un poco da un crujido lo-fi; mucho la tritura hasta el ruido. En 0, la fórmula limpia."
+   },
+   "en": {
+    "what": "Dirties MATH's formula on BYTE: holds each sample up to 16 times longer. On FLOAT this knob is FEEDBK.",
+    "how": "A little gives lo-fi crunch; a lot grinds it into noise. At 0, the clean formula."
+   },
+   "learn": "math"
+  },
+  "BEND": {
+   "es": {
+    "what": "Pliega el tiempo de la fórmula de MATH en BYTE: el ritmo y la melodía se doblan sobre sí mismos. En FLOAT esta perilla es MORPH.",
+    "how": "En 0 suena tal cual; al subirlo aparecen giros y quiebres. Andá de a poco, cambia mucho entre valores cercanos."
+   },
+   "en": {
+    "what": "Folds the time of MATH's formula on BYTE: rhythm and melody bend back on themselves. On FLOAT this knob is MORPH.",
+    "how": "At 0 it plays as written; raising it brings twists and breaks. Go slowly, nearby values differ a lot."
+   },
+   "learn": "math"
+  },
+  "ALGO B": {
+   "es": {
+    "what": "La segunda fórmula de MATH en FLOAT (F01–F48): hacia ella lleva MORPH.",
+    "how": "Elegí una bien distinta de ALGO y movete entre las dos con MORPH."
+   },
+   "en": {
+    "what": "MATH's second formula on FLOAT (F01–F48): the one MORPH moves toward.",
+    "how": "Pick one quite unlike ALGO and travel between the two with MORPH."
+   },
+   "learn": "math"
+  },
+  "RESTART": {
+   "es": {
+    "what": "En MATH, si cada nota reinicia el tiempo de la fórmula (1, ON) o la fórmula sigue corriendo (0, OFF).",
+    "how": "ON para que cada nota arranque igual; OFF para que cada nota caiga en otro momento de la fórmula."
+   },
+   "en": {
+    "what": "On MATH, whether each note restarts the formula's time (1, ON) or the formula keeps running (0, OFF).",
+    "how": "ON so every note starts the same; OFF so each note lands at another moment of the formula."
+   },
+   "learn": "math"
+  },
+  "VOWEL": {
+   "es": {
+    "what": "La primera vocal de VOICE: recorre A, E, I, O, U y lo que hay entre ellas.",
+    "how": "Elegí la vocal donde arranca cada nota; con TALK pasa hacia VOWEL2."
+   },
+   "en": {
+    "what": "VOICE's first vowel: sweeps through A, E, I, O, U and everything between.",
+    "how": "Pick the vowel each note starts on; TALK moves it toward VOWEL2."
+   },
+   "learn": "voice"
+  },
+  "VOWEL2": {
+   "es": {
+    "what": "La segunda vocal de VOICE, a la que llega la voz con TALK.",
+    "how": "Ponela lejos de VOWEL para que la voz diga algo (ua, ai); cerca, para un color estable."
+   },
+   "en": {
+    "what": "VOICE's second vowel, the one TALK moves toward.",
+    "how": "Set it far from VOWEL so the voice says something (wah, ai); close to it for a steady colour."
+   },
+   "learn": "voice"
+  },
+  "TALK": {
+   "es": {
+    "what": "Cuánto tarda VOICE en pasar de VOWEL a VOWEL2 en cada nota: la voz habla.",
+    "how": "Corto, una sílaba rápida; largo, una vocal que se transforma de a poco."
+   },
+   "en": {
+    "what": "How long VOICE takes to move from VOWEL to VOWEL2 on each note: the voice talks.",
+    "how": "Short for a quick syllable; long for a vowel that slowly transforms."
+   },
+   "learn": "voice"
+  },
+  "SHIFT": {
+   "es": {
+    "what": "Corre los formantes o los parciales sin cambiar la nota que tocás.",
+    "how": "Hacia un lado el sonido se agranda, hacia el otro se achica; probalo en notas largas para escucharlo bien."
+   },
+   "en": {
+    "what": "Shifts the formants or partials without changing the note you play.",
+    "how": "One way the sound grows bigger, the other smaller; try it on long notes to hear it well."
+   }
+  },
+  "BUZZ": {
+   "es": {
+    "what": "El zumbido de las cuerdas vocales de VOICE: el brillo de la fuente de la voz.",
+    "how": "Bajo, una voz suave y oscura; alto, un canto nasal y brillante que corta la mezcla."
+   },
+   "en": {
+    "what": "The buzz of VOICE's vocal folds: the brightness of the voice's source.",
+    "how": "Low for a soft, dark voice; high for a nasal, bright chant that cuts the mix."
+   },
+   "learn": "voice"
+  },
+  "BREATH": {
+   "es": {
+    "what": "El aire en la voz de VOICE: cuánto soplo se mezcla con el tono.",
+    "how": "Bajo, una voz cantada y clara; arriba, un susurro. Un poco de aire la vuelve más humana."
+   },
+   "en": {
+    "what": "The air in VOICE's voice: how much breath mixes with the tone.",
+    "how": "Low for a clear sung voice; high, a whisper. A little air makes it more human."
+   },
+   "learn": "voice"
+  },
+  "RESO": {
+   "es": {
+    "what": "Qué tan marcados son los formantes de VOICE: la definición de las vocales.",
+    "how": "Bajo, vocales borrosas; alto, vocales nítidas y resonantes, casi silbadas."
+   },
+   "en": {
+    "what": "How pronounced VOICE's formants are: how defined the vowels sound.",
+    "how": "Low for blurred vowels; high for crisp, resonant vowels, almost whistled."
+   },
+   "learn": "voice"
+  },
+  "RAND": {
+   "es": {
+    "what": "El azar de VOICE: en cada nota las dos vocales se corren hacia una vocal sorteada.",
+    "how": "En 0 no hace nada; un poco le da vida; al máximo cada nota canta una vocal distinta."
+   },
+   "en": {
+    "what": "VOICE's randomness: on each note both vowels move toward a vowel drawn at random.",
+    "how": "At 0 it does nothing; a little brings it to life; at maximum every note sings a different vowel."
+   },
+   "learn": "voice"
+  },
+  "LANG": {
+   "es": {
+    "what": "El idioma en que canta VOICE: OFF, ES, EN, JA, RU, DE, FR, ZH, PT o GN. Con un idioma, la pista canta sílabas y palabras.",
+    "how": "En OFF quedan las vocales de siempre; con un idioma, VOWEL, VOWEL2, TALK y RAND pasan a ser POS, THEME, ARTIC y LOOP."
+   },
+   "en": {
+    "what": "The language VOICE sings in: OFF, ES, EN, JA, RU, DE, FR, ZH, PT or GN. With a language, the track sings syllables and words.",
+    "how": "On OFF the usual vowels stay; with a language, VOWEL, VOWEL2, TALK and RAND become POS, THEME, ARTIC and LOOP."
+   },
+   "learn": "voice-words"
+  },
+  "LYRIC": {
+   "es": {
+    "what": "Qué canta VOICE: TEXT (tu letra), W1–W16 (palabras del idioma), S1–S8 (scat) o TEXT FIXED (tu letra, y cada paso canta siempre la misma sílaba).",
+    "how": "Probá W y S para encontrar frases al toque; escribí tu letra desde el editor y elegí TEXT. Un TEXT vacío canta W1."
+   },
+   "en": {
+    "what": "What VOICE sings: TEXT (your lyric), W1–W16 (words of the language), S1–S8 (scat) or TEXT FIXED (your lyric, each step always singing the same syllable).",
+    "how": "Try W and S to find phrases at once; write your lyric from the editor and pick TEXT. An empty TEXT sings W1."
+   },
+   "learn": "voice-words"
+  },
+  "CONS": {
+   "es": {
+    "what": "El largo de las consonantes de VOICE, de 50 % a 400 %.",
+    "how": "Cortas para un canto ligado; largas para que se entienda cada sílaba. El número que llega no va en orden: 127 es 100 %."
+   },
+   "en": {
+    "what": "The length of VOICE's consonants, 50 % to 400 %.",
+    "how": "Short for a legato line; long so every syllable is understood. The number sent is not in order: 127 is 100 %."
+   },
+   "learn": "voice-words"
+  },
+  "THEME": {
+   "es": {
+    "what": "El tema de las palabras que arma el dado de VOICE: LOVE, NIGHT, SEA, SKY, ANY, ROAD, DREAM o FIRE (16 valores cada uno).",
+    "how": "Elegí el clima de la letra y volvé a tirar el dado; ANY mezcla todos."
+   },
+   "en": {
+    "what": "The theme of the words VOICE's dice puts together: LOVE, NIGHT, SEA, SKY, ANY, ROAD, DREAM or FIRE (16 values each).",
+    "how": "Pick the lyric's mood and roll the dice again; ANY mixes them all."
+   },
+   "learn": "voice-words"
+  },
+  "ARTIC": {
+   "es": {
+    "what": "La articulación de las consonantes de VOICE: de nítidas a arrastradas.",
+    "how": "Nítidas para que se entienda la letra; arrastradas para un canto borroso. El número que llega va al revés: 0 es 100 %, bien nítido."
+   },
+   "en": {
+    "what": "The articulation of VOICE's consonants: from crisp to slurred.",
+    "how": "Crisp so the lyric is understood; slurred for a blurred chant. The number sent runs backwards: 0 is 100 %, fully crisp."
+   },
+   "learn": "voice-words"
+  },
+  "BARS": {
+   "es": {
+    "what": "La registración del órgano WHEEL: una de 16 posiciones de tirantes, de FLUTE suave a FULL.",
+    "how": "Arrancá por una clásica (GOSPL, ROCK, 3BAR) y después teñila con SUB, BODY y TOP."
+   },
+   "en": {
+    "what": "The WHEEL organ's registration: one of 16 drawbar settings, from soft FLUTE to FULL.",
+    "how": "Start from a classic (GOSPL, ROCK, 3BAR) and then tint it with SUB, BODY and TOP."
+   },
+   "learn": "wheel"
+  },
+  "BODY": {
+   "es": {
+    "what": "Le da cuerpo al sonido; qué cuerpo depende del motor: los tirantes del medio, la caja de la cuerda o el parche.",
+    "how": "Giralo y escuchá cómo cambia el centro del sonido; bajo queda más seco, alto más lleno."
+   },
+   "en": {
+    "what": "Gives the sound body; which body depends on the engine: the middle drawbars, the string's box or the drumhead.",
+    "how": "Turn it and hear the centre of the sound change; low is drier, high fuller."
+   }
+  },
+  "TOP": {
+   "es": {
+    "what": "Suma o quita a los tirantes agudos del órgano WHEEL (2 2/3' a 1'): su brillo.",
+    "how": "Negativo para un órgano dulce de jazz; positivo para un órgano filoso de rock que se escucha arriba de todo."
+   },
+   "en": {
+    "what": "Adds to or takes from the WHEEL organ's upper drawbars (2 2/3' to 1'): its sparkle.",
+    "how": "Negative for a sweet jazz organ; positive for a cutting rock organ that sits above everything."
+   },
+   "learn": "wheel"
+  },
+  "PERC": {
+   "es": {
+    "what": "La percusión del órgano WHEEL: un golpe en el 2.º o 3.er armónico, normal, suave o lento.",
+    "how": "3RD es el clásico del jazz; suena solo en las notas que empezás sin otra tecla apretada, así que tocá separado."
+   },
+   "en": {
+    "what": "The WHEEL organ's percussion: a strike on the 2nd or 3rd harmonic, normal, soft or slow.",
+    "how": "3RD is the jazz classic; it only sounds on notes started with no other key held, so play detached."
+   },
+   "learn": "wheel"
+  },
+  "CLICK": {
+   "es": {
+    "what": "El click de tecla del órgano WHEEL: el golpecito al comienzo de cada nota.",
+    "how": "Bajo, un órgano liso; alto, el chasquido de un tonewheel viejo, que ayuda a que se escuchen las notas rápidas."
+   },
+   "en": {
+    "what": "The WHEEL organ's key click: the little tick at the start of each note.",
+    "how": "Low for a smooth organ; high for the snap of an old tonewheel, which helps fast notes speak."
+   },
+   "learn": "wheel"
+  },
+  "SPEED": {
+   "es": {
+    "what": "La velocidad del parlante giratorio de WHEEL: OFF, SLOW o FAST.",
+    "how": "SLOW para un coro suave; pasá a FAST en el momento justo para levantar la parte."
+   },
+   "en": {
+    "what": "The speed of WHEEL's rotating speaker: OFF, SLOW or FAST.",
+    "how": "SLOW for a gentle swirl; switch to FAST at the right moment to lift the section."
+   },
+   "learn": "wheel"
+  },
+  "EXCITE": {
+   "es": {
+    "what": "Cómo se excita la cuerda de STRING: ruido, pulsada, púa, martillo, palillo, o FDBK, una guitarra acoplada en un ampli.",
+    "how": "PLUCK y PICK para guitarras, HAMMR para pianos, STICK para mazos. En FDBK las perillas pasan a ser las del ampli."
+   },
+   "en": {
+    "what": "How STRING's string is excited: noise, pluck, pick, hammer, stick, or FDBK, a guitar feeding back into an amp.",
+    "how": "PLUCK and PICK for guitars, HAMMR for pianos, STICK for mallets. On FDBK the knobs become the amp's."
+   },
+   "learn": "string"
+  },
+  "DECAY": {
+   "es": {
+    "what": "Cuánto tarda el sonido en apagarse; qué se apaga depende del motor.",
+    "how": "Corto, golpes secos y apagados; largo, sonidos que resuenan y se quedan."
+   },
+   "en": {
+    "what": "How long the sound takes to die away; what dies depends on the engine.",
+    "how": "Short for dry, muted hits; long for sounds that ring and linger."
+   }
+  },
+  "POS": {
+   "es": {
+    "what": "Dónde se toca la cuerda de STRING: cerca del puente o hacia el medio.",
+    "how": "Bajo suena fino y nasal, como tocar junto al puente; hacia el medio, más redondo y hueco."
+   },
+   "en": {
+    "what": "Where STRING's string is played: near the bridge or toward the middle.",
+    "how": "Low is thin and nasal, like playing by the bridge; toward the middle, rounder and hollower."
+   },
+   "learn": "string"
+  },
+  "STRETCH": {
+   "es": {
+    "what": "Vuelve rígida la cuerda de STRING: los parciales se estiran como en un piano o una barra de metal.",
+    "how": "Bajo, guitarra o arpa; alto, pianos, campanas y metales."
+   },
+   "en": {
+    "what": "Stiffens STRING's string: its partials stretch like a piano's or a metal bar's.",
+    "how": "Low for guitar or harp; high for pianos, bells and metals."
+   },
+   "learn": "string"
+  },
+  "BOW": {
+   "es": {
+    "what": "Le pasa un arco a la cuerda de STRING: sopla en el lazo mientras mantenés la tecla, y la nota se sostiene.",
+    "how": "En 0 la cuerda se pulsa y muere; subilo para violín, viola o cello, y mantené las notas largas."
+   },
+   "en": {
+    "what": "Bows STRING's string: feeds the loop while you hold the key, so the note sustains.",
+    "how": "At 0 the string is plucked and dies; raise it for violin, viola or cello, and hold long notes."
+   },
+   "learn": "string"
+  },
+  "MOVE": {
+   "es": {
+    "what": "En STRING con EXCITE en FDBK: cuánto se mece la guitarra frente al ampli (el lugar de POS).",
+    "how": "Un poco hace que el acople cambie solo, como al moverte delante del parlante; más alto, el vaivén es más rápido y más amplio."
+   },
+   "en": {
+    "what": "On STRING with EXCITE on FDBK: how much the guitar sways in front of the amp (POS's place).",
+    "how": "A little makes the feedback shift by itself, like moving in front of the speaker; higher, the sway is faster and wider."
+   },
+   "learn": "string"
+  },
+  "SPEAKR": {
+   "es": {
+    "what": "En STRING con EXCITE en FDBK: en qué punto de la cuerda vuelve el sonido del parlante, o sea hacia qué armónico florece el acople.",
+    "how": "Movelo con una nota mantenida y escuchá cómo el acople salta de un armónico a otro."
+   },
+   "en": {
+    "what": "On STRING with EXCITE on FDBK: where along the string the speaker's sound comes back, that is, which harmonic the feedback blooms into.",
+    "how": "Move it on a held note and hear the feedback jump from one harmonic to another."
+   },
+   "learn": "string"
+  },
+  "BLOOM": {
+   "es": {
+    "what": "En STRING con EXCITE en FDBK: qué tan despacio crece el acople mientras mantenés la tecla (el lugar de BOW).",
+    "how": "Bajo, el acople entra enseguida; alto, tarda y aparece solo en las notas largas."
+   },
+   "en": {
+    "what": "On STRING with EXCITE on FDBK: how slowly the feedback grows while you hold the key (BOW's place).",
+    "how": "Low, the feedback comes in at once; high, it takes its time and shows only on long notes."
+   },
+   "learn": "string"
+  },
+  "MORPH": {
+   "es": {
+    "what": "Desliza el sonido entre dos estados: en ANALOG y PHASE lleva la onda hacia las siguientes; en MATH FLOAT, de ALGO a ALGO B. En EXT SWARM este lugar guarda WAVE (0 el seno, 1–8 una fórmula).",
+    "how": "Movelo despacio o con un LFO para que el sonido se transforme vivo mientras toca."
+   },
+   "en": {
+    "what": "Slides the sound between two states: on ANALOG and PHASE it takes the wave on toward the next ones; on MATH FLOAT, from ALGO to ALGO B. On EXT SWARM this slot holds WAVE (0 the sine, 1–8 a formula).",
+    "how": "Move it slowly or with an LFO so the sound transforms live while it plays."
+   }
+  },
+  "SNAP": {
+   "es": {
+    "what": "El chasquido del ataque de todos los golpes del kit de DRUM-X.",
+    "how": "Subilo para que el kit corte la mezcla con un click en cada golpe; bajo, golpes más blandos."
+   },
+   "en": {
+    "what": "The attack click of every hit in the DRUM-X kit.",
+    "how": "Raise it so the kit cuts through the mix with a click on each hit; low for softer hits."
+   },
+   "learn": "drum-x"
+  },
+  "KEY MAP": {
+   "es": {
+    "what": "Cómo reparte DRUM el kit en las teclas: BASIC (clásico), EXTRA (extendido, con octavas de variantes) o un sonido (KICK … BELL) afinado en la octava −1.",
+    "how": "EXTRA es el mapa por defecto; elegí BELL o TOM para tocar melodías con ese sonido en la octava de abajo."
+   },
+   "en": {
+    "what": "How DRUM lays the kit on the keys: BASIC (classic), EXTRA (extended, with octaves of variations) or a sound (KICK … BELL) pitched in the −1 octave.",
+    "how": "EXTRA is the default map; pick BELL or TOM to play melodies with that sound in the lower octave."
+   },
+   "learn": "drum-x"
+  },
+  "FOLD": {
+   "es": {
+    "what": "Cuánto se pliega la onda de WEST sobre sí misma: de un seno puro a un timbre lleno de armónicos.",
+    "how": "Es el corazón de WEST: barrelo lento para un timbre que canta, y tocá más fuerte, que pliega más."
+   },
+   "en": {
+    "what": "How far WEST's wave folds back on itself: from a pure sine to a timbre full of harmonics.",
+    "how": "It's WEST's heart: sweep it slowly for a singing timbre, and play harder, which folds more."
+   },
+   "learn": "west"
+  },
+  "SKEW": {
+   "es": {
+    "what": "La simetría del plegado de WEST: lo vuelve asimétrico y suma armónicos pares.",
+    "how": "En 0 el plegado es simétrico y hueco; subilo para un timbre más lleno y nasal."
+   },
+   "en": {
+    "what": "The symmetry of WEST's folding: makes it asymmetric and adds even harmonics.",
+    "how": "At 0 the folding is symmetric and hollow; raise it for a fuller, nasal timbre."
+   },
+   "learn": "west"
+  },
+  "RATIO": {
+   "es": {
+    "what": "La relación de frecuencia del oscilador modulador con la nota.",
+    "how": "Valores enteros dan timbres armónicos; los raros (1.41, 2.76) dan campanas y metales."
+   },
+   "en": {
+    "what": "The frequency ratio of the modulating oscillator to the note.",
+    "how": "Whole numbers give harmonic timbres; odd ones (1.41, 2.76) give bells and metals."
+   }
+  },
+  "DUST": {
+   "es": {
+    "what": "Polvo: en WHEEL (MORE), los crujidos y el soplido de un órgano viejo; en WEST, ruido blanco que se pliega junto con el núcleo y, de 96 para arriba, METAL.",
+    "how": "Un poco envejece el órgano con encanto; mucho, un órgano de sótano. En WHEEL el número que llega va al revés: 127 es nada."
+   },
+   "en": {
+    "what": "Dust: on WHEEL (MORE), the crackle and hiss of an old organ; on WEST, white noise folded together with the core and, from 96 up, METAL.",
+    "how": "A little ages the organ with charm; a lot, a basement organ. On WHEEL the number sent runs backwards: 127 is none."
+   },
+   "learn": "west"
+  },
+  "ALG": {
+   "es": {
+    "what": "El algoritmo de FM6: cómo se cablean los seis operadores. PAT deja el del patch; 1–32 prueban otro.",
+    "how": "Los algoritmos con muchos portadores suenan a órgano; los apilados, más metálicos y brillantes. Probalo sobre un mismo patch."
+   },
+   "en": {
+    "what": "FM6's algorithm: how the six operators are wired. PAT keeps the patch's own; 1–32 try another.",
+    "how": "Algorithms with many carriers sound organ-like; stacked ones, more metallic and bright. Try it on one patch."
+   },
+   "learn": "fm6"
+  },
+  "MOD ENV": {
+   "es": {
+    "what": "Los tiempos de las envolventes de los moduladores de FM6: positivo más lentas, negativo más rápidas.",
+    "how": "Negativo para ataques cortos y percusivos; positivo para un brillo que se abre despacio."
+   },
+   "en": {
+    "what": "The timing of FM6's modulator envelopes: positive slower, negative faster.",
+    "how": "Negative for short, percussive attacks; positive for a brightness that opens slowly."
+   },
+   "learn": "fm6"
+  },
+  "VEL MOD": {
+   "es": {
+    "what": "Cuánto le llega la fuerza de la tecla a los moduladores de FM6: tocar más fuerte da más brillo.",
+    "how": "Subilo para un piano eléctrico que se ensucia cuando pegás fuerte; negativo hace lo contrario."
+   },
+   "en": {
+    "what": "How much key force reaches FM6's modulators: playing harder gives more brightness.",
+    "how": "Raise it for an electric piano that bites when you hit hard; negative does the opposite."
+   },
+   "learn": "fm6"
+  },
+  "SPREAD": {
+   "es": {
+    "what": "Separa en afinación a los operadores portadores de FM6: un desafinado que engorda el patch.",
+    "how": "Un poco abre el sonido y lo hace vivir; mucho, el coro desafinado de un piano eléctrico viejo."
+   },
+   "en": {
+    "what": "Spreads FM6's carrier operators apart in pitch: a detune that fattens the patch.",
+    "how": "A little opens up the sound and brings it to life; a lot, the detuned chorus of an old electric piano."
+   },
+   "learn": "fm6"
+  },
+  "PARTIAL": {
+   "es": {
+    "what": "Cuántos parciales del espectro de ADD suenan, desde el fundamental hacia arriba.",
+    "how": "Bajo, un sonido casi senoidal; alto, el espectro completo. Moverlo es como un filtro hecho de armónicos."
+   },
+   "en": {
+    "what": "How many partials of ADD's spectrum sound, from the fundamental upward.",
+    "how": "Low is nearly a sine; high, the full spectrum. Moving it is like a filter made of harmonics."
+   },
+   "learn": "add"
+  },
+  "COMB": {
+   "es": {
+    "what": "Talla muescas en el espectro de ADD, como un filtro peine sobre los parciales.",
+    "how": "Subilo de a poco para un sonido hueco y faseado; movido con un LFO da un barrido tipo phaser."
+   },
+   "en": {
+    "what": "Carves notches in ADD's spectrum, like a comb filter over the partials.",
+    "how": "Raise it gradually for a hollow, phased sound; moved by an LFO it gives a phaser-like sweep."
+   },
+   "learn": "add"
+  },
+  "PRESS": {
+   "es": {
+    "what": "La presión del aire que hace cantar al pájaro de ANIMAL (modo WHSTL).",
+    "how": "Bajo, un canto tímido que casi no arranca; alto, fuerte y lleno. La fuerza de la tecla también suma presión."
+   },
+   "en": {
+    "what": "The air pressure that makes ANIMAL's bird sing (WHSTL mode).",
+    "how": "Low for a shy call that barely starts; high, loud and full. Key force adds pressure too."
+   },
+   "learn": "animal"
+  },
+  "CHAOS": {
+   "es": {
+    "what": "Irregularidad en la presión y la altura del canto de ANIMAL (modo WHSTL), y su segundo armónico: el animal se vuelve menos perfecto.",
+    "how": "En 0 canta prolijo, como una máquina; subilo para pájaros e insectos más vivos y rasposos."
+   },
+   "en": {
+    "what": "Irregularity in the pressure and pitch of ANIMAL's call (WHSTL mode), and its second harmonic: the creature becomes less perfect.",
+    "how": "At 0 it sings neatly, like a machine; raise it for livelier, raspier birds and insects."
+   },
+   "learn": "animal"
+  },
+  "SWEEP": {
+   "es": {
+    "what": "El gesto de altura de cada sílaba de ANIMAL: sube o cae como un silbido.",
+    "how": "Positivo, sílabas que suben; negativo, que caen. Cerca de 0, un canto más plano."
+   },
+   "en": {
+    "what": "The pitch gesture of each ANIMAL syllable: rising or falling like a whistle.",
+    "how": "Positive for rising syllables; negative for falling ones. Near 0, a flatter call."
+   },
+   "learn": "animal"
+  },
+  "GROUP": {
+   "es": {
+    "what": "Cómo se agrupan las sílabas de ANIMAL: HOLD, TRILL sin pausas, o n+m (n sílabas y m silencios). En CMOS, un tercer oscilador lento que arma frases (0 lo apaga).",
+    "how": "HOLD para un canto largo por nota; 2+2 o 3+9 para pájaros que cantan y callan; TRILL para grillos."
+   },
+   "en": {
+    "what": "How ANIMAL's syllables are grouped: HOLD, TRILL with no gaps, or n+m (n syllables, m silent). On CMOS, a third slow oscillator that makes phrases (0 turns it off).",
+    "how": "HOLD for one long call per note; 2+2 or 3+9 for birds that sing and pause; TRILL for crickets."
+   },
+   "learn": "animal"
+  },
+  "TEMP": {
+   "es": {
+    "what": "La temperatura en grados de ANIMAL (modos PULSE, WHSTL y WING): más calor acelera los cantos, como pasa con los grillos de verdad.",
+    "how": "22 °C es lo normal; bajala para cantos lentos de noche fría, subila para un enjambre apurado."
+   },
+   "en": {
+    "what": "ANIMAL's temperature in degrees (PULSE, WHSTL and WING modes): heat speeds up the calls, just like real crickets.",
+    "how": "22 °C is normal; lower it for slow, cold-night calls, raise it for a hurried swarm."
+   },
+   "learn": "animal"
+  },
+  "TOUCH": {
+   "es": {
+    "what": "En ANIMAL CMOS: la mano sobre el circuito; acelera los chirridos y los vuelve menos regulares.",
+    "how": "Bajo, una máquina prolija; alto, un pájaro nervioso que nunca repite igual."
+   },
+   "en": {
+    "what": "On ANIMAL CMOS: the hand on the circuit; it speeds the chirps up and makes them less regular.",
+    "how": "Low, a tidy machine; high, a nervous bird that never repeats itself."
+   },
+   "learn": "animal"
+  },
+  "COUPLE": {
+   "es": {
+    "what": "En ANIMAL CMOS: acopla un segundo oscilador rápido con el primero, primero enganchados y después en caos.",
+    "how": "En 0 hay un solo oscilador; subilo de a poco y buscá el punto donde se rompe."
+   },
+   "en": {
+    "what": "On ANIMAL CMOS: couples a second fast oscillator with the first, locked at first and then in chaos.",
+    "how": "At 0 there is one oscillator; raise it gradually and find the point where it breaks."
+   },
+   "learn": "animal"
+  },
+  "STICKY": {
+   "es": {
+    "what": "En ANIMAL CMOS: la histéresis del oscilador lento, o sea cuánto barre la altura cada chirrido; el signo decide si sube o baja.",
+    "how": "Positivo, chirridos que suben hasta la nota; negativo, que caen hacia ella. Cerca de 0, casi sin gesto."
+   },
+   "en": {
+    "what": "On ANIMAL CMOS: the slow oscillator's hysteresis, that is, how far each chirp sweeps in pitch; the sign sets whether it rises or falls.",
+    "how": "Positive for chirps that rise to the note; negative for ones that fall to it. Near 0, hardly any gesture."
+   },
+   "learn": "animal"
+  },
+  "FM": {
+   "es": {
+    "what": "Modulación de frecuencia: en ANIMAL CMOS, cómo actúa el oscilador lento sobre el chirrido; en EXT SWARM, cuánto modula cada dispositivo su voz.",
+    "how": "En CMOS, alrededor de 20 está el pájaro clásico. En SWARM, subilo para golpes más metálicos."
+   },
+   "en": {
+    "what": "Frequency modulation: on ANIMAL CMOS, how the slow oscillator acts on the chirp; on EXT SWARM, how much each device modulates its voice.",
+    "how": "On CMOS the classic bird sits around 20. On SWARM raise it for more metallic hits."
+   },
+   "learn": "animal"
+  },
+  "DOPPLR": {
+   "es": {
+    "what": "En ANIMAL WING: el efecto Doppler de cada pasada, el corrimiento de altura del insecto al pasar volando.",
+    "how": "Cerca de 0 el vuelo queda quieto; hacia los extremos cada sílaba es una pasada que cambia de tono."
+   },
+   "en": {
+    "what": "On ANIMAL WING: the Doppler effect of each fly-by, the insect's pitch shift as it flies past.",
+    "how": "Near 0 the flight stays put; toward the ends each syllable is a pass that changes pitch."
+   },
+   "learn": "animal"
+  },
+  "MOUTH": {
+   "es": {
+    "what": "En ANIMAL GLOTT: la boca del animal, de cerrada a abierta.",
+    "how": "Cerrada, un gruñido oscuro; abierta, un aullido claro. Movela mientras suena para que el animal diga algo."
+   },
+   "en": {
+    "what": "On ANIMAL GLOTT: the creature's mouth, from closed to open.",
+    "how": "Closed, a dark growl; open, a clear howl. Move it while it sounds so the creature says something."
+   },
+   "learn": "animal"
+  },
+  "ROUGH": {
+   "es": {
+    "what": "En ANIMAL GLOTT: la aspereza de la voz; hasta la mitad dobla el período (una voz quebrada), después entra en caos.",
+    "how": "En 0, una voz limpia; un poco, un perro ronco; mucho, un rugido."
+   },
+   "en": {
+    "what": "On ANIMAL GLOTT: the voice's roughness; up to halfway it doubles the period (a broken voice), then it turns to chaos.",
+    "how": "At 0, a clean voice; a little, a hoarse dog; a lot, a roar."
+   },
+   "learn": "animal"
+  },
+  "AIR": {
+   "es": {
+    "what": "En ANIMAL GLOTT: el aire en la voz, el soplido de la respiración (0–40).",
+    "how": "Bajo, una voz llena; alto, un jadeo. Ocupa el lugar de TEMP: los mamíferos no cambian con el calor."
+   },
+   "en": {
+    "what": "On ANIMAL GLOTT: the air in the voice, the breath noise (0–40).",
+    "how": "Low, a full voice; high, a pant. It takes TEMP's place: mammals do not change with the heat."
+   },
+   "learn": "animal"
+  },
+  "SOURCE": {
+   "es": {
+    "what": "Qué entra a la pista EXT: IN 1, IN 2, 1+2 o STEREO (el audio USB), o SWARM (el Bluetooth de alrededor).",
+    "how": "Elegí IN 1 o IN 2 para una sola señal; STEREO para un loop de la computadora; SWARM para que el ambiente toque."
+   },
+   "en": {
+    "what": "What goes into the EXT track: IN 1, IN 2, 1+2 or STEREO (USB audio), or SWARM (the Bluetooth around you).",
+    "how": "Pick IN 1 or IN 2 for a single signal; STEREO for a loop from the computer; SWARM to let the surroundings play."
+   },
+   "learn": "ext"
+  },
+  "GAIN": {
+   "es": {
+    "what": "El nivel de la señal que entra a EXT, hasta +12 dB.",
+    "how": "Ajustalo para que la entrada suene fuerte sin romper; 64 la deja como llega."
+   },
+   "en": {
+    "what": "The level of the signal coming into EXT, up to +12 dB.",
+    "how": "Set it so the input is strong without breaking up; 64 leaves it as it arrives."
+   },
+   "learn": "ext"
+  },
+  "WIDTH": {
+   "es": {
+    "what": "El ancho estéreo de la entrada de EXT cuando SOURCE está en STEREO.",
+    "how": "Al máximo conserva la imagen original; bajalo para centrar un loop ancho y que no tape las otras pistas."
+   },
+   "en": {
+    "what": "The stereo width of EXT's input when SOURCE is STEREO.",
+    "how": "At maximum it keeps the original image; lower it to centre a wide loop so it doesn't cover other tracks."
+   },
+   "learn": "ext"
+  },
+  "RING": {
+   "es": {
+    "what": "Multiplica la entrada de EXT por un seno a la altura de la nota (en KEYS): modulación en anillo.",
+    "how": "Un poco da un brillo metálico; mucho, un robot inarmónico. Tocá notas distintas para cambiarle el tono."
+   },
+   "en": {
+    "what": "Multiplies EXT's input by a sine at the note's pitch (in KEYS): ring modulation.",
+    "how": "A little adds metallic shimmer; a lot, an inharmonic robot. Play different notes to change its tone."
+   },
+   "learn": "ext"
+  },
+  "BITS": {
+   "es": {
+    "what": "Reduce los bits de la señal que entra a EXT: la vuelve áspera y digital, un bitcrusher.",
+    "how": "En 0 queda limpia; subilo para un audio roto de videojuego viejo. Combinalo con RATE para destruir más."
+   },
+   "en": {
+    "what": "Reduces the bits of the signal coming into EXT: harsh and digital, a bitcrusher.",
+    "how": "At 0 it's clean; raise it for broken old-video-game audio. Combine with RATE for more destruction."
+   },
+   "learn": "ext"
+  },
+  "PLUCK": {
+   "es": {
+    "what": "En EXT con SOURCE en SWARM: de un drone sostenido (0) a una nota pulsada en cada golpe de los dispositivos.",
+    "how": "Bajo para una nube que flota; alto para un polirritmo de gotas."
+   },
+   "en": {
+    "what": "On EXT with SOURCE on SWARM: from a sustained drone (0) to a note plucked on each hit of the devices.",
+    "how": "Low for a floating cloud; high for a polyrhythm of drops."
+   },
+   "learn": "swarm"
+  },
+  "OCTAVE": {
+   "es": {
+    "what": "En EXT con SOURCE en SWARM: en la primera mitad cada golpe sube de octava (hasta 4); en la segunda recorre los grados de la escala (ROOT y SCALE).",
+    "how": "En 0 cada voz se queda en su nota; subilo para que el enjambre arme arpegios solo."
+   },
+   "en": {
+    "what": "On EXT with SOURCE on SWARM: in the first half each hit climbs by octaves (up to 4); in the second it walks the degrees of the scale (ROOT and SCALE).",
+    "how": "At 0 each voice stays on its note; raise it so the swarm builds arpeggios by itself."
+   },
+   "learn": "swarm"
+  },
+  "-": {
+   "es": {
+    "what": "Un lugar sin función: en una pista EXT no hay IMAGE, y este valor no cambia nada.",
+    "how": "No hace falta tocarlo; en los otros motores este mismo lugar es IMAGE."
+   },
+   "en": {
+    "what": "A slot with no function: an EXT track has no IMAGE, and this value changes nothing.",
+    "how": "No need to touch it; on the other engines this same slot is IMAGE."
+   },
+   "learn": "ext"
+  },
+  "UP/DN": {
+   "es": {
+    "what": "El balance de FX › OTT: hacia − sube menos lo bajito, hacia + aplasta menos lo fuerte.",
+    "how": "En 0 hace las dos cosas por igual; corrélo a − si el ruido de fondo sube demasiado, a + si los golpes pierden punch."
+   },
+   "en": {
+    "what": "FX › OTT's balance: towards − it lifts the quiet parts less, towards + it squashes the loud ones less.",
+    "how": "At 0 it does both equally; move it to − if the background noise comes up too much, to + if the hits lose their punch."
+   },
+   "learn": "ott"
+  },
+  "X-OVER": {
+   "es": {
+    "what": "Dónde FX › OTT separa sus dos bandas, LOW y HIGH: cada una se comprime por su lado.",
+    "how": "Bajo, los graves quedan solos en LOW; más alto, LOW se lleva también los medios. Ponelo entre el cuerpo y el brillo del sonido."
+   },
+   "en": {
+    "what": "Where FX › OTT splits its two bands, LOW and HIGH: each is compressed on its own.",
+    "how": "Low, the bass sits alone in LOW; higher, LOW takes the mids too. Set it between the sound's body and its brightness."
+   },
+   "learn": "ott"
+  },
+  "GATE/REV": {
+   "es": {
+    "what": "El gate de la reverb (FX › GATE): en 0 está apagado; más arriba, la cola de la reverb se corta poco después de que la señal que le mandás deja de sonar.",
+    "how": "Un valor bajo da el redoblante con gate de los 80; uno alto deja respirar la cola antes de cortarla."
+   },
+   "en": {
+    "what": "The reverb's gate (FX › GATE): 0 is off; above it, the reverb's tail is cut shortly after what you send it stops.",
+    "how": "Low gives the gated 80s snare; high lets the tail breathe before it is cut."
+   },
+   "learn": "reverb"
+  },
+  "GATE/DLY": {
+   "es": {
+    "what": "El gate del delay (FX › GATE): en 0 está apagado; más arriba, las repeticiones se apagan poco después de que la señal que le mandás deja de sonar.",
+    "how": "Bajo, ecos que solo suenan mientras tocás; alto, dejan unas repeticiones más antes de callarse."
+   },
+   "en": {
+    "what": "The delay's gate (FX › GATE): 0 is off; above it, the repeats stop shortly after what you send it stops.",
+    "how": "Low keeps echoes only while you play; high lets a few more repeats through before they stop."
+   },
+   "learn": "delay"
+  },
+  "BUSES/DLY": {
+   "es": {
+    "what": "El MIX del DELAY compartido: cuánto eco se oye de todas las pistas que le mandan.",
+    "how": "Es el volumen general del eco; el envío de cada pista se ajusta en FX › SENDS."
+   },
+   "en": {
+    "what": "The shared DELAY's MIX: how much echo you hear from every track that sends to it.",
+    "how": "It is the echo's overall level; each track's send is on FX › SENDS."
+   },
+   "learn": "delay"
+  },
+  "BUSES/REV": {
+   "es": {
+    "what": "El SIZE de la REVERB compartida: el tamaño del espacio para todas las pistas.",
+    "how": "Chico, una sala; grande, un salón o una catedral."
+   },
+   "en": {
+    "what": "The shared REVERB's SIZE: how big the space is, for every track.",
+    "how": "Small is a room; big is a hall or a cathedral."
+   },
+   "learn": "reverb"
+  },
+  "BUSES/CHO": {
+   "es": {
+    "what": "El DEPTH del CHORUS compartido: cuánto ondula.",
+    "how": "Poco ensancha; mucho desafina y marea."
+   },
+   "en": {
+    "what": "The shared CHORUS's DEPTH: how much it wobbles.",
+    "how": "A little widens; a lot detunes and swims."
+   },
+   "learn": "sends"
+  },
+  "BUSES/SLC": {
+   "es": {
+    "what": "El DEPTH del SLICER: cuánto corta en ritmo lo que le llega.",
+    "how": "Poco, un pulso suave; mucho, cortes marcados al tempo."
+   },
+   "en": {
+    "what": "The SLICER's DEPTH: how hard it chops what reaches it in rhythm.",
+    "how": "A little is a soft pulse; a lot, sharp cuts on the beat."
+   },
+   "learn": "sends"
+  }
+ },
+ "engines": {
+  "ANALOG": {
+   "WAVE": {
+    "es": {
+     "what": "La onda de los osciladores: SAW, SQR, TRI, SIN, PWM, SYNC, RING, SAW3 o PLS3 (tres sierras o tres pulsos).",
+     "how": "SAW para bajos y leads brillantes, SQR y PWM huecos, SIN y TRI suaves; SAW3 para pads enormes."
+    },
+    "en": {
+     "what": "The oscillators' wave: SAW, SQR, TRI, SIN, PWM, SYNC, RING, SAW3 or PLS3 (three saws or three pulses).",
+     "how": "SAW for bright basses and leads, SQR and PWM hollow, SIN and TRI soft; SAW3 for huge pads."
+    },
+    "learn": "analog"
+   },
+   "MIX": {
+    "es": {
+     "what": "El balance entre los dos osciladores de ANALOG.",
+     "how": "En el medio suenan parejos; hacia un lado domina uno. Con INT en 7 o 12, regulá cuánto se oye el intervalo."
+    },
+    "en": {
+     "what": "The balance between ANALOG's two oscillators.",
+     "how": "In the middle they're even; toward one side one dominates. With INT on 7 or 12, set how much of the interval you hear."
+    },
+    "learn": "analog"
+   },
+   "NOISE": {
+    "es": {
+     "what": "Un generador de ruido que se mezcla con los dos osciladores de ANALOG. En SAW3 y PLS3 no hay ruido: esa perilla es INT 3.",
+     "how": "Un poco da aire a un pad o soplo a una flauta; mucho sirve para hi-hats y efectos de viento."
+    },
+    "en": {
+     "what": "A noise generator mixed with ANALOG's two oscillators. On SAW3 and PLS3 there is no noise: that knob is INT 3.",
+     "how": "A little adds air to a pad or breath to a flute; a lot works for hi-hats and wind effects."
+    },
+    "learn": "analog"
+   },
+   "CUT": {
+    "es": {
+     "what": "El corte del filtro propio de ANALOG, por voz: cada nota se filtra por separado.",
+     "how": "Bajalo y abrilo con la ENV para el clásico wow de sinte; con RES alto canta."
+    },
+    "en": {
+     "what": "The cutoff of ANALOG's own filter, per voice: each note is filtered on its own.",
+     "how": "Lower it and open it with the ENV for the classic synth wow; with high RES it sings."
+    },
+    "learn": "analog"
+   },
+   "RES": {
+    "es": {
+     "what": "La resonancia del filtro por voz de ANALOG.",
+     "how": "Subila para un pico que silba al barrer CUT; alta con CUT bajo, el bajo ácido de siempre."
+    },
+    "en": {
+     "what": "The resonance of ANALOG's per-voice filter.",
+     "how": "Raise it for a peak that whistles as you sweep CUT; high with low CUT, the classic acid bass."
+    },
+    "learn": "analog"
+   },
+   "DRIVE": {
+    "es": {
+     "what": "La saturación del filtro de ANALOG: calienta y ensucia cada voz.",
+     "how": "Un poco da calor analógico; mucho, un bajo rugiente. Compensá el volumen con LEVEL si hace falta."
+    },
+    "en": {
+     "what": "The drive of ANALOG's filter: warms and dirties each voice.",
+     "how": "A little gives analogue warmth; a lot, a growling bass. Compensate with LEVEL if needed."
+    },
+    "learn": "analog"
+   }
+  },
+  "PHASE": {
+   "WAVE": {
+    "es": {
+     "what": "La primera onda de PHASE: SAW, SQR, PLS, DSIN, SPLS, RSAW, RTRI o RTRP.",
+     "how": "Las R son ondas resonantes, buenas para timbres vocales; combinala con WAVE2 para que alternen."
+    },
+    "en": {
+     "what": "PHASE's first wave: SAW, SQR, PLS, DSIN, SPLS, RSAW, RTRI or RTRP.",
+     "how": "The R waves are resonant, good for vocal timbres; pair it with WAVE2 so they alternate."
+    },
+    "learn": "phase"
+   },
+   "BRIGHT": {
+    "es": {
+     "what": "Cuánto se dobla la fase de la onda: de un seno suave a un filo lleno de armónicos.",
+     "how": "Es el filtro de PHASE: bajalo para graves redondos, subilo para leads cortantes. ENV decide cómo se mueve en cada nota."
+    },
+    "en": {
+     "what": "How far the wave's phase bends: from a soft sine to an edge full of harmonics.",
+     "how": "It's PHASE's filter: lower it for round lows, raise it for cutting leads. ENV sets how it moves each note."
+    },
+    "learn": "phase"
+   },
+   "SUB": {
+    "es": {
+     "what": "Suma un oscilador grave por debajo de las ondas de PHASE.",
+     "how": "Subilo para bajos con peso; bajalo en leads para que no se embarren."
+    },
+    "en": {
+     "what": "Adds a low oscillator under PHASE's waves.",
+     "how": "Raise it for basses with weight; lower it on leads so they don't get muddy."
+    },
+    "learn": "phase"
+   },
+   "FEEDBK": {
+    "es": {
+     "what": "Realimenta la salida de PHASE hacia su fase: del filo duro al gruñido.",
+     "how": "Un poco agrega aspereza; mucho, un rugido inestable. Bueno para bajos sucios."
+    },
+    "en": {
+     "what": "Feeds PHASE's output back into its phase: from a hard edge to a growl.",
+     "how": "A little adds roughness; a lot, an unstable roar. Good for dirty basses."
+    },
+    "learn": "phase"
+   }
+  },
+  "MATH": {
+   "WAVE": {
+    "es": {
+     "what": "El tipo de fórmula: BYTE (bytebeat, en escalones), FLOAT (floatbeat, hecho de senos) o SYNC (BYTE con el ritmo atado al tempo).",
+     "how": "BYTE suena crudo y de chip; FLOAT más suave y musical; SYNC hace que todas las teclas toquen el mismo patrón, transpuesto. Cada uno tiene sus propias fórmulas en ALGO."
+    },
+    "en": {
+     "what": "The formula type: BYTE (bytebeat, stepped), FLOAT (floatbeat, made of sines) or SYNC (BYTE with its rhythm locked to the tempo).",
+     "how": "BYTE sounds raw and chiptune-like; FLOAT smoother and more musical; SYNC makes every key play the same pattern, transposed. Each has its own formulas in ALGO."
+    },
+    "learn": "math"
+   },
+   "LOOP": {
+    "es": {
+     "what": "Encierra la fórmula en un tramo corto que se repite, hasta volverla una nota afinada. Con WAVE en SYNC es otra cosa: OFF, 4 BAR … 1/32, la fórmula vuelve a empezar en cada ventana del compás.",
+     "how": "En 0 la fórmula evoluciona libre; subilo para que el ritmo se vuelva tono. Más alto, ciclos más cortos. En SYNC, 1 BAR o 1/2 para un patrón que se repite clavado al tempo."
+    },
+    "en": {
+     "what": "Holds the formula in a short repeating window, until it becomes a pitched note. With WAVE on SYNC it is something else: OFF, 4 BAR … 1/32, the formula starts again at each window of the bar.",
+     "how": "At 0 the formula evolves freely; raise it so rhythm becomes tone. Higher means shorter cycles. On SYNC, 1 BAR or 1/2 for a pattern that repeats locked to the tempo."
+    },
+    "learn": "math"
+   },
+   "MOTION": {
+    "es": {
+     "what": "La velocidad con que avanza la fórmula (su ritmo y su melodía): de 1/16 a unas 15 veces, con 64 tal cual está escrita. De 128 a 255, SYNC: lo mismo, atado al compás.",
+     "how": "Bajo, la fórmula evoluciona despacio; alto, corre. En SYNC cada nota toca la misma secuencia transpuesta, a tempo."
+    },
+    "en": {
+     "what": "The speed the formula moves on at (its rhythm and melody): from 1/16 to about 15 times, with 64 as written. From 128 to 255, SYNC: the same, locked to the bar.",
+     "how": "Low, the formula evolves slowly; high, it races. In SYNC every note plays the same sequence transposed, in time."
+    },
+    "learn": "math"
+   },
+   "FEEDBK": {
+    "es": {
+     "what": "En FLOAT: realimenta la salida hacia el tiempo de la fórmula, de un brillo tembloroso al caos. En BYTE esta perilla es GRIT.",
+     "how": "Un poco le da vida al timbre; mucho lo desarma. En 0, la fórmula limpia."
+    },
+    "en": {
+     "what": "On FLOAT: feeds the output back into the formula's time, from a shimmer to chaos. On BYTE this knob is GRIT.",
+     "how": "A little brings the timbre to life; a lot takes it apart. At 0, the clean formula."
+    },
+    "learn": "math"
+   },
+   "MORPH": {
+    "es": {
+     "what": "En FLOAT: pasa de la fórmula de ALGO a la de ALGO B. En BYTE esta perilla es BEND.",
+     "how": "Movelo despacio o con un LFO para ir de una fórmula a la otra mientras suena."
+    },
+    "en": {
+     "what": "On FLOAT: moves from ALGO's formula to ALGO B's. On BYTE this knob is BEND.",
+     "how": "Move it slowly or with an LFO to travel from one formula to the other while it plays."
+    },
+    "learn": "math"
+   }
+  },
+  "WHEEL": {
+   "SUB": {
+    "es": {
+     "what": "Suma o quita a los tirantes graves del órgano (16' y 5 1/3').",
+     "how": "Positivo para un órgano con pie de bajo; negativo si otra pista ya lleva los graves."
+    },
+    "en": {
+     "what": "Adds to or takes from the organ's low drawbars (16' and 5 1/3').",
+     "how": "Positive for an organ with a bass foot; negative if another track already carries the low end."
+    },
+    "learn": "wheel"
+   },
+   "BODY": {
+    "es": {
+     "what": "Suma o quita a los tirantes del medio del órgano (8' y 4'): su centro.",
+     "how": "Negativo lo afina y le deja lugar a la voz; positivo lo llena y lo empuja adelante."
+    },
+    "en": {
+     "what": "Adds to or takes from the organ's middle drawbars (8' and 4'): its centre.",
+     "how": "Negative thins it and leaves room for a voice; positive fills it and pushes it forward."
+    },
+    "learn": "wheel"
+   },
+   "DRIVE": {
+    "es": {
+     "what": "La saturación del órgano, como un amplificador de válvulas empujado.",
+     "how": "Un poco da calor; mucho, el órgano rugiente del rock. Combinalo con SPEED en FAST."
+    },
+    "en": {
+     "what": "The organ's drive, like a pushed valve amp.",
+     "how": "A little gives warmth; a lot, the roaring rock organ. Combine it with SPEED on FAST."
+    },
+    "learn": "wheel"
+   }
+  },
+  "STRING": {
+   "BODY": {
+    "es": {
+     "what": "La caja de resonancia bajo la cuerda: cuánto se mezcla su resonancia grave.",
+     "how": "Bajo, una cuerda sola y seca; alto, una guitarra o un violín con caja. El tamaño lo da SIZE."
+    },
+    "en": {
+     "what": "The resonant box under the string: how much of its low resonance is mixed in.",
+     "how": "Low is a bare, dry string; high, a guitar or violin with a body. SIZE sets its size."
+    },
+    "learn": "string"
+   },
+   "BRIGHT": {
+    "es": {
+     "what": "El brillo de la cuerda: cuánto agudo conserva al vibrar.",
+     "how": "Bajo suena a nylon o cuerda apagada; alto, a metal recién pulsado."
+    },
+    "en": {
+     "what": "The string's brightness: how much treble it keeps while vibrating.",
+     "how": "Low sounds like nylon or a muted string; high, like freshly plucked steel."
+    },
+    "learn": "string"
+   },
+   "DECAY": {
+    "es": {
+     "what": "Cuánto vibra la cuerda antes de apagarse, de 50 ms a 13 s.",
+     "how": "Corto suena a cuerda apagada con la palma; largo, a arpa o piano que resuena."
+    },
+    "en": {
+     "what": "How long the string rings before dying, from 50 ms to 13 s.",
+     "how": "Short sounds palm-muted; long, like a harp or piano ringing out."
+    },
+    "learn": "string"
+   },
+   "SIZE": {
+    "es": {
+     "what": "El tamaño de la caja bajo la cuerda: de un instrumento chico a uno grande.",
+     "how": "Chico para violines y ukeleles; grande para cellos y guitarras graves."
+    },
+    "en": {
+     "what": "The size of the box under the string: from a small instrument to a big one.",
+     "how": "Small for violins and ukuleles; large for cellos and deep guitars."
+    },
+    "learn": "string"
+   },
+   "GAIN": {
+    "es": {
+     "what": "Con EXCITE en FDBK: cuánto del sonido del ampli vuelve a la cuerda, la fuerza del acople (el lugar de STRETCH).",
+     "how": "Bajo, la cuerda apenas se sostiene; alto, el acople toma la nota y no la suelta."
+    },
+    "en": {
+     "what": "With EXCITE on FDBK: how much of the amp's sound comes back into the string, the strength of the feedback (STRETCH's place).",
+     "how": "Low, the string barely sustains; high, the feedback takes the note and will not let go."
+    },
+    "learn": "string"
+   },
+   "DIST": {
+    "es": {
+     "what": "Con EXCITE en FDBK, en EDIT: la saturación del ampli que realimenta la cuerda (el lugar de BODY).",
+     "how": "Poca, un acople limpio que canta; mucha, un ampli al rojo."
+    },
+    "en": {
+     "what": "With EXCITE on FDBK, on EDIT: the drive of the amp that feeds the string back (BODY's place).",
+     "how": "A little, a clean singing feedback; a lot, an amp in the red."
+    },
+    "learn": "string"
+   }
+  },
+  "DRUM": {
+   "MORPH": {
+    "es": {
+     "what": "Lleva todo el kit de su cara A a su cara B, como si respirara.",
+     "how": "Movelo en vivo o con un LFO lento para que la batería cambie sin cambiar el ritmo."
+    },
+    "en": {
+     "what": "Moves the whole kit from its A face to its B face, as if it breathed.",
+     "how": "Move it live or with a slow LFO so the drums change without changing the rhythm."
+    },
+    "learn": "drum-x"
+   },
+   "TUNE": {
+    "es": {
+     "what": "La afinación de todo el kit a la vez, ±12 semitonos.",
+     "how": "Bajalo para un kit grave y pesado, subilo para uno chico y seco; afinalo al tono del tema."
+    },
+    "en": {
+     "what": "The tuning of the whole kit at once, ±12 semitones.",
+     "how": "Lower it for a deep, heavy kit, raise it for a small, tight one; tune it to the song's key."
+    },
+    "learn": "drum-x"
+   },
+   "TONE": {
+    "es": {
+     "what": "El color de todo el kit a la vez: más oscuro o más brillante.",
+     "how": "Oscuro para un kit cálido y lo-fi; brillante para que los platos y la caja corten."
+    },
+    "en": {
+     "what": "The colour of the whole kit at once: darker or brighter.",
+     "how": "Dark for a warm, lo-fi kit; bright so the cymbals and snare cut through."
+    },
+    "learn": "drum-x"
+   },
+   "DECAY": {
+    "es": {
+     "what": "El largo de todos los golpes del kit a la vez.",
+     "how": "Bajalo para un kit seco y apretado; subilo para bombos largos y platos abiertos."
+    },
+    "en": {
+     "what": "The length of every hit in the kit at once.",
+     "how": "Lower it for a dry, tight kit; raise it for long kicks and open cymbals."
+    },
+    "learn": "drum-x"
+   },
+   "NOISE": {
+    "es": {
+     "what": "El ruido de todos los sonidos del kit a la vez: más chasquido y soplido.",
+     "how": "Subilo para cajas y platos más ásperos; bajalo para un kit más tonal y limpio."
+    },
+    "en": {
+     "what": "The noise of every kit sound at once: more crack and hiss.",
+     "how": "Raise it for rougher snares and cymbals; lower it for a cleaner, more tonal kit."
+    },
+    "learn": "drum-x"
+   },
+   "BODY": {
+    "es": {
+     "what": "La resonancia del parche en todo el kit: los tambores suenan con más cuerpo.",
+     "how": "Bajo, golpes secos y cortos; alto, toms y bombos que resuenan como un parche real."
+    },
+    "en": {
+     "what": "The drumhead resonance across the whole kit: the drums sound with more body.",
+     "how": "Low for dry, short hits; high for toms and kicks that ring like a real head."
+    },
+    "learn": "drum-x"
+   },
+   "DRIVE": {
+    "es": {
+     "what": "La saturación de todo el kit.",
+     "how": "Un poco pega la batería; mucho la rompe, ideal para techno industrial o lo-fi."
+    },
+    "en": {
+     "what": "Drive across the whole kit.",
+     "how": "A little glues the drums; a lot breaks them up, great for industrial techno or lo-fi."
+    },
+    "learn": "drum-x"
+   }
+  },
+  "WEST": {
+   "MOD": {
+    "es": {
+     "what": "La profundidad de la FM de un segundo seno sobre el núcleo de WEST.",
+     "how": "Subilo para campanas y metales; RATIO elige el intervalo. Pasado 100 también modula la amplitud, como un ring."
+    },
+    "en": {
+     "what": "The depth of FM from a second sine onto WEST's core.",
+     "how": "Raise it for bells and metals; RATIO picks the interval. Past 100 it also modulates amplitude, like a ring."
+    },
+    "learn": "west"
+   },
+   "RATIO": {
+    "es": {
+     "what": "El intervalo del seno modulador, de 0.5 a 8; los valores con T usan núcleo y plegado triangular, al estilo Serge.",
+     "how": "1 y 2 dan timbres armónicos; 1.41, 2.76 o 5.40, campanas y marimbas. Las T suenan más cristalinas."
+    },
+    "en": {
+     "what": "The modulating sine's interval, 0.5 to 8; values with T use a triangle core and fold, Serge style.",
+     "how": "1 and 2 give harmonic timbres; 1.41, 2.76 or 5.40, bells and marimbas. The T values sound glassier."
+    },
+    "learn": "west"
+   },
+   "GATE": {
+    "es": {
+     "what": "Qué hace la compuerta de vactrol: solo filtro (0), filtro y volumen juntos (64, el clásico) o solo volumen (127).",
+     "how": "Hacia 0 el golpe se oscurece más que bajar; hacia 127 solo baja el volumen. El medio da el pluck de la costa oeste."
+    },
+    "en": {
+     "what": "What the vactrol gate does: filter only (0), filter and volume together (64, the classic) or volume only (127).",
+     "how": "Toward 0 the hit darkens more than it fades; toward 127 it only fades. The middle gives the west-coast pluck."
+    },
+    "learn": "west"
+   },
+   "DECAY": {
+    "es": {
+     "what": "La memoria del vactrol: cuánto tarda la compuerta en cerrarse después del golpe.",
+     "how": "Corto, un bongó o una marimba; largo, campanas que se oscurecen de a poco. Pasado 80, una nota mantenida se sostiene."
+    },
+    "en": {
+     "what": "The vactrol's memory: how long the gate takes to close after the hit.",
+     "how": "Short for a bongo or marimba; long for bells that darken slowly. Past 80 a held note sustains."
+    },
+    "learn": "west"
+   },
+   "RES": {
+    "es": {
+     "what": "La resonancia del filtro de la compuerta de WEST.",
+     "how": "Un poco le da el toc del bongó, un golpe que baja de tono; al máximo, plucks que suenan como gotas."
+    },
+    "en": {
+     "what": "The resonance of WEST's gate filter.",
+     "how": "A little gives the bongo's knock, a hit that falls in pitch; at maximum, plucks that sound like drops."
+    },
+    "learn": "west"
+   },
+   "DUST": {
+    "es": {
+     "what": "De 1 a 95, ruido blanco que se pliega y pasa por la compuerta junto con el núcleo. De 96 a 127, METAL: en su lugar, una secuencia corta afinada a la nota.",
+     "how": "En 0 no hay nada. Un poco funde textura en el timbre; desde 48 suma aire; pasado 96, tonos metálicos, uno distinto cada cuatro valores."
+    },
+    "en": {
+     "what": "From 1 to 95, white noise that folds and gates together with the core. From 96 to 127, METAL: in its place, a short sequence tuned to the note.",
+     "how": "At 0 there is none. A little fuses texture into the timbre; from 48 it adds air; past 96, metallic tones, a different one every four values."
+    },
+    "learn": "west"
+   }
+  },
+  "FM6": {
+   "FEEDBK": {
+    "es": {
+     "what": "Se suma a la realimentación del patch: un operador que se modula a sí mismo.",
+     "how": "Positivo agrega aspereza, hasta ruido; útil para metales, ruidos y bajos sucios."
+    },
+    "en": {
+     "what": "Added to the patch's feedback: an operator modulating itself.",
+     "how": "Positive adds roughness, all the way to noise; useful for metals, noises and dirty basses."
+    },
+    "learn": "fm6"
+   },
+   "MOD": {
+    "es": {
+     "what": "El nivel de todos los moduladores: el brillo del patch, de −36 a +36 dB.",
+     "how": "Negativo lo suaviza hacia un seno; positivo lo vuelve brillante y agresivo. Es como el filtro de FM6."
+    },
+    "en": {
+     "what": "The level of every modulator: the patch's brightness, from −36 to +36 dB.",
+     "how": "Negative softens it toward a sine; positive makes it bright and aggressive. It works like FM6's filter."
+    },
+    "learn": "fm6"
+   },
+   "RATIO": {
+    "es": {
+     "what": "Se suma a la relación gruesa de los moduladores: cambia los armónicos del patch.",
+     "how": "Pasos chicos cambian el carácter por completo; probalo en un bajo o una campana y quedate con el que cante."
+    },
+    "en": {
+     "what": "Added to the modulators' coarse ratio: changes the patch's harmonics.",
+     "how": "Small steps change the character completely; try it on a bass or bell and keep the one that sings."
+    },
+    "learn": "fm6"
+   },
+   "SLOT": {
+    "es": {
+     "what": "Elige el patch: F1–F8 de fábrica, OWN el de la pista, o B1–B32 del banco enviado desde el editor.",
+     "how": "Recorrelos para encontrar una base; al volver a OWN recuperás tu patch editado."
+    },
+    "en": {
+     "what": "Picks the patch: factory F1–F8, OWN the track's own, or B1–B32 from the bank sent from the editor.",
+     "how": "Browse them to find a starting point; going back to OWN brings back your edited patch."
+    },
+    "learn": "fm6"
+   }
+  },
+  "ADD": {
+   "MODE": {
+    "es": {
+     "what": "Elige el espectro: HARM, ODD, WIDE, BELL, BAR, DRUM, PRIME, FIFTH, SUB o PLATE.",
+     "how": "HARM y ODD para tonos de órgano y clarinete; BELL, BAR y PLATE para campanas y metales."
+    },
+    "en": {
+     "what": "Picks the spectrum: HARM, ODD, WIDE, BELL, BAR, DRUM, PRIME, FIFTH, SUB or PLATE.",
+     "how": "HARM and ODD for organ and clarinet tones; BELL, BAR and PLATE for bells and metals."
+    },
+    "learn": "add"
+   },
+   "MORPH": {
+    "es": {
+     "what": "Pasa del espectro elegido en MODE al siguiente.",
+     "how": "Movelo con un LFO lento o la ENV para un sonido que cambia de color mientras suena."
+    },
+    "en": {
+     "what": "Slides from the spectrum chosen in MODE into the next one.",
+     "how": "Move it with a slow LFO or the ENV for a sound that changes colour as it plays."
+    },
+    "learn": "add"
+   },
+   "BRIGHT": {
+    "es": {
+     "what": "Cuánto pesan los parciales agudos del espectro.",
+     "how": "Bajalo para sonidos redondos tipo flauta; subilo para un espectro brillante. PARTIAL limita cuántos suenan."
+    },
+    "en": {
+     "what": "How much weight the upper partials of the spectrum carry.",
+     "how": "Lower it for round, flute-like sounds; raise it for a bright spectrum. PARTIAL limits how many sound."
+    },
+    "learn": "add"
+   },
+   "SHIFT": {
+    "es": {
+     "what": "Corre los parciales: hacia abajo estira sus proporciones; hacia arriba les suma los mismos Hz a todos, inarmónico como un ring o una radio.",
+     "how": "En 0 queda como lo da MODE; movelo un poco para metales y campanas, mucho para sonidos raros."
+    },
+    "en": {
+     "what": "Shifts the partials: downward it stretches their ratios; upward it adds the same Hz to every one, inharmonic like a ring modulator or a radio.",
+     "how": "At 0 it stays as MODE gives it; move it a little for metals and bells, a lot for strange sounds."
+    },
+    "learn": "add"
+   },
+   "DECAY": {
+    "es": {
+     "what": "Cuánto resuena cada parcial; los agudos se apagan antes que los graves. En 127 la nota se sostiene.",
+     "how": "Bajalo para golpes que se vuelven redondos al morir, como una campana o un piano; en 127 el sonido queda mientras mantengas la nota."
+    },
+    "en": {
+     "what": "How long each partial rings; the upper ones die away before the lower ones. At 127 the note is held.",
+     "how": "Lower it for hits that turn round as they fade, like a bell or piano; at 127 the sound stays as long as you hold the note."
+    },
+    "learn": "add"
+   },
+   "MOTION": {
+    "es": {
+     "what": "El movimiento propio del espectro: hacia abajo BLOOM (los parciales agudos entran más tarde), hacia arriba SHIMMER (cada parcial deriva lento por su cuenta).",
+     "how": "En 0 queda quieto; BLOOM para ataques que se abren, SHIMMER para pads que nunca suenan igual."
+    },
+    "en": {
+     "what": "The spectrum's own motion: downward BLOOM (the upper partials come in later), upward SHIMMER (each partial wanders slowly on its own).",
+     "how": "At 0 it stays still; BLOOM for attacks that open up, SHIMMER for pads that never sound the same."
+    },
+    "learn": "add"
+   }
+  },
+  "VOICE": {
+   "SHIFT": {
+    "es": {
+     "what": "Mueve todos los formantes de VOICE: una voz más grande o más chica, sin cambiar la nota.",
+     "how": "Negativo, una voz grave y enorme; positivo, una voz chiquita, de dibujo animado."
+    },
+    "en": {
+     "what": "Moves all of VOICE's formants: a bigger or smaller voice, without changing the note.",
+     "how": "Negative for a huge, deep voice; positive for a tiny cartoon voice."
+    },
+    "learn": "voice"
+   },
+   "POS": {
+    "es": {
+     "what": "Con un idioma en LANG: qué sílaba de la letra canta la próxima nota. En 0 (AUTO) cada nota canta la siguiente.",
+     "how": "Dejalo en AUTO para que la letra avance sola; lockealo en un paso para que ahí siempre caiga la misma sílaba."
+    },
+    "en": {
+     "what": "With a language in LANG: which syllable of the lyric the next note sings. At 0 (AUTO) each note sings the next one.",
+     "how": "Leave it on AUTO so the lyric moves on by itself; lock it on a step so the same syllable always lands there."
+    },
+    "learn": "voice-words"
+   },
+   "LOOP": {
+    "es": {
+     "what": "Con un idioma en LANG: cada cuántas vueltas del patrón la letra vuelve a empezar (FREE, 1, 2, 4, 8).",
+     "how": "1 para un estribillo igual en cada vuelta; FREE para que la letra siga de largo sobre el patrón."
+    },
+    "en": {
+     "what": "With a language in LANG: every how many pattern loops the lyric starts over (FREE, 1, 2, 4, 8).",
+     "how": "1 for a refrain that is the same every loop; FREE so the lyric runs on across the pattern."
+    },
+    "learn": "voice-words"
+   }
+  },
+  "ANIMAL": {
+   "MODE": {
+    "es": {
+     "what": "Elige la fuente del animal: CMOS (una máquina de pájaros), PULSE (grillos, ranas), WHSTL (pájaros), WING (insectos) o GLOTT (lobos, perros).",
+     "how": "Empezá por la fuente y después ajustá SIZE; cada modo les cambia el nombre y el sentido a varias perillas."
+    },
+    "en": {
+     "what": "Picks the creature's source: CMOS (a bird machine), PULSE (crickets, frogs), WHSTL (birds), WING (insects) or GLOTT (wolves, dogs).",
+     "how": "Start with the source, then adjust SIZE; each mode renames and repurposes several knobs."
+    },
+    "learn": "animal"
+   },
+   "SIZE": {
+    "es": {
+     "what": "El tamaño del animal: más chico, más agudo; más grande, más grave (64, la nota tocada). En GLOTT, el largo del tracto vocal; en CMOS, el largo de cada chirrido.",
+     "how": "Movelo para metamorfosear la criatura; con la secuencia, una bandada de tamaños distintos."
+    },
+    "en": {
+     "what": "The creature's size: smaller is higher; bigger is deeper (64, the note played). On GLOTT, the vocal tract's length; on CMOS, each chirp's length.",
+     "how": "Move it to morph the creature; with the sequence, a flock of different sizes."
+    },
+    "learn": "animal"
+   },
+   "RATE": {
+    "es": {
+     "what": "La tasa de sílabas del canto: cuántas por segundo (en CMOS, la velocidad del oscilador lento).",
+     "how": "Lento para llamados espaciados; rápido para trinos e insectos. TEMP también la acelera."
+    },
+    "en": {
+     "what": "The call's syllable rate: how many per second (on CMOS, the slow oscillator's speed).",
+     "how": "Slow for spaced calls; fast for trills and insects. TEMP speeds it up too."
+    },
+    "learn": "animal"
+   },
+   "CLICK": {
+    "es": {
+     "what": "En PULSE: el ritmo de los pulsos contra la resonancia. Al máximo, un pulso por ciclo, un tono puro; hacia abajo, clics sueltos que la hacen sonar.",
+     "how": "Alto para grillos afinados, de relojería; bajo para chicharras y ranas que raspan."
+    },
+    "en": {
+     "what": "On PULSE: the pulse rate against the resonance. At maximum, one pulse a cycle, a pure tone; lower, separate clicks that ring it.",
+     "how": "High for pitched, clockwork crickets; low for rasping cicadas and frogs."
+    },
+    "learn": "animal"
+   },
+   "RESO": {
+    "es": {
+     "what": "En PULSE: la resonancia del cuerpo que vibra (ala, abdomen, saco vocal), de ancha a muy afinada.",
+     "how": "Baja, un insecto ruidoso de banda ancha; alta, el tono puro de un grillo."
+    },
+    "en": {
+     "what": "On PULSE: the resonance of the vibrating body (wing, abdomen, vocal sac), from broad to sharply tuned.",
+     "how": "Low, a noisy broadband insect; high, a cricket's pure tone."
+    },
+    "learn": "animal"
+   },
+   "DETUNE": {
+    "es": {
+     "what": "En PULSE: corre los pulsos respecto de la resonancia (batidos, un canto anómalo) y los vuelve irregulares.",
+     "how": "En 0 el canto queda limpio; hacia los extremos bate y se desordena."
+    },
+    "en": {
+     "what": "On PULSE: moves the pulses off the resonance (beats, an anomalous song) and makes them irregular.",
+     "how": "At 0 the call stays clean; toward the ends it beats and falls out of step."
+    },
+    "learn": "animal"
+   },
+   "BUZZ": {
+    "es": {
+     "what": "En WING: el ancho del pulso del aleteo, y con él su brillo.",
+     "how": "Bajo, un zumbido redondo de abejorro; alto, el filo de un mosquito."
+    },
+    "en": {
+     "what": "On WING: the width of the wingbeat's pulse, and its brightness with it.",
+     "how": "Low, a bumblebee's round hum; high, a mosquito's edge."
+    },
+    "learn": "animal"
+   },
+   "DRIFT": {
+    "es": {
+     "what": "En WING: una deriva lenta y al azar en la altura del aleteo.",
+     "how": "En 0 el vuelo es fijo como una máquina; subilo para un insecto que nunca vuela parejo."
+    },
+    "en": {
+     "what": "On WING: a slow random drift in the wingbeat's pitch.",
+     "how": "At 0 the flight is fixed like a machine; raise it for an insect that never flies steadily."
+    },
+    "learn": "animal"
+   },
+   "FM": {
+    "es": {
+     "what": "En CMOS (0–40): cómo actúa el oscilador lento sobre el chirrido. 0 solo lo corta, 20 lo corta y lo barre (el pájaro), 40 solo lo barre (una sirena).",
+     "how": "Alrededor de 20 está el pájaro clásico; hacia 40, sirenas y alarmas."
+    },
+    "en": {
+     "what": "On CMOS (0–40): how the slow oscillator acts on the chirp. 0 only gates it, 20 gates and sweeps it (the bird), 40 only sweeps it (a siren).",
+     "how": "The classic bird sits around 20; toward 40, sirens and alarms."
+    },
+    "learn": "animal"
+   }
+  },
+  "EXT": {
+   "MODE": {
+    "es": {
+     "what": "THRU deja sonar la entrada todo el tiempo; KEYS solo mientras tocás teclas o pasos, con la envolvente de la nota. En SWARM, >T1 a >T6 mandan las notas del enjambre a esa pista y lo callan.",
+     "how": "KEYS con la secuencia corta la señal a tempo, como un trance gate. Con >T el enjambre toca el motor de otra pista: cada golpe una nota, PLUCK su largo."
+    },
+    "en": {
+     "what": "THRU lets the input sound all the time; KEYS only while you play keys or steps, at the note's envelope. On SWARM, >T1 to >T6 send the swarm's notes to that track and silence it.",
+     "how": "KEYS with the sequence chops the signal in time, like a trance gate. With >T the swarm plays another track's engine: each hit a note, PLUCK its length."
+    },
+    "learn": "ext"
+   },
+   "GATE": {
+    "es": {
+     "what": "Una compuerta de ruido: por debajo de su nivel, la entrada se cierra.",
+     "how": "Subilo hasta que el ruido de fondo desaparezca entre frases; demasiado alto corta las partes suaves."
+    },
+    "en": {
+     "what": "A noise gate: below its level, the input closes.",
+     "how": "Raise it until the background noise disappears between phrases; too high cuts the quiet parts."
+    },
+    "learn": "ext"
+   },
+   "RATE": {
+    "es": {
+     "what": "Baja la frecuencia de muestreo de la entrada: retiene muestras y la vuelve lo-fi.",
+     "how": "En 0 queda limpia; subilo para un aliasing áspero y metálico. Combinalo con BITS."
+    },
+    "en": {
+     "what": "Lowers the input's sample rate: holds samples and makes it lo-fi.",
+     "how": "At 0 it stays clean; raise it for harsh, metallic aliasing. Combine it with BITS."
+    },
+    "learn": "ext-lofi"
+   },
+   "FM": {
+    "es": {
+     "what": "Con SOURCE en SWARM: cuánto modula cada dispositivo su propia voz con sus bytes, con una envolvente en cada golpe (el lugar de GATE).",
+     "how": "En 0, senos puros; subilo para golpes más metálicos y distintos en cada dispositivo."
+    },
+    "en": {
+     "what": "With SOURCE on SWARM: how much each device modulates its own voice with its bytes, with an envelope on each hit (GATE's place).",
+     "how": "At 0, pure sines; raise it for more metallic hits, different on each device."
+    },
+    "learn": "swarm"
+   },
+   "IMAGE": {
+    "es": {
+     "what": "Con SOURCE en SWARM: en 0 cada dispositivo suena de su lado; al subirlo cada golpe se lanza a otro punto del estéreo (el lugar de WIDTH).",
+     "how": "Bajo para un enjambre ordenado; alto para que los golpes salten por toda la mezcla."
+    },
+    "en": {
+     "what": "With SOURCE on SWARM: at 0 each device sounds on its own side; raising it throws each hit to another point of the stereo field (WIDTH's place).",
+     "how": "Low for an orderly swarm; high so the hits jump all over the mix."
+    },
+    "learn": "swarm"
+   },
+   "DRIFT": {
+    "es": {
+     "what": "Con SOURCE en SWARM: cada golpe dobla la altura de su voz, que después vuelve deslizándose (el lugar de RING).",
+     "how": "En 0 las notas quedan firmes; subilo para un enjambre que se queja y resbala."
+    },
+    "en": {
+     "what": "With SOURCE on SWARM: each hit bends its voice's pitch, which then glides back (RING's place).",
+     "how": "At 0 the notes hold firm; raise it for a swarm that whines and slides."
+    },
+    "learn": "swarm"
+   },
+   "CHAOS": {
+    "es": {
+     "what": "Con SOURCE en SWARM: el techo de la modulación cruzada entre las voces: primero se encadenan, después la FM salta y se pliega y, pasado 100, un anillo.",
+     "how": "En 0 queda el timbre limpio; cuánto se oye depende también de cuántos dispositivos hay y de qué tan cerca están."
+    },
+    "en": {
+     "what": "With SOURCE on SWARM: the ceiling of the cross-modulation between voices: first they chain up, then the FM jumps and folds and, past 100, a ring.",
+     "how": "At 0 the timbre stays clean; how much of it you hear also depends on how many devices there are and how near."
+    },
+    "learn": "swarm"
+   }
+  }
+ }
+}

@@ -1,0 +1,1532 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Juan Ignacio Antonucci (Juan Jiant) -->
+<!-- JIANT Studio: one page for JIANT FM and JIANT BYTE on the M-VAVE FM-1. Install, edit, the FM-1's screen big,
+     the emulator, recording. The tools are the sites' own pages (both on juanjiant-bit.github.io: one origin), shown
+     here in frames and dressed in the firmware's look; one USB link for the screen and the device check. studio.js.
+     ?mock=1: a simulated FM-1 (no hardware). ?fw=fm|byte, ?view=home|install|editor|screen|emu|rec, ?screen: straight to
+     the screen. -->
+<html lang="es" data-skin="fm">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050409">
+<title>JIANT Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Silkscreen&amp;family=VT323&amp;display=swap">
+<style>
+  /* ---- the two looks: JIANT FM (the landing page's: cream on near-black, the heat gradient, Michroma, a horizon of
+     lines) and JIANT BYTE (its screens': black, stars, violet and orange, pixel type, synthwave stripes) ---- */
+  :root, :root[data-skin="fm"] {
+    --bg: #050409; --panel: #0d0b14; --field: #08070e; --fg: #efe6c8; --dim: #a39bb6; --line: rgba(239,230,200,.18);
+    --accent: #c9a2ff; --accent-2: #ff9a8a; --ok: #7be0a8; --warn: #ffc07a; --bad: #ff6b6b; --on-accent: #050409;
+    --frame: #3fe0e6;
+    --heat: linear-gradient(90deg, #3b6cff, #9d6bff 25%, #ff4a7a 50%, #ff8a1f 75%, #ffe14d);
+    --display: "Michroma", "Arial Black", system-ui, sans-serif;
+    --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --radius: 14px; --radius-s: 9px; --border: 1px;
+  }
+  :root[data-skin="byte"] {
+    --bg: #000; --panel: #0b0912; --field: #05040a; --fg: #f2f0f7; --dim: #9d94b8; --line: rgba(167,123,255,.35);
+    --accent: #a77bff; --accent-2: #ff7a1a; --ok: #6bff9e; --warn: #ffb21a; --bad: #ff3b3b; --on-accent: #000;
+    --frame: #a77bff;
+    --heat: linear-gradient(90deg, #ff3b3b, #ff7a1a 40%, #ffb21a 60%, #a77bff);
+    --display: "Silkscreen", "VT323", ui-monospace, monospace;
+    --body: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --mono: "VT323", "IBM Plex Mono", ui-monospace, monospace;
+    --radius: 3px; --radius-s: 2px; --border: 2px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); }
+  a { color: inherit; }
+  button, select { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+  /* backdrops: FM's horizon grid; BYTE's stars and stripes (both behind everything, never under the frames' clicks) */
+  .backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+  :root[data-skin="fm"] .backdrop::after { content: ""; position: absolute; left: -50%; right: -50%; bottom: 0; height: 42vh;
+    background: repeating-linear-gradient(90deg, rgba(157,107,255,.16) 0 1px, transparent 1px 64px),
+                repeating-linear-gradient(0deg, rgba(157,107,255,.14) 0 1px, transparent 1px 32px);
+    transform: perspective(380px) rotateX(62deg); transform-origin: bottom; mask-image: linear-gradient(to top, #000, transparent); }
+  :root[data-skin="byte"] .backdrop { background:
+      radial-gradient(1px 1px at 12% 18%, #fff8, transparent), radial-gradient(1px 1px at 72% 12%, #fff6, transparent),
+      radial-gradient(1px 1px at 33% 64%, #fff5, transparent), radial-gradient(1px 1px at 86% 48%, #fff7, transparent),
+      radial-gradient(1px 1px at 52% 31%, #fff4, transparent), radial-gradient(1px 1px at 8% 82%, #fff6, transparent),
+      radial-gradient(1px 1px at 91% 86%, #fff5, transparent), radial-gradient(1px 1px at 64% 77%, #fff4, transparent);
+    background-size: 340px 340px; }
+
+  /* ---- top bar: the wordmark, the views, the firmware and the target, the device ---- */
+  header.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: var(--border) solid var(--line); }
+  .bar { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .brand { display: flex; align-items: baseline; gap: 8px; text-decoration: none; font: 18px/1 var(--display); letter-spacing: .04em; }
+  .brand .fw { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand small { font: 11px/1 var(--mono); color: var(--dim); letter-spacing: .12em; text-transform: uppercase; }
+  :root[data-skin="byte"] .brand { font-size: 20px; }
+  /* the views: a row of their own under the wordmark, a tab strip; the current one underlined; it scrolls sideways
+     (wheel, drag, the arrows), its edges fading where there is more */
+  .viewsrow { order: 4; flex: 1 1 100%; position: relative; display: flex; align-items: stretch; min-width: 0; margin: 0 -16px -10px; border-top: var(--border) solid var(--line); }
+  nav.views { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; padding: 0 12px; scroll-behavior: smooth; scroll-padding: 0 48px;
+    --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 var(--fl), #000 calc(100% - var(--fr)), transparent 100%); }
+  .viewsrow.l nav.views { --fl: 44px; } .viewsrow.r nav.views { --fr: 44px; }
+  nav.views::-webkit-scrollbar { display: none; }
+  nav.views button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 11px 12px 9px;
+    cursor: pointer; color: var(--dim); white-space: nowrap; font-size: 14px; transition: color .15s, border-color .15s; }
+  nav.views button:hover { color: var(--fg); }
+  nav.views button[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); }
+  nav.views button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  nav.views .navradio { color: var(--accent); font-weight: 700; margin-right: 6px; position: relative; }
+  nav.views .navradio::after { content: ""; position: absolute; right: -4px; top: 30%; bottom: 30%; border-right: var(--border) solid var(--line); }
+  .navarrow { position: absolute; top: 0; bottom: 0; z-index: 1; width: 36px; border: 0; background: none; color: var(--fg); font-size: 22px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .navarrow.l { left: 0; background: linear-gradient(90deg, var(--bg) 55%, transparent); } .navarrow.r { right: 0; background: linear-gradient(270deg, var(--bg) 55%, transparent); }
+  .viewsrow.l .navarrow.l, .viewsrow.r .navarrow.r { opacity: .9; pointer-events: auto; }
+  :root[data-skin="byte"] nav.views button { font-family: var(--display); font-size: 11px; text-transform: uppercase; padding: 12px 10px 10px; }
+  :root[data-skin="byte"] nav.views button[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .seg { display: inline-flex; border: var(--border) solid var(--line); border-radius: var(--radius-s); overflow: hidden; }
+  .seg button { background: none; border: 0; padding: 6px 10px; cursor: pointer; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .chip { display: inline-flex; align-items: center; gap: 7px; font: 12px/1 var(--mono); color: var(--dim); padding: 6px 10px;
+    border: var(--border) solid var(--line); border-radius: 999px; white-space: nowrap; }
+  :root[data-skin="byte"] .chip { border-radius: var(--radius-s); font-size: 16px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .lang { background: none; border: 0; color: var(--dim); cursor: pointer; text-decoration: underline; font-size: 13px; }
+
+  /* ---- views ---- */
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+  .view { animation: in .18s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  @media (prefers-reduced-motion: reduce) { .view { animation: none; } }
+  .eyebrow { font: 12px/1.4 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--frame); margin: 0 0 8px; }
+  :root[data-skin="byte"] .eyebrow { font-size: 17px; letter-spacing: .08em; }
+  h1 { font: 400 clamp(34px, 7vw, 64px)/1.02 var(--display); margin: 0 0 14px; letter-spacing: .01em; }
+  h1 .fw { background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  :root[data-skin="byte"] h1 { text-shadow: 0 0 0 transparent; }
+  .rule { height: 3px; border-radius: 3px; background: var(--heat); margin: 18px 0 22px; max-width: 520px; }
+  :root[data-skin="byte"] .rule { height: 6px; border-radius: 0; box-shadow: 0 8px 0 -2px #ff7a1a55, 0 16px 0 -4px #a77bff44; margin-bottom: 34px; }
+  h2 { font: 500 18px/1.3 var(--body); margin: 0 0 6px; }
+  :root[data-skin="byte"] h2 { font: 14px/1.4 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+  .lead { font-size: 17px; color: var(--dim); max-width: 640px; margin: 0 0 16px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 26px; }
+  .dim { color: var(--dim); }
+  .small { font-size: 13px; }
+
+  .card { background: var(--panel); border: var(--border) solid var(--line); border-radius: var(--radius); padding: 20px; position: relative; }
+  :root[data-skin="byte"] .card { box-shadow: 4px 4px 0 #a77bff22; }
+  .steps { display: grid; gap: 14px; }
+  .step { display: grid; grid-template-columns: 34px 1fr; gap: 14px; }
+  .num { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 var(--mono);
+    border: var(--border) solid var(--line); color: var(--dim); }
+  .step.now .num { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  :root[data-skin="byte"] .num { border-radius: var(--radius-s); font: 13px/1 var(--display); }
+  .step p { margin: 0 0 12px; color: var(--dim); }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 9px 18px; border-radius: var(--radius-s);
+    border: var(--border) solid var(--fg); background: var(--fg); color: var(--bg); cursor: pointer; font-weight: 600; text-decoration: none; }
+  .btn.ghost { background: none; color: var(--fg); border-color: var(--line); font-weight: 500; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  :root[data-skin="byte"] .btn { font: 12px/1 var(--display); text-transform: uppercase; background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  :root[data-skin="byte"] .btn.ghost { background: none; color: var(--fg); border-color: var(--line); }
+  .result { margin-top: 12px; font: 14px/1.5 var(--mono); }
+  :root[data-skin="byte"] .result { font-size: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  .fwcards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .fwcard { border-radius: var(--radius); padding: 18px; border: 1px solid rgba(239,230,200,.18); cursor: pointer; text-align: left;
+    color: #efe6c8; background: #0d0b14; position: relative; overflow: hidden; min-height: 150px; }
+  .fwcard h3 { margin: 0 0 6px; font: 400 22px/1.1 "Michroma", sans-serif; }
+  .fwcard p { margin: 0; color: #a39bb6; font: 14px/1.45 "Instrument Sans", sans-serif; }
+  .fwcard .tag { position: absolute; top: 14px; right: 14px; font: 11px/1 "IBM Plex Mono", monospace; letter-spacing: .1em; color: #3fe0e6; }
+  .fwcard.fm h3 { background: linear-gradient(90deg, #efe6c8 40%, #c9a2ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .fwcard.fm::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 14px; height: 3px; border-radius: 3px;
+    background: linear-gradient(90deg, #3b6cff, #9d6bff 25%, #ff4a7a 50%, #ff8a1f 75%, #ffe14d); }
+  .fwcard.byte { background: #000; border: 2px solid #a77bff; border-radius: 3px; color: #f2f0f7; }
+  .fwcard.byte h3 { font: 24px/1.1 "Silkscreen", monospace; color: #ff7a1a; text-shadow: 3px 3px 0 #ff3b3b66; }
+  .fwcard.byte p { font: 14px/1.45 "IBM Plex Mono", monospace; color: #9d94b8; }
+  .fwcard.byte .tag { color: #a77bff; font-family: "VT323", monospace; font-size: 16px; }
+  .fwcard.byte::after { content: ""; position: absolute; left: 0; right: 0; bottom: 12px; height: 4px;
+    background: linear-gradient(90deg, #ff3b3b, #ff7a1a, #a77bff); box-shadow: 0 -8px 0 #ff7a1a44; }
+  .fwcard[aria-pressed="true"] { outline: 2px solid var(--frame); outline-offset: 3px; }
+
+  .tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .tool { text-align: left; background: var(--field); border: var(--border) solid var(--line); border-radius: var(--radius-s); padding: 14px;
+    cursor: pointer; }
+  .tool b { display: block; margin-bottom: 4px; }
+  :root[data-skin="byte"] .tool b { font: 12px/1.3 var(--display); text-transform: uppercase; color: var(--accent); }
+  .tool span { color: var(--dim); font-size: 13px; }
+
+  details.help { border-top: var(--border) solid var(--line); padding: 14px 0; }
+  details.help:last-of-type { border-bottom: var(--border) solid var(--line); }
+  details.help summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+  details.help summary::after { content: "+"; color: var(--dim); }
+  details.help[open] summary::after { content: "–"; }
+  details.help p { color: var(--dim); margin: 10px 0 0; max-width: 760px; }
+
+  .note { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 9%, transparent); padding: 10px 14px;
+    border-radius: 0 var(--radius-s) var(--radius-s) 0; margin: 0 0 14px; font-size: 14px; }
+  .note.safe { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); }
+
+  /* the tools in frames: as tall as the window below the bar */
+  .framebox { border: var(--border) solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--field); }
+  .framebox iframe { display: block; width: 100%; height: calc(100vh - 210px); min-height: 520px; border: 0; background: var(--bg); }
+  .viewhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 10px; margin-bottom: 14px; }
+  .viewhead h1 { font-size: clamp(24px, 4vw, 34px); margin: 0; }
+
+  /* ---- the screen: square, as big as fits; portrait: on top, the rest below; landscape: the height, the rest beside ---- */
+  .screen-wrap { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .stage { position: relative; background: #000; border-radius: var(--radius); border: var(--border) solid var(--line);
+    display: grid; place-items: center; aspect-ratio: 1; width: min(100%, calc(100vh - 270px)); margin: 0 auto; overflow: hidden; }
+  .stage canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .stage.smooth canvas { image-rendering: auto; }
+  .stage .wait { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #aaa; font: 14px/1.5 var(--mono); }
+  .side { display: grid; gap: 10px; align-content: start; }
+  @media (orientation: landscape) and (min-width: 700px) {
+    .screen-wrap { grid-template-columns: minmax(0, auto) minmax(240px, 320px); justify-content: center; }
+    .stage { width: min(calc(100vw - 400px), calc(100vh - 270px)); }
+  }
+  /* full screen: only the picture, square, centred; the bar fades and comes back on a touch */
+  .stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; background: #000; }
+  .stage:fullscreen canvas { width: min(100vw, 100vh); height: min(100vw, 100vh); }
+  .stage .fsbar { position: absolute; top: 0; left: 0; right: 0; display: none; justify-content: flex-end; gap: 8px; padding: 12px;
+    padding-top: max(12px, env(safe-area-inset-top)); transition: opacity .4s; }
+  .stage:fullscreen .fsbar { display: flex; }
+  .stage .fsbar.faded { opacity: 0; }
+  .stage .fsbar button { background: #000a; color: #eee; border: 1px solid #fff4; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+  .stat { font: 13px/1.4 var(--mono); color: var(--dim); }
+  :root[data-skin="byte"] .stat { font-size: 17px; }
+
+  /* other devices: a card each (its picture or its outline, state, what it is, the links) */
+  .ports { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .port { display: flex; flex-direction: column; gap: 10px; }
+  .port .pic { aspect-ratio: 16 / 9; border-radius: var(--radius-s); border: var(--border) solid var(--line); background: var(--field);
+    display: grid; place-items: center; overflow: hidden; }
+  .port .pic img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  .port .pic svg { width: 78%; height: auto; color: var(--dim); }
+  .port .pic .picopen { all: unset; display: block; width: 100%; height: 100%; cursor: zoom-in; }
+  .port .pic .picopen:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .port .thumbs { display: flex; gap: 6px; }
+  .port .thumbs button { all: unset; cursor: pointer; width: 64px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; border: var(--border) solid var(--line); opacity: .6; }
+  .port .thumbs button[aria-pressed="true"] { opacity: 1; border-color: var(--accent); }
+  .port .thumbs img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  .shotdlg { max-width: min(1200px, 96vw); max-height: 96vh; padding: 12px; border: var(--border) solid var(--line); border-radius: var(--radius); background: var(--panel, var(--field)); color: var(--fg); }
+  .shotdlg::backdrop { background: rgba(0, 0, 0, .78); }
+  .shotdlg img { display: block; max-width: 100%; max-height: calc(96vh - 90px); margin: 0 auto; border-radius: var(--radius-s); }
+  .shotbar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .shotbar p { flex: 1; margin: 0; color: var(--dim); font-size: 13px; }
+  .port h2 { margin: 0; }
+  /* projects: the four slots, the backups as rows (name, when, firmware, what it holds, its actions) */
+  .projstat { min-height: 1.4em; margin: 0 0 10px; color: var(--dim); font-family: var(--mono, monospace); font-size: 13px; }
+  .bkprog { height: 6px; border-radius: 3px; background: var(--field); overflow: hidden; margin: 0 0 14px; }
+  .bkprog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  #v-proj .card { margin-bottom: 16px; }
+  #v-proj .card h2 { margin: 0 0 4px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+  .slot { border: var(--border) solid var(--line); border-radius: var(--radius-s); padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--field); }
+  .slot b { font-family: var(--display, inherit); font-size: 28px; line-height: 1; }
+  .slot .st { font-family: var(--mono, monospace); font-size: 12px; color: var(--dim); }
+  .slot.used .st { color: var(--accent); }
+  .slot .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .slot .btn, .bkrow .btn { min-height: 34px; padding: 6px 11px; font-size: 13px; }
+  .bklist { display: flex; flex-direction: column; gap: 8px; }
+  .bkrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; border: var(--border) solid var(--line); border-radius: var(--radius-s); padding: 10px 12px; background: var(--field); }
+  .bkrow input { width: 100%; background: transparent; border: 0; border-bottom: var(--border) dashed var(--line); color: var(--fg); font: inherit; font-weight: 600; padding: 2px 0; }
+  .bkrow .when { font-family: var(--mono, monospace); font-size: 12px; color: var(--dim); }
+  .bkrow .what { font-size: 13px; color: var(--dim); }
+  .bkrow .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 720px) { .bkrow { grid-template-columns: minmax(0, 1fr); } .bkrow .acts { justify-content: flex-start; } }
+  .bkempty { color: var(--dim); font-size: 14px; padding: 6px 0; }
+  .chk { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--dim); }
+  /* how it works: sectors, the items, one card with its animation */
+  .lrsec { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 8px; }
+  .lrsec button { all: unset; cursor: pointer; padding: 8px 14px; border-radius: 999px; border: var(--border) solid var(--line); font-size: 14px; color: var(--dim); }
+  .lrsec button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .lrsec button b { font-weight: 500; opacity: .7; margin-left: 6px; font-size: 12px; }
+  .lrlead { margin: 0 0 14px; max-width: 70ch; }
+  .lrbody { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .lritems { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow: auto; position: sticky; top: 12px; }
+  .lritems button { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: var(--radius-s); border: var(--border) solid transparent; }
+  .lritems button b { font-family: var(--display); font-weight: 400; font-size: 14px; letter-spacing: .02em; }
+  .lritems button span { font-size: 12px; color: var(--dim); }
+  .lritems button:hover { border-color: var(--line); }
+  .lritems button[aria-selected="true"] { border-color: var(--accent); background: var(--field); }
+  .lrcard { display: flex; flex-direction: column; gap: 12px; }
+  .lrstage { aspect-ratio: 16 / 8; border-radius: var(--radius-s); background: var(--field); border: var(--border) solid var(--line); overflow: hidden; }
+  .lrstage canvas { width: 100%; height: 100%; display: block; }
+  .lrhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .lrhead h2 { margin: 0; font-size: clamp(22px, 3vw, 32px); }
+  .lrtag { font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .lrstate { margin: 0; font-size: clamp(16px, 1.6vw, 19px); line-height: 1.5; max-width: 62ch; }
+  .lrhow { margin: 0; padding-left: 20px; color: var(--dim); }
+  .lrhow li { margin: 4px 0; max-width: 70ch; }
+  /* radio: a stage the size of the window, the beings behind, the piece and the votes on top */
+  .rdstage { position: relative; height: calc(100vh - 150px); min-height: 460px; margin: 0; background: #050409; border: var(--border) solid var(--line); border-radius: var(--radius); overflow: hidden; color: #f1eefc; }
+  :root[data-skin="byte"] .rdstage { background: #000; border-radius: 0; }
+  .rdstage:fullscreen { height: 100vh; margin: 0; border: 0; border-radius: 0; }
+  #rdvis { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .rdtopl { position: absolute; left: 34px; top: 22px; display: flex; gap: 10px; align-items: center; font-family: var(--mono); font-size: 11px; letter-spacing: .14em; }
+  .rdfwtag { padding: 2px 6px; border: 1px solid rgba(235,235,255,.4); }
+  .rdfull { position: absolute; right: 16px; bottom: 16px; z-index: 2; font-size: 18px; min-height: 34px; padding: 2px 10px; }
+  .rdcenter { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 10px; background: radial-gradient(closest-side, rgba(5,4,9,.75), transparent); }
+  .rdcenter h1 { margin: 0; font-size: clamp(26px, 5vw, 48px); } .rdcenter p { max-width: 560px; margin: 0; color: rgba(241,238,252,.8); }
+  .rdplay { font-size: 20px; padding: 14px 30px; margin-top: 8px; border-radius: 999px; }
+  .rdstat { min-height: 1.2em; font-family: var(--mono); font-size: 12px; }
+  @media (min-width: 900px) { .rdhud { right: 30% !important; } }
+  .rdhud { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 34px 22px; text-align: center; background: linear-gradient(transparent, rgba(2,2,8,.8) 50%); }
+  .rdnow { margin: 0; font: 700 clamp(26px, 4.5vw, 44px)/1.05 var(--display); letter-spacing: .06em; color: #e9f25a; text-shadow: 0 0 18px rgba(233,242,90,.55); }
+  .rdmeta { margin: 4px 0 12px; font-family: var(--mono); font-size: 12px; color: rgba(241,238,252,.7); letter-spacing: .06em; }
+  .rdvote { display: flex; gap: 22px; justify-content: center; align-items: center; margin-bottom: 26px; }
+  .rdbig { position: relative; width: 92px; height: 92px; border: 0; background: radial-gradient(circle, rgba(5,6,26,.85) 55%, transparent 70%); cursor: pointer; color: var(--c); --c: var(--hud); display: grid; place-items: center; }
+  .rdbig.down { --c: #ff4a5a; } .rdbig.sound { --c: #3fe0e6; width: 70px; height: 70px; } .rdbig.skip { --c: #5d9bff; width: 70px; height: 70px; }
+  .rdbig .ret { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--c); stroke-width: 1.2; opacity: .8; animation: rdspin 14s linear infinite; }
+  .rdbig .ret .d { stroke-dasharray: 2 5; } .rdbig.down .ret { animation-direction: reverse; }
+  .rdbig .ico { width: 42%; height: 42%; fill: none; stroke: var(--c); stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 0 6px var(--c)); }
+  .rdbig span { position: absolute; bottom: -18px; left: 0; right: 0; font: 10px/1 var(--mono); letter-spacing: .2em; color: var(--c); }
+  .rdbig:hover .ret { animation-duration: 3s; opacity: 1; } .rdbig:hover .ico { stroke-width: 2; } .rdbig:active { transform: scale(.94); }
+  :root[data-skin="byte"] .rdbig .ret circle { display: none; } :root[data-skin="byte"] .rdbig .ret { animation: none; } :root[data-skin="byte"] .rdbig { border: 2px solid var(--c); background: rgba(0,0,0,.7); }
+  :root[data-skin="byte"] .rdbig .ico { shape-rendering: crispEdges; stroke-width: 2; filter: none; }
+  @keyframes rdspin { to { transform: rotate(360deg); } }
+  .rdask { margin-bottom: 12px; } .rdask p { margin: 0 0 6px; }
+  .rdparts { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0 10px; }
+  .rdchip { color: #f1eefc; } .rdchip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .rdctl { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; align-items: center; font-family: var(--mono); font-size: 12px; color: rgba(241,238,252,.75); }
+  .rdctl select { max-width: 160px; } .rdstop { font-size: 12px; padding: 3px 10px; }
+  .rdpriv { margin-top: 10px; font-size: 12px; }
+  @media (max-width: 640px) { .rdstage { height: calc(100vh - 170px); margin: -8px -8px 0; } .rdtopl { left: 18px; } .rdfull { right: 10px; bottom: 10px; } .rdbig { width: 76px; height: 76px; } .rdbig.skip { width: 58px; height: 58px; } .rdhud { padding: 12px 12px 16px; } }
+  /* Radio with the emulator docked beside it (above it on a phone) */
+  body.radiodock main { max-width: 1640px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 36%); gap: 16px; align-items: start; }
+  body.radiodock #v-radio { grid-column: 1; grid-row: 1; } body.radiodock #v-emu { grid-column: 2; grid-row: 1; }
+  body.radiodock #v-emu .viewhead { display: none; }
+  body.radiodock #v-emu .framebox iframe { height: calc(100vh - 150px); min-height: 460px; }
+  @media (max-width: 900px) {
+    body.radiodock main { grid-template-columns: minmax(0, 1fr); }
+    body.radiodock #v-emu { grid-row: 1; grid-column: 1; } body.radiodock #v-radio { grid-row: 2; grid-column: 1; }
+    body.radiodock #v-emu .framebox iframe { height: 52vh; min-height: 300px; }
+    body.radiodock .rdstage { height: 70vh; margin: 0; }
+  }
+  .anpre { margin: 0; max-height: 60vh; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre-wrap; color: var(--fg); }
+  /* the views' groups, the connection line, the home page's three ways in */
+  nav.views .navgrp { align-self: center; padding: 0 6px 0 14px; font: 9px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--hud); opacity: .8; white-space: nowrap; border-left: var(--border) solid var(--line); margin-left: 6px; }
+  .connbar { max-width: 1180px; margin: 10px auto 0; padding: 7px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 12px/1.3 var(--mono); color: var(--dim); }
+  .connbar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+  .connbar .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); } .connbar .dot.warn { background: var(--warn); }
+  .connacts { display: inline-flex; gap: 6px; flex-wrap: wrap; } .connacts button { font: 12px/1 var(--mono); padding: 5px 10px; background: none; color: var(--fg); border: var(--border) solid var(--line); cursor: pointer; }
+  .connacts button:hover { border-color: var(--hud); color: var(--hud); }
+  .homevideo { margin: 18px 0 6px; max-width: 960px; }
+  .homevideo video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #050409; border: var(--border) solid var(--line); }
+  .vidpick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .vidpick button { font: 800 12px/1 var(--display); letter-spacing: .04em; padding: 7px 11px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .vidpick button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .homevideo figcaption { margin-top: 6px; color: var(--dim); font-size: 13px; }
+  /* JIANT EAR's touch, kept in the dark (JIANT BIO): a fat round type, balls and pills in the six tracks' colours */
+  @font-face { font-family: "Inter EAR"; font-weight: 900; src: url(fonts/Inter-Black-ear.woff) format("woff"); font-display: swap; }
+  @font-face { font-family: "Inter EAR"; font-weight: 800; src: url(fonts/Inter-ExtraBold-ear.woff) format("woff"); font-display: swap; }
+  :root { --e-yel: #ffd21a; --e-red: #ff3d2e; --e-pink: #ff8fd8; --e-green: #17b26a; --e-sky: #5cc8ff; --e-lilac: #b9a2ff; --e-cream: #f2ecdc; }
+  :root:not([data-skin="byte"]) { --display: "Inter EAR", "Arial Black", system-ui, sans-serif; }
+  :root:not([data-skin="byte"]) h1, :root:not([data-skin="byte"]) .brand { font-weight: 900; text-transform: uppercase; letter-spacing: .01em; }
+  :root:not([data-skin="byte"]) h1 { text-shadow: none; }
+  :root:not([data-skin="byte"]) h2, :root:not([data-skin="byte"]) h3 { font-family: var(--display); font-weight: 800; }
+  :root:not([data-skin="byte"]) .eyebrow::before { border-radius: 50%; box-shadow: none; background: var(--e-red); }
+  :root:not([data-skin="byte"]) .btn { border-radius: 999px; font-family: var(--display); font-weight: 800; }
+  :root:not([data-skin="byte"]) .card, :root:not([data-skin="byte"]) .pathcard { border-radius: 22px; }
+  :root:not([data-skin="byte"]) .num { border-radius: 50%; }
+  .balls { display: flex; gap: 8px; margin: 0 0 14px; } .balls i { width: 14px; height: 14px; border-radius: 50%; display: block; }
+  .balls i:nth-child(1) { background: var(--e-yel); } .balls i:nth-child(2) { background: var(--e-red); } .balls i:nth-child(3) { background: var(--e-pink); }
+  .balls i:nth-child(4) { background: var(--e-green); } .balls i:nth-child(5) { background: var(--e-sky); } .balls i:nth-child(6) { background: var(--e-lilac); }
+  :root[data-skin="byte"] .balls i { border-radius: 0; } :root[data-skin="byte"] .balls i:nth-child(odd) { background: #ff7a1a; } :root[data-skin="byte"] .balls i:nth-child(3n) { background: #a77bff; }
+  :root:not([data-skin="byte"]) .hero h1 .fw { background: none; color: var(--e-yel); }
+  :root:not([data-skin="byte"]) .hero .herocta .btn:not(.ghost) { background: var(--e-red); border-color: var(--e-red); color: #111; }
+  :root:not([data-skin="byte"]) .hero .herocta .btn.ghost { border: 2px solid var(--e-cream); color: var(--e-cream); }
+  .feats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; max-width: 760px; }
+  .feat { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; border-radius: 999px;
+    border: 1.5px solid rgba(242,236,220,.28); color: var(--e-cream); font: 800 13px/1 var(--display); text-transform: uppercase; letter-spacing: .02em;
+    background: rgba(0,0,0,.35); backdrop-filter: blur(2px); opacity: 0; transform: translateY(6px) scale(.9); animation: featin .45s cubic-bezier(.3,1.6,.5,1) forwards; }
+  .feat::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+  .feat:hover, .feat:focus-visible { border-color: var(--c); background: color-mix(in srgb, var(--c) 18%, rgba(0,0,0,.5)); }
+  :root[data-skin="byte"] .feat { border-radius: 2px; font-size: 11px; } :root[data-skin="byte"] .feat::before { border-radius: 0; }
+  @keyframes featin { to { opacity: 1; transform: none; } }
+  /* the welcome */
+  .intro { position: fixed; inset: 0; z-index: 9999; background: #000; cursor: pointer; transition: opacity .7s ease; }
+  .intro canvas { width: 100%; height: 100%; display: block; }
+  .intro.out { opacity: 0; pointer-events: none; }
+  .introskip { position: absolute; right: 18px; bottom: 16px; color: rgba(242,236,220,.45); font: 800 22px/1 "Inter EAR", system-ui; }
+  @media (prefers-reduced-motion: reduce) { .feat { animation: none; opacity: 1; transform: none; } }
+  /* home: the entrance, a JIANT EYES world breathing behind the name */
+  .hero { position: relative; margin: -24px calc(50% - 50vw) 8px; min-height: min(84svh, 760px); display: flex; align-items: flex-end; overflow: hidden; background: #000; isolation: isolate; }
+  #herocv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; z-index: -2; opacity: 0; transition: opacity 2.4s ease; }
+  #herocv.on { opacity: .92; }
+  .heroveil { position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 46%, rgba(0,0,0,.72) 78%, var(--bg) 100%),
+                radial-gradient(120% 90% at 50% 45%, transparent 55%, rgba(0,0,0,.6) 100%); }
+  .herotxt { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 16px 56px; }
+  .hero h1 { font-size: clamp(54px, 13vw, 132px); letter-spacing: .04em; margin-bottom: 10px; }
+  .hero .whisper { font: 15px/1.5 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: #fff; opacity: .78; margin: 0 0 14px; max-width: 640px; }
+  .hero .lead { color: color-mix(in srgb, var(--fg) 72%, transparent); }
+  .hero .herocta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .hero .herocta .btn { padding: 14px 26px; font-size: 16px; }
+  .herocue { position: absolute; left: 50%; bottom: 16px; width: 1px; height: 30px; background: linear-gradient(var(--fg), transparent); opacity: .5; animation: herocue 2.6s ease-in-out infinite; }
+  @keyframes herocue { 0%, 100% { transform: translateY(-6px); opacity: .1; } 50% { transform: translateY(4px); opacity: .6; } }
+  body.onhome .connbar { display: none; }
+  @media (max-width: 560px) { .hero .whisper { font-size: 12px; letter-spacing: .14em; } .hero h1 { font-size: clamp(54px, 16vw, 90px); } }
+  @media (prefers-reduced-motion: reduce) { .herocue { animation: none; } #herocv { transition: none; } }
+  .paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 18px 0 22px; }
+  .news { margin: 18px 0 6px; padding: 16px 18px; border-left: 3px solid var(--hud); } .news h3 { margin: 6px 0 4px; font: 18px/1.2 var(--display); } .news p { margin: 0 0 10px; color: var(--dim); font-size: 14px; } .news .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pathcard { text-align: left; background: var(--panel); border: var(--border) solid var(--line); padding: 16px 18px; cursor: pointer; color: var(--fg); position: relative; }
+  .pathcard h3 { margin: 6px 0 4px; font: 18px/1.2 var(--display); } .pathcard p { margin: 0; color: var(--dim); font-size: 14px; }
+  .pathcard:hover { border-color: var(--hud); box-shadow: 0 0 18px color-mix(in srgb, var(--hud) 25%, transparent); }
+  body.radiodock .connbar { max-width: 1640px; }
+  @media (max-width: 640px) { #devchip { display: none; } }
+  /* a phone: the wordmark, the language and help on one row; the firmware and the target on the next; then the views */
+  @media (max-width: 640px) {
+    .bar { padding: 8px 12px; gap: 8px; }
+    .brand { font-size: 16px; order: 0; } :root[data-skin="byte"] .brand { font-size: 17px; }
+    .controls { display: contents; }
+    .controls .lang { order: 1; margin-left: auto; font-size: 12px; padding: 6px 2px; }
+    .controls .tourbtn { order: 2; flex: none; }
+    .bar::before { content: ""; order: 3; flex: 0 0 100%; height: 0; }
+    #fwseg { order: 4; } #targetseg { order: 5; }
+    #fwseg, #targetseg { flex: 1 1 auto; min-width: max-content; flex-wrap: nowrap; margin: 0; } #fwseg button, #targetseg button { flex: 1; padding: 8px 6px; font-size: 12px; }
+    #fwseg { flex-grow: .8; }
+    .viewsrow { order: 6; margin: 0 -12px -8px; }
+  }
+
+  .pjgrid { display: grid; gap: 8px; } .pjgrid.busy { opacity: .6; pointer-events: none; }
+  .pj { border: var(--border) solid var(--line); background: var(--field); transition: border-color .15s; }
+  .pj.open { border-color: var(--hud); } .pj.sel { border-color: var(--accent); background: var(--panel); } .pj.empty .pjname { color: var(--dim); font-weight: 400; }
+  .pjhead { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; min-height: 56px; }
+  .pjhead:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .pj .num { font: 700 26px/1 var(--display); color: var(--hud); width: 30px; flex: none; }
+  .pjinfo { flex: 1; min-width: 0; display: grid; gap: 6px; }
+  .pjname { font: 600 15px/1.2 var(--mono); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pj .parts { display: flex; gap: 4px; } .pj .parts i { font: 10px/1 var(--mono); font-style: normal; width: 20px; height: 18px; display: grid; place-items: center; border: 1px solid var(--line); color: var(--dim); }
+  .pj .parts i.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .pj .tag { font: 10px/1 var(--mono); letter-spacing: .12em; padding: 4px 6px; border: 1px solid var(--hud); color: var(--hud); flex: none; }
+  .pj .chev { font: 20px/1 var(--mono); color: var(--dim); width: 18px; text-align: center; flex: none; }
+  .pjbody { display: grid; gap: 14px; padding: 4px 14px 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .pjg { display: grid; gap: 6px; } .pjgt { margin: 0; font: 10px/1 var(--mono); letter-spacing: .16em; color: var(--dim); }
+  .pjrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .pjrow .btn { min-height: 40px; padding: 6px 14px; font-size: 13px; }
+  .pjrow > input { flex: 1; min-width: 0; background: var(--field); border: var(--border) solid var(--line); color: var(--fg); padding: 9px 10px; font: 15px/1 var(--mono); text-transform: uppercase; min-height: 40px; box-sizing: border-box; }
+  .pjto { min-width: 44px; min-height: 40px; font: 700 16px/1 var(--display); background: none; color: var(--fg); border: var(--border) solid var(--line); cursor: pointer; }
+  .pjto.used { border-color: var(--hud); color: var(--hud); } .pjto:hover:not(:disabled) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); } .pjto:disabled { opacity: .35; cursor: default; }
+  .pjpart { display: flex; align-items: center; gap: 6px; flex: 1 1 140px; } .pjpart span { font: 700 14px/1 var(--display); color: var(--hud); }
+  .pjpart input { flex: 1; min-width: 0; background: var(--field); border: var(--border) solid var(--line); color: var(--fg); padding: 8px; font: 13px/1 var(--mono); text-transform: uppercase; }
+  .pjmore > summary { cursor: pointer; font: 600 13px/1.4 var(--mono); letter-spacing: .08em; color: var(--dim); } .pjmore[open] > summary { margin-bottom: 12px; }
+  .pjdel { display: flex; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 12px; }
+  .pjdel .btn.danger, .btn.danger { background: none !important; color: var(--bad, #ff5a6a); border: var(--border) solid var(--bad, #ff5a6a); } .btn.danger:hover:not(:disabled) { background: var(--bad, #ff5a6a); color: #000; }
+  .rdonair { display: inline-flex; align-items: center; gap: 8px; font: 11px/1 var(--mono); letter-spacing: .24em; color: #ff4a5a; border: 1px solid #ff4a5a; padding: 5px 10px; margin: 0 0 6px; }
+  .rdonair i { width: 8px; height: 8px; border-radius: 50%; background: #ff4a5a; box-shadow: 0 0 10px #ff4a5a; animation: blink 1.2s steps(2) infinite; }
+  .rdcenter h1.rdtune { font: 700 clamp(30px, 6.4vw, 68px)/1.02 var(--display); letter-spacing: .05em; text-transform: uppercase; color: #e9f25a; text-shadow: 0 0 22px rgba(233,242,90,.55), 0 0 2px #fff; }
+  .rdcenter p.rdask2 { font: 600 clamp(16px, 2.2vw, 22px)/1.3 var(--body); color: #f1eefc; max-width: 620px; }
+  .rdcenter p.rdask2::before, .rdcenter p.rdask2::after { content: " — "; color: #3fe0e6; }
+  .rdcall { margin: 0 0 6px; font: 11px/1.2 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: #3fe0e6; }
+  .visstage { position: relative; aspect-ratio: 16 / 9; background: #000; border: var(--border) solid var(--line); overflow: hidden; }
+  .visstage:fullscreen { aspect-ratio: auto; width: 100vw; height: 100vh; border: 0; }
+  #viscv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .visrec { position: absolute; left: 12px; bottom: 8px; margin: 0; font: 11px/1.3 var(--mono); color: rgba(232,236,244,.75); text-shadow: 0 0 4px #000; pointer-events: none; }
+  .visfull { position: absolute; right: 10px; bottom: 10px; font-size: 18px; min-height: 34px; padding: 2px 10px; }
+  .visknobs { margin-top: 10px; } .visknobs label { display: inline-flex; gap: 6px; align-items: center; font: 12px/1 var(--mono); }
+  .pebar .peproj { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .peproj input { flex: 1 1 240px; font: 20px/1.2 var(--display); background: none; border: 0; border-bottom: var(--border) solid var(--line); color: var(--fg); padding: 4px 0; text-transform: uppercase; }
+  .petabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+  .petabs button { font: 12px/1 var(--display); text-transform: uppercase; background: none; border: var(--border) solid var(--line); color: var(--dim); padding: 10px 12px; cursor: pointer; }
+  .petabs button[aria-pressed="true"] { color: var(--hud); border-color: var(--hud); }
+  .petrk { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .petabs.lrsec button[aria-pressed="true"] { background: var(--hud); color: #000; border-color: var(--hud); }
+  #v-pe, #pebody { min-width: 0; max-width: 100%; } #pebody { overflow: hidden; }
+  .proll { overflow-x: auto; max-width: 100%; border: var(--border) solid var(--line); background: var(--panel); -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  .prgrid { display: grid; width: max-content; gap: 0; }
+  .prlab { position: sticky; left: 0; z-index: 2; background: var(--panel); font: 10px/16px var(--mono); color: var(--dim); padding: 0 6px; border-right: 1px solid var(--line); white-space: nowrap; }
+  .prlab.bk { color: color-mix(in srgb, var(--dim) 70%, transparent); } .prlab.c { color: var(--fg); font-weight: 600; }
+  .prlab.prtop, .prbar { height: 18px; font: 10px/18px var(--mono); color: var(--dim); border-bottom: 1px solid var(--line); }
+  .prbar.b { color: var(--hud); border-left: 1px solid var(--hud); padding-left: 3px; }
+  .prc { all: unset; box-sizing: border-box; display: block; background: var(--field); border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); border-left: 1px solid color-mix(in srgb, var(--line) 30%, transparent); cursor: pointer; }
+  .prc.bk { background: color-mix(in srgb, var(--field) 70%, #000); }
+  .prc.beat { border-left-color: var(--line); } .prc.bar { border-left: 1px solid color-mix(in srgb, var(--hud) 55%, transparent); }
+  .prc:hover { background: color-mix(in srgb, var(--accent) 25%, var(--field)); }
+  .prc.on { background: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 35%, var(--accent)), 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); position: relative; z-index: 1; }
+  .prc:focus-visible { outline: 2px solid var(--hud); outline-offset: -2px; }
+  .prlab.prlane { line-height: 34px; border-top: 1px solid var(--line); color: var(--fg); }
+  .prl { height: 34px; position: relative; background: var(--field); border-top: 1px solid var(--line); border-left: 1px solid color-mix(in srgb, var(--line) 30%, transparent); cursor: pointer; }
+  .prl.beat { border-left-color: var(--line); } .prl.bar { border-left-color: color-mix(in srgb, var(--hud) 55%, transparent); }
+  .prl i { position: absolute; left: 2px; right: 2px; bottom: 0; background: var(--accent); } .prl i.web { background: var(--hud); }
+  .recguide { margin-bottom: 14px; } .recguide > summary { cursor: pointer; font: 600 15px/1.4 var(--mono); color: var(--hud); }
+  .recguide ol { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 10px; line-height: 1.5; } .recguide li::marker { color: var(--hud); font-weight: 700; }
+  .emuopt > summary { cursor: pointer; font: 600 13px/1.4 var(--mono); color: var(--dim); padding: 8px 0; }
+  .emuopt[open] > summary { margin-bottom: 6px; }
+  @media (min-width: 641px) { .emuopt > summary { display: none; } }
+  .lead.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+  .leadmore { all: unset; cursor: pointer; font: 600 13px/1 var(--mono); color: var(--accent); margin: 0 0 16px; display: inline-block; padding: 6px 0; }
+  @media (max-width: 640px) {
+    .lead { font-size: 15px; }
+    .slot .btn, .bkrow .btn, .tourcard .btn, .doc .links .btn, .port .links .btn { min-height: 40px; }
+    .btn { min-height: 44px; }
+  }
+  /* ---- the six spaces (LISTEN CREATE RECORD MANAGE DEVICE LEARN): a bar under the wordmark (at the bottom on a
+     phone); a space opens its list of functions in a sheet; the strip under the bar keeps that space's views */
+  .spaces { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0 -16px; border-top: var(--border) solid var(--line); }
+  .spbtn { all: unset; box-sizing: border-box; cursor: pointer; display: grid; justify-items: center; gap: 3px; padding: 9px 4px 8px; border-right: 1px solid var(--line); position: relative; }
+  .spbtn:last-child { border-right: 0; }
+  .spbtn svg { width: 22px; height: 22px; fill: none; stroke: var(--dim); stroke-width: 1.6; transition: stroke .15s, filter .15s; }
+  .spbtn b { font: 700 11px/1 var(--display); letter-spacing: .1em; color: var(--dim); }
+  .spbtn i { font: 10.5px/1.2 var(--mono); font-style: normal; color: var(--dim); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .spbtn:hover b, .spbtn:hover svg { color: var(--fg); stroke: var(--fg); }
+  .spbtn[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .spbtn[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--heat); }
+  .spbtn[aria-pressed="true"] b { color: var(--fg); } .spbtn[aria-pressed="true"] svg { stroke: var(--accent); filter: drop-shadow(0 0 6px var(--accent)); }
+  .spbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .viewsrow.home { display: none; }
+  .heatscope { order: 2; height: 34px; width: 180px; margin-left: auto; opacity: .9; }
+  .scrim { position: fixed; inset: 0; background: #000a; z-index: 40; }
+  .sheet { position: fixed; z-index: 41; left: 50%; top: 84px; transform: translateX(-50%); width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 110px); overflow: auto;
+    background: var(--panel); border: var(--border) solid var(--line); box-shadow: 0 18px 60px #000c; animation: sheetin .18s ease-out; }
+  @keyframes sheetin { from { opacity: 0; transform: translate(-50%, 10px); } }
+  .sheethead { position: relative; min-height: 96px; display: flex; align-items: flex-end; padding: 14px 16px; border-bottom: 1px solid var(--line); overflow: hidden; }
+  .sheetscope { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; }
+  .sheethead::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, color-mix(in srgb, var(--panel) 85%, transparent) 75%); }
+  .sheetti { position: relative; z-index: 1; display: grid; gap: 2px; } .sheetx { z-index: 1; } .sheetti b { font: 700 24px/1 var(--display); letter-spacing: .06em; } .sheetti span { color: var(--dim); font-size: 14px; }
+  .sheetx { all: unset; position: absolute; right: 8px; top: 6px; cursor: pointer; font: 26px/1 var(--mono); color: var(--fg); padding: 6px 10px; }
+  .sheetbody { padding: 12px; display: grid; gap: 8px; }
+  .fnrow { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 34px minmax(0, 1fr) 16px; gap: 12px; align-items: center; padding: 12px; border: var(--border) solid var(--line); background: var(--field); }
+  .fnrow:hover, .fnrow:focus-visible { border-color: var(--accent); } .fnrow[aria-current="true"] { border-color: var(--hud); }
+  .fnrow .fk { font: 700 13px/1 var(--mono); background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .fnrow strong { display: block; font-size: 15px; } .fnrow p { margin: 2px 0 0; color: var(--dim); font-size: 13.5px; line-height: 1.4; } .fnrow .fg { color: var(--dim); font-size: 18px; }
+  .fnrow em { font: 10px/1 var(--mono); font-style: normal; color: var(--hud); border: 1px solid var(--hud); padding: 2px 5px; margin-left: 6px; vertical-align: 2px; }
+  .conncard { border: var(--border) solid var(--line); padding: 12px; display: grid; gap: 10px; background: color-mix(in srgb, var(--accent) 6%, var(--field)); }
+  .conncard .cst { display: flex; align-items: center; gap: 8px; font: 13px/1.3 var(--mono); }
+  .conncard .cacts { display: flex; flex-wrap: wrap; gap: 6px; } .conncard .btn { min-height: 38px; padding: 6px 12px; font-size: 13px; }
+  #devchip { cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+  @media (max-width: 640px) {
+    .spaces { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px);
+      border-top: var(--border) solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .spbtn { padding: 8px 2px 7px; } .spbtn i { display: none; } .spbtn b { font-size: 9.5px; letter-spacing: .04em; }
+    .heatscope { display: none; }
+    header.top { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); }
+    .sheet { left: 0; right: 0; bottom: 0; top: auto; transform: none; width: auto; max-height: 82vh; border-width: 2px 0 0; border-top-color: var(--accent); padding-bottom: env(safe-area-inset-bottom, 0px); animation: sheetup .2s ease-out; }
+    @keyframes sheetup { from { transform: translateY(30px); opacity: 0; } }
+  }
+  .field, .srcgrid > * { min-width: 0; } .field select, .field input { max-width: 100%; min-width: 0; }
+  /* ---- the audio editor */
+  .aed { display: grid; gap: 10px; outline: none; }
+  .aedtools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .aedbtn { all: unset; cursor: pointer; font: 12px/1 var(--mono); border: var(--border) solid var(--line); background: var(--field); color: var(--fg); padding: 10px 11px; min-height: 18px; }
+  .aedbtn:hover { border-color: var(--accent); } .aedbtn:first-child { background: var(--hud); color: #000; border-color: var(--hud); }
+  .aedbpm { width: 64px; background: var(--field); color: var(--fg); border: var(--border) solid var(--line); padding: 8px; font: 14px var(--mono); }
+  .aeddim { color: var(--dim); font-size: 13px; } .aedempty { padding: 26px 8px; text-align: center; border: 1px dashed var(--line); }
+  .aedscroll { overflow-x: auto; border: var(--border) solid var(--line); background: #08080e; -webkit-overflow-scrolling: touch; }
+  .aedgrid { position: relative; }
+  .aedruler { position: relative; height: 22px; border-bottom: 1px solid var(--line); cursor: text; } .aedruler span { position: absolute; top: 4px; font: 10px var(--mono); color: var(--dim); padding-left: 3px; border-left: 1px solid var(--line); height: 18px; }
+  .aedrow { display: grid; grid-template-columns: 110px auto; border-bottom: 1px solid var(--line); } .aedrow.off .aedlane { opacity: .35; }
+  .aedhead { position: sticky; left: 0; z-index: 3; background: var(--panel); border-right: 1px solid var(--line); padding: 6px 8px; display: grid; gap: 4px; box-shadow: inset 3px 0 var(--c); }
+  .aedhead b { font: 600 12px/1.2 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .aedhead input { width: 100%; accent-color: var(--accent); }
+  .aedms { display: flex; gap: 4px; } .aedms button { all: unset; cursor: pointer; font: 11px var(--mono); border: 1px solid var(--line); padding: 2px 7px; color: var(--dim); }
+  .aedms button[aria-pressed="true"] { background: var(--hud); color: #000; border-color: var(--hud); }
+  .aedlane { position: relative; height: 72px; } .aedlane i.beat, .aedlane i.bar { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff08; pointer-events: none; } .aedlane i.bar { background: #ffffff18; }
+  .aedclip { position: absolute; top: 6px; bottom: 6px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 16%, #0b0b13); cursor: grab; overflow: hidden; touch-action: none; }
+  .aedclip.sel { outline: 2px solid #fff; outline-offset: -1px; } .aedclip canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .aedclip span { position: absolute; left: 6px; top: 2px; font: 10px var(--mono); color: #000; background: color-mix(in srgb, var(--c) 80%, #fff); padding: 0 4px; pointer-events: none; }
+  .aedclip .trim { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 2; } .aedclip .trim.l { left: 0; } .aedclip .trim.r { right: 0; }
+  .aedclip .trim:hover { background: #fff3; }
+  .aedclip .fin, .aedclip .fout { position: absolute; top: 0; bottom: 0; pointer-events: none; } .aedclip .fin { left: 0; background: linear-gradient(90deg, #000a, transparent); } .aedclip .fout { right: 0; background: linear-gradient(270deg, #000a, transparent); }
+  .aedph { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--hud); box-shadow: 0 0 10px var(--hud); pointer-events: none; z-index: 4; }
+  .aedinsp { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; } .aedclipn { grid-column: 1 / -1; margin: 0; font: 12px var(--mono); color: var(--dim); }
+  .aedk { background: var(--field); border: var(--border) solid var(--line); padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 4px; font: 12px var(--mono); color: var(--dim); }
+  .aedk b { color: var(--fg); } .aedk input { grid-column: 1 / -1; accent-color: var(--accent); }
+  .aedfoot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .aedclock { font: 600 20px var(--mono); color: var(--hud); margin-right: auto; }
+  .aedstat { margin: 0; min-height: 1.3em; color: var(--dim); font: 13px var(--mono); }
+  @media (max-width: 640px) { .aedrow { grid-template-columns: 84px auto; } .aedhead input { display: none; } }
+  .aedtools { position: sticky; top: 0; z-index: 5; background: var(--panel); padding: 8px; margin: -8px -8px 0; border-bottom: 1px solid var(--line); }
+  .aedbtn.aedrec { color: #ff4a5a; border-color: #ff4a5a; background: none; font-size: 14px; } .aedbtn.aedrec.on { background: #ff4a5a; color: #000; animation: recblink 1s steps(2) infinite; }
+  @keyframes recblink { 50% { opacity: .55; } }
+  .aedbtn[aria-pressed="true"] { border-color: var(--hud); color: var(--hud); }
+  .aedtools .aedbtn:nth-child(2) { background: var(--hud); color: #000; border-color: var(--hud); } .aedbtn:first-child { background: none; }
+  .aedclk { display: grid; margin-right: auto; } .aedbars { font: 700 22px/1 var(--mono); color: var(--fg); letter-spacing: .04em; } .aedclk .aedclock { font-size: 13px; margin: 0; color: var(--hud); }
+  .aedclip.midi { background: color-mix(in srgb, var(--c) 10%, #07130e); }
+  @media (prefers-reduced-motion: reduce) { .aedbtn.aedrec.on { animation: none; } }
+  .aedloop { position: absolute; top: 0; height: 22px; background: color-mix(in srgb, var(--hud) 28%, transparent); border-left: 2px solid var(--hud); border-right: 2px solid var(--hud); pointer-events: none; z-index: 2; }
+  .aedauto { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; overflow: visible; }
+  .aedauto polyline { fill: none; stroke: #ffe14d; stroke-width: 2; } .aedauto circle { fill: #ffe14d; stroke: #000; stroke-width: 1.5; pointer-events: auto; cursor: grab; }
+  .aed.automode .aedclip { pointer-events: none; opacity: .75; } .aed.automode .aedlane { cursor: crosshair; }
+  .aedmixer { display: flex; gap: 6px; overflow-x: auto; padding: 8px; border: var(--border) solid var(--line); background: #08080e; }
+  .aedstrip { flex: 0 0 92px; display: grid; align-content: start; gap: 6px; justify-items: center; padding: 8px 6px; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); font: 11px var(--mono); }
+  .aedstrip b { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .aedstrip.master { border-top-color: #ffe14d; }
+  .aedmeter { width: 14px; height: 120px; background: #000; border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .aedmeter i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, #5ee6a0, #ffe14d 70%, #ff4a5a); transition: height .06s; } .aedmeter i.clip { box-shadow: 0 -3px 0 #ff4a5a; }
+  .aedfader { width: 100px; transform: rotate(-90deg); margin: 44px 0; accent-color: var(--accent); }
+  .aedstrip input[type=range]:not(.aedfader) { width: 72px; accent-color: var(--accent); }
+  /* ---- the emulator's own bar: record, a song to stems or to audio, export, the editor; the heat palette */
+  .emubar { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin: 0 0 12px; }
+  .hb { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; align-content: center; padding: 6px 12px; min-height: 46px; flex: 0 0 auto; white-space: nowrap;
+    border: 2px solid transparent; background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--heat) border-box; color: var(--fg); }
+  .hb i { grid-row: 1 / 3; font-style: normal; font-size: 20px; background: var(--heat); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hb b { font: 700 12px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; } .hb small { font: 11px var(--mono); color: var(--dim); }
+  .hb:hover, .hb:focus-visible { background: linear-gradient(color-mix(in srgb, var(--accent) 18%, var(--panel)), color-mix(in srgb, var(--accent) 18%, var(--panel))) padding-box, var(--heat) border-box; }
+  .hb:disabled, .hb[aria-disabled="true"] { opacity: .45; cursor: default; }
+  .hb.rec i { color: #ff4a5a; background: none; } .hb.rec.on { background: #ff4a5a; color: #000; border-color: #ff4a5a; } .hb.rec.on i, .hb.rec.on small { color: #000; }
+  .hb.sel { grid-template-columns: auto; cursor: default; } .hb.sel span { font: 10px var(--mono); color: var(--dim); letter-spacing: .1em; } .hb.sel select { width: auto; background: var(--field); color: var(--fg); border: 1px solid var(--line); padding: 2px 4px; font: 13px var(--mono); }
+  .ebstat { flex: 1 1 100%; margin: 0; min-height: 1.2em; font: 13px var(--mono); color: var(--dim); }
+  @media (max-width: 640px) { .hb { padding: 6px 10px; min-height: 44px; } .hb b { font-size: 11px; } }
+  .pegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .pek { background: var(--field); border: var(--border) solid var(--line); padding: 8px 10px; display: grid; gap: 4px; }
+  .pek label { font: 12px/1.2 var(--mono); color: var(--dim); display: flex; justify-content: space-between; gap: 6px; }
+  .pek label b { color: var(--fg); font-weight: 600; white-space: nowrap; }
+  .pek input[type=range] { width: 100%; accent-color: var(--accent); } .pek select { width: 100%; background: var(--panel); color: var(--fg); border: var(--border) solid var(--line); padding: 5px; }
+  .pek.chg { border-color: var(--hud); }
+  .pegrp { font: 12px/1 var(--display); color: var(--hud); margin: 14px 0 6px; letter-spacing: .06em; }
+  .wtframes { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 8px 0; }
+  .wtframes canvas { width: 100%; aspect-ratio: 1; background: var(--field); border-radius: var(--radius-s); cursor: pointer; }
+  .wtframes canvas.on { outline: 2px solid var(--accent); }
+  .wtsweep { width: 100%; height: auto; background: var(--field); border-radius: var(--radius-s); }
+  .wtsend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+  .wtsend input { width: 10ch; text-transform: uppercase; font-family: var(--mono); }
+  @media (max-width: 560px) { .wtframes { grid-template-columns: repeat(4, 1fr); } }
+  .lrwhere { margin: 0; font-family: var(--mono); font-size: 13px; color: var(--fg); background: var(--field); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 0 var(--radius-s) var(--radius-s) 0; }
+  .lrnav { justify-content: space-between; }
+  .lrlive .row { margin-bottom: 14px; }
+  .lvbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 16px; align-items: start; }
+  @media (max-width: 820px) { .lvbody { grid-template-columns: minmax(0, 1fr); } }
+  .lvcard { display: flex; flex-direction: column; gap: 10px; }
+  .lvcard h2 { margin: 0; font-size: clamp(30px, 5vw, 52px); }
+  .lvline { margin: 0; font-family: var(--mono); font-size: 13px; color: var(--accent); }
+  .lvval { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  .lvmeter { height: 10px; border-radius: 5px; background: var(--field); border: var(--border) solid var(--line); overflow: hidden; }
+  .lvmeter i { display: block; height: 100%; width: 0; background: var(--heat); transition: width .08s; }
+  .lvval b { font-family: var(--mono); font-size: 20px; min-width: 70px; text-align: right; }
+  .lvhow { margin: 0; color: var(--dim); max-width: 64ch; }
+  .lvlog { margin: 0; padding: 0 0 0 4px; list-style: none; font-size: 13px; color: var(--dim); max-height: 60vh; overflow: auto; }
+  .lvlog li { margin: 4px 0; }
+  .lvlog b { color: var(--fg); font-family: var(--mono); }
+  .lrisec { margin: 0 0 22px; }
+  .lrisec h2 { margin: 0 0 4px; }
+  .lrisec p { margin: 0 0 10px; max-width: 70ch; }
+  .lrigrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+  .lritile { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: var(--radius-s); border: var(--border) solid var(--line); background: var(--panel); }
+  .lritile:hover, .lritile:focus-visible { border-color: var(--accent); }
+  .lritile canvas { width: 100%; aspect-ratio: 16 / 9; display: block; border-radius: var(--radius-s); background: var(--field); margin-bottom: 4px; }
+  .lritile b { font-family: var(--display); font-weight: 400; font-size: 13px; letter-spacing: .02em; }
+  .lritile span { font-size: 12px; color: var(--dim); }
+  @media (max-width: 820px) {
+    .lrbody { grid-template-columns: minmax(0, 1fr); }
+    .lritems { flex-direction: row; overflow-x: auto; max-height: none; position: static; padding-bottom: 4px; }
+    .lritems button { flex: none; max-width: 200px; }
+    .lrstage { aspect-ratio: 4 / 3; }
+  }
+  /* the quick tour: the page dimmed but for the part it shows (a hole of box-shadow), a card beside it */
+  .tourbtn { all: unset; cursor: pointer; width: 30px; height: 30px; border-radius: 50%; border: var(--border) solid var(--line); display: grid; place-items: center; font-weight: 600; color: var(--dim); }
+  .tourbtn:hover, .tourbtn:focus-visible { color: var(--fg); border-color: var(--accent); }
+  .tour { position: fixed; inset: 0; z-index: 200; }
+  .tourhole { position: fixed; border-radius: var(--radius-s); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .72); border: 2px solid var(--accent); transition: all .25s ease; pointer-events: none; }
+  .tourcard { position: fixed; width: min(380px, calc(100vw - 32px)); background: var(--panel); color: var(--fg); border: var(--border) solid var(--accent); border-radius: var(--radius); padding: 16px 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); transition: top .25s ease, left .25s ease; }
+  .tourcard h2 { margin: 2px 0 8px; font-size: 20px; }
+  .tourcard p { margin: 0 0 8px; }
+  .tourstep { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: .08em; }
+  .tourhow { color: var(--dim); font-size: 14px; }
+  .tourdots { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0 12px; }
+  .tourdots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .tourdots i.on { background: var(--accent); }
+  .tourcard .row { display: flex; gap: 8px; align-items: center; }
+  .tourcard .btn { min-height: 36px; padding: 7px 14px; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .tourhole, .tourcard { transition: none; } }
+  /* rescue: numbered steps (done: ticked), the board's wiring drawn, the LED's colours */
+  .badge.warn { font-family: var(--mono, monospace); font-size: 12px; padding: 6px 10px; border-radius: 999px; border: var(--border) solid var(--accent); color: var(--accent); white-space: nowrap; }
+  .rsfirst { border-color: var(--accent); margin-bottom: 16px; }
+  .rsfirst p { margin: 6px 0 10px; color: var(--dim); }
+  .rsteps { list-style: none; padding: 0; margin: 0 0 16px; display: flex; flex-direction: column; gap: 14px; }
+  .rstep h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .rstep .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 15px; flex: none; }
+  .rstep.done .num { background: var(--field); color: var(--accent); border: var(--border) solid var(--accent); }
+  .rstep .need, .rstep .sub { margin: 0; padding-left: 20px; color: var(--fg); }
+  .rstep .need li, .rstep .sub li { margin: 5px 0; }
+  .rstep h3 { margin: 16px 0 8px; font-size: 15px; }
+  .seg { display: inline-flex; flex-wrap: wrap; border: var(--border) solid var(--line); border-radius: var(--radius-s); overflow: hidden; margin-bottom: 12px; }
+  .seg button { all: unset; cursor: pointer; padding: 9px 14px; font-size: 14px; color: var(--dim); }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+  .wiring { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: center; }
+  @media (max-width: 760px) { .wiring { grid-template-columns: minmax(0, 1fr); } }
+  .wire svg { width: 100%; height: auto; display: block; }
+  .rsst { margin: 8px 0 0; font-family: var(--mono, monospace); font-size: 13px; color: var(--dim); }
+  .rsst.ok { color: var(--accent); }
+  .rsst.err { color: var(--fg); background: var(--field); border-left: 3px solid var(--accent); padding: 6px 10px; }
+  .leds { display: grid; gap: 8px; }
+  .led { display: grid; grid-template-columns: 22px minmax(0, 180px) minmax(0, 1fr); gap: 10px; align-items: center; font-size: 14px; }
+  @media (max-width: 600px) { .led { grid-template-columns: 22px minmax(0, 1fr); } .led span:last-child { grid-column: 2; color: var(--dim); } }
+  .led i { width: 16px; height: 16px; border-radius: 50%; display: block; box-shadow: 0 0 10px var(--c); background: var(--c); }
+  .led i.blink { animation: rsblink 1s steps(2, start) infinite; }
+  .led i.fast { animation: rsblink .3s steps(2, start) infinite; }
+  .led i.alt { animation: rsalt .8s steps(2, start) infinite; }
+  @keyframes rsblink { to { opacity: .15; } }
+  @keyframes rsalt { 50% { background: var(--c2); box-shadow: 0 0 10px var(--c2); } }
+  @media (prefers-reduced-motion: reduce) { .led i { animation: none !important; } }
+  .led b { font-weight: 600; }
+  /* the manuals: a card each (the interactive manual first and wide), a cheat sheet's picture opens large */
+  .docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+  .doc { display: flex; flex-direction: column; gap: 10px; }
+  .doc.wide { grid-column: 1 / -1; }
+  .doc .pic { aspect-ratio: 16 / 9; border-radius: var(--radius-s); border: var(--border) solid var(--line); background: var(--field); overflow: hidden; }
+  .doc.wide .pic { aspect-ratio: 23 / 10; max-height: 460px; width: 100%; }
+  .doc.wide .pic img { object-fit: contain; }
+  .doc .pic button { all: unset; display: block; width: 100%; height: 100%; cursor: zoom-in; }
+  .doc .pic img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+  .doc .pic.glyph { display: grid; place-items: center; padding: 0 16px; text-align: center; font-family: var(--display, inherit); font-size: clamp(16px, 2.4vw, 26px); color: var(--dim); letter-spacing: .04em; }
+  .doc.wide .pic.glyph { aspect-ratio: 5 / 1; }
+  .doc h2 { margin: 0; }
+  .doc p { margin: 0; color: var(--dim); font-size: 14px; }
+  .doc .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .doc .links .btn { min-height: 36px; padding: 7px 12px; font-size: 13px; }
+  .doc .soon { font-family: var(--mono, monospace); font-size: 12px; color: var(--dim); border: var(--border) dashed var(--line); border-radius: var(--radius-s); padding: 7px 12px; }
+  .port .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .state { font: 12px/1 var(--mono); padding: 5px 8px; border-radius: 999px; border: var(--border) solid var(--line); color: var(--dim); }
+  .state.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+  .state.soon { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
+  :root[data-skin="byte"] .state { border-radius: var(--radius-s); font-size: 16px; }
+  .port p { margin: 0; color: var(--dim); font-size: 14px; }
+  .port ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
+  .port .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+  .port .links .btn { min-height: 36px; padding: 7px 12px; font-size: 13px; }
+  .port .links .na { opacity: .5; pointer-events: none; }
+  .emuctl { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  /* the emulator full screen: the browser's own where it has one, else the frame over the whole page (iPhone) */
+  #emubox { position: relative; border: 0; background: transparent; overflow: visible; }   /* the panel on the page itself, no box around it */
+  #emubox iframe { background: transparent; }
+  #emubox:fullscreen, #emubox.max { background: var(--bg); }
+  #emubox .emufs { position: absolute; top: 6px; right: 6px; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--line);
+    background: var(--bg); color: var(--fg); font: 700 18px/1 var(--display); cursor: pointer; display: grid; place-items: center; }
+  #emubox .emufs:hover { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  #emubox.max .emufs, #emubox:fullscreen .emufs { display: none; }
+  .vpills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+  .vpills[hidden] { display: none; }
+  .vpills button, .vpills .vmore select { font: 800 12px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; padding: 8px 13px; border-radius: 999px;
+    border: 1.5px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .vpills button[aria-pressed="true"], .vpills .vmore select.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .vpills .vmore select { appearance: none; -webkit-appearance: none; padding-right: 26px; max-width: 230px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 13px top 50%, right 8px top 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  .vpills .vmore select option { color: #111; background: #fff; text-transform: none; }
+  #emubox .emuexit { display: none; position: absolute; bottom: 10px; right: 10px; z-index: 2; opacity: .85; }
+  #emubox.max { position: fixed; inset: 0; z-index: 100; border: 0; border-radius: 0; background: var(--bg); }
+  #emubox.max .emuexit, #emubox:fullscreen .emuexit { display: inline-flex; }
+  #emubox.max iframe, #emubox:fullscreen iframe { height: 100%; min-height: 0; }
+  .devtry iframe { height: calc(100vh - 220px); }
+
+  /* recording: the source, the transport, the lanes as a DAW's */
+  .srcgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0; }
+  .daw { position: relative; display: grid; gap: 6px; }
+  .lane { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: stretch; --lc: var(--accent); }
+  .lane.off { opacity: .35; }
+  .lhead { background: var(--field); border: var(--border) solid var(--line); border-left: 4px solid var(--lc); border-radius: var(--radius-s);
+    padding: 6px 8px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "n b" "s b" "m m"; gap: 2px 6px; align-content: center; }
+  .lname { grid-area: n; font: 600 13px/1.2 var(--mono); color: var(--lc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-skin="byte"] .lname { font: 18px/1 var(--mono); }
+  .lsub { grid-area: s; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lbtns { grid-area: b; display: flex; gap: 4px; align-items: center; }
+  .lbtns button { width: 26px; height: 26px; padding: 0; border-radius: 6px; border: var(--border) solid var(--line); background: var(--panel); color: var(--dim);
+    font: 600 11px/1 var(--mono); cursor: pointer; }
+  .lbtns button[aria-pressed="true"]:first-child { background: var(--warn); color: #000; border-color: var(--warn); }
+  .lbtns button[aria-pressed="true"]:last-child { background: var(--ok); color: #000; border-color: var(--ok); }
+  .lmeter { grid-area: m; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; margin-top: 4px; }
+  .lmeter i { display: block; height: 100%; width: 0; background: var(--lc); transition: width .08s linear; }
+  .lwave { width: 100%; height: 56px; display: block; background: var(--field); border: var(--border) solid var(--line); border-radius: var(--radius-s); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); pointer-events: none; box-shadow: 0 0 8px var(--fg); }
+  #recgo.recording { background: var(--bad); border-color: var(--bad); color: #fff; }
+  @media (max-width: 640px) { .lane { grid-template-columns: 104px minmax(0, 1fr); } .lsub { display: none; } }
+  /* recording */
+  .meter { height: 10px; border-radius: 5px; background: var(--field); border: var(--border) solid var(--line); overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--heat); transition: width .08s linear; }
+  .clock { font: 32px/1 var(--mono); letter-spacing: .04em; }
+  #recgo.recording { background: var(--bad); border-color: var(--bad); color: #fff; }
+  #recgo.recording::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { #recgo.recording::before { animation: none; } }
+  :root[data-skin="byte"] .clock { font-size: 42px; color: var(--accent-2); }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  label.field { display: grid; gap: 6px; font-size: 13px; color: var(--dim); }
+  label.field select { background: var(--field); border: var(--border) solid var(--line); border-radius: var(--radius-s); padding: 9px 10px; color: var(--fg); }
+  .takes { display: grid; gap: 8px; margin-top: 12px; }
+  .take { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; background: var(--field);
+    border: var(--border) solid var(--line); border-radius: var(--radius-s); font-size: 14px; }
+  .take .name { flex: 1 1 160px; font-family: var(--mono); }
+  footer { max-width: 1180px; margin: 0 auto; padding: 0 16px 40px; color: var(--dim); font-size: 12px; }
+  @media (max-height: 520px) { header.top { position: static; } }   /* (a phone held sideways: the screen gets the height) */
+  @media (max-width: 640px) {
+    .bar { gap: 8px 10px; }
+    .card { padding: 16px; }
+    .framebox iframe { height: calc(100vh - 240px); }
+  }
+
+  /* ---- HUD (the JIANT visuals' look, on both skins): a blueprint grid and scanlines behind, cards framed by corner
+     brackets, labels as data tags, buttons with cut corners, the deep blue of the readouts ---- */
+  :root[data-skin="fm"] { --bg: #03030c; --panel: #070818; --field: #05061a; --line: rgba(120,140,255,.22); --frame: #5d7bff; --hud: #e9f25a; }
+  :root[data-skin="byte"] { --hud: #ffb21a; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(93,123,255,.06) 0 1px, transparent 1px 48px), repeating-linear-gradient(90deg, rgba(93,123,255,.06) 0 1px, transparent 1px 48px); }
+  body::after { content: ""; position: fixed; inset: 0; z-index: 30; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.09) 0 1px, transparent 1px 3px); }
+  .card { border-radius: 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, var(--frame)), var(--panel)); }
+  .card::before, .card::after { content: ""; position: absolute; width: 14px; height: 14px; pointer-events: none; border: 0 solid var(--hud); }
+  .card::before { left: -1px; top: -1px; border-left-width: 2px; border-top-width: 2px; }
+  .card::after { right: -1px; bottom: -1px; border-right-width: 2px; border-bottom-width: 2px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; color: var(--hud); }
+  .eyebrow::before { content: ""; width: 8px; height: 8px; background: var(--hud); box-shadow: 0 0 8px var(--hud); }
+  :root[data-skin="fm"] .btn { border-radius: 0; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); letter-spacing: .04em; }
+  :root[data-skin="fm"] .btn:not(.ghost) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  :root[data-skin="fm"] .btn.ghost { background: rgba(93,123,255,.06); }
+  .btn:not(:disabled):hover { box-shadow: 0 0 0 1px var(--hud) inset, 0 0 18px color-mix(in srgb, var(--hud) 35%, transparent); }
+  h1 { text-shadow: 0 0 28px color-mix(in srgb, var(--frame) 45%, transparent); }
+  header.top { background: color-mix(in srgb, var(--bg) 82%, transparent); }
+  .seg { border-radius: 0; }
+
+  /* ==== OVERPRINT (JIANT EAR's references, kept in JIANT BIO's dark): flat colour fields that add where they cross,
+     frames out of register, a blurred colour field behind a fine grid, stacked wave lines, soft paper grain ==== */
+  :root:not([data-skin="byte"]) { --bg: #08080a; --panel: #111114; --field: #0c0c0f; --fg: #f2ecdc; --dim: #a8a293; --line: rgba(242,236,220,.14);
+    --accent: #b9a2ff; --on-accent: #111; --frame: #5cc8ff; --hud: #ffd21a; --radius: 22px; --radius-s: 14px;
+    --heat: linear-gradient(90deg, #1f3cff, #b9a2ff 25%, #ff8fd8 50%, #ff3d2e 75%, #ffd21a); }
+  /* the grain, over everything (both skins), never in the way */
+  body::after { content: ""; position: fixed; inset: 0; z-index: 9998; pointer-events: none; opacity: .08; mix-blend-mode: overlay;
+    background: var(--grain, none) 0 0 / 160px 160px; animation: grain .9s steps(4) infinite; }
+  @keyframes grain { 0% { background-position: 0 0; } 25% { background-position: -53px 37px; } 50% { background-position: 71px -19px; } 75% { background-position: -23px -61px; } 100% { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { body::after { animation: none; } }
+  /* the backdrop: no horizon; two colour fields, blurred, adding, behind a fine grid */
+  :root:not([data-skin="byte"]) .backdrop::after { content: none; }
+  :root:not([data-skin="byte"]) .backdrop { background:
+      repeating-linear-gradient(90deg, rgba(242,236,220,.035) 0 1px, transparent 1px 96px),
+      repeating-linear-gradient(0deg, rgba(242,236,220,.035) 0 1px, transparent 1px 96px); }
+  :root:not([data-skin="byte"]) .backdrop::before { content: ""; position: absolute; inset: 0; opacity: .2;
+    background: radial-gradient(38% 34% at 18% 22%, #1f3cff, transparent), radial-gradient(34% 38% at 84% 70%, #ff3d2e, transparent),
+                radial-gradient(28% 26% at 60% 18%, #ff8fd8, transparent); }
+  /* the bar: flat; the views as pills; the firmware and target as pills */
+  :root:not([data-skin="byte"]) header.top { background: color-mix(in srgb, #08080a 90%, transparent); }
+  :root:not([data-skin="byte"]) .brand .fw { background: none; color: var(--e-yel); -webkit-text-fill-color: currentColor; }
+  :root:not([data-skin="byte"]) nav.views { gap: 4px; padding: 6px 12px; }
+  :root:not([data-skin="byte"]) nav.views button { border: 0; border-radius: 999px; padding: 7px 13px; font: 800 13px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+  :root:not([data-skin="byte"]) nav.views button[aria-current="page"] { background: var(--e-cream); color: #111; }
+  :root:not([data-skin="byte"]) nav.views .navradio { color: var(--e-red); }
+  :root:not([data-skin="byte"]) nav.views .navradio[aria-current="page"] { background: var(--e-red); color: #111; }
+  :root:not([data-skin="byte"]) .seg { border: 2px solid var(--e-cream); border-radius: 999px; }
+  :root:not([data-skin="byte"]) .seg button { font: 800 12px/1 var(--display); text-transform: uppercase; padding: 8px 13px; color: var(--e-cream); }
+  :root:not([data-skin="byte"]) .seg button[aria-pressed="true"] { background: var(--e-cream); color: #111; }
+  /* type: titles cream, out of register (a cobalt and a red print slipping under) */
+  :root:not([data-skin="byte"]) h1 { color: var(--e-cream); text-shadow: -.045em .02em 0 rgba(31,60,255,.75), .04em -.015em 0 rgba(255,61,46,.6); }
+  :root:not([data-skin="byte"]) .hero h1 .fw { text-shadow: -.045em .02em 0 rgba(31,60,255,.7), .04em -.015em 0 rgba(255,61,46,.55); }
+  :root:not([data-skin="byte"]) .eyebrow { color: var(--e-yel); }
+  /* cards: flat fields; on hover their frame slips out of register in two colours */
+  :root:not([data-skin="byte"]) .card, :root:not([data-skin="byte"]) .pathcard, :root:not([data-skin="byte"]) .tool, :root:not([data-skin="byte"]) .fwcard { border-color: transparent; background: var(--panel); }
+  :root:not([data-skin="byte"]) .pathcard, :root:not([data-skin="byte"]) .fwcard, :root:not([data-skin="byte"]) .news { isolation: isolate; transition: box-shadow .25s; }
+  :root:not([data-skin="byte"]) .pathcard:hover, :root:not([data-skin="byte"]) .fwcard:hover, :root:not([data-skin="byte"]) .tool:hover {
+    border-color: transparent; box-shadow: -5px 4px 0 -1px #1f3cff, 5px -4px 0 -1px #ff3d2e, 0 0 0 2px var(--e-cream); }
+  :root:not([data-skin="byte"]) .news { border-left: 0; background: linear-gradient(90deg, rgba(31,60,255,.22), rgba(255,61,46,.12)); }
+  :root:not([data-skin="byte"]) .pathcard .eyebrow::before, :root:not([data-skin="byte"]) .news .eyebrow::before { background: var(--e-pink); }
+  :root:not([data-skin="byte"]) .pathcard:nth-child(2) .eyebrow::before { background: var(--e-sky); } :root:not([data-skin="byte"]) .pathcard:nth-child(3) .eyebrow::before { background: var(--e-green); }
+  :root:not([data-skin="byte"]) .btn { border-width: 2px; }
+  :root:not([data-skin="byte"]) .btn:not(.ghost) { background: var(--e-cream); border-color: var(--e-cream); color: #111; }
+  :root:not([data-skin="byte"]) .btn:not(.ghost):hover { background: var(--e-yel); border-color: var(--e-yel); }
+  :root:not([data-skin="byte"]) .btn.ghost { border-color: rgba(242,236,220,.45); }
+  :root:not([data-skin="byte"]) .btn.ghost:hover { border-color: var(--e-cream); }
+  :root:not([data-skin="byte"]) select, :root:not([data-skin="byte"]) input[type=text], :root:not([data-skin="byte"]) input[type=number] { border-radius: 12px; }
+  :root:not([data-skin="byte"]) input[type=range], :root:not([data-skin="byte"]) input[type=checkbox] { accent-color: var(--e-red); }
+  :root:not([data-skin="byte"]) .num { background: var(--e-cream); color: #111; border: 0; font-weight: 900; }
+  :root:not([data-skin="byte"]) .step.now .num { background: var(--e-red); }
+  /* the hero: three colour fields crossing over the world, adding where they meet; stacked wave lines at its foot */
+  .ovp { display: none; position: absolute; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: screen; opacity: .5; }
+  .ovp i { position: absolute; display: block; mix-blend-mode: screen; }
+  .ovp i:nth-child(1) { left: 58%; top: -10%; width: 15%; height: 120%; background: #1f3cff; animation: ovpa 18s ease-in-out infinite alternate; }
+  .ovp i:nth-child(2) { left: 40%; top: 34%; width: 70%; height: 18%; background: #ff3d2e; animation: ovpb 23s ease-in-out infinite alternate; }
+  .ovp i:nth-child(3) { left: 64%; top: 10%; width: 32%; height: 54%; background: #17b26a; clip-path: polygon(0 0, 100% 50%, 0 100%); animation: ovpc 29s ease-in-out infinite alternate; }
+  @keyframes ovpa { to { transform: translateX(-30%); } } @keyframes ovpb { to { transform: translate(-12%, 40%); } } @keyframes ovpc { to { transform: translate(-20%, 15%) rotate(-8deg); } }
+  :root[data-skin="byte"] .ovp { display: none; }
+  @media (max-width: 640px) { .ovp { opacity: .38; } .ovp i:nth-child(1) { left: 66%; width: 22%; } }
+  @media (prefers-reduced-motion: reduce) { .ovp i, .backdrop::before { animation: none !important; } }
+  /* the HUD's leftovers off in BIO: no brackets, no cut corners, no glow, no scan lines */
+  :root:not([data-skin="byte"]) .card::before, :root:not([data-skin="byte"]) .card::after { content: none; }
+  :root:not([data-skin="byte"]) .card { background: var(--panel); border-radius: var(--radius); }
+  :root:not([data-skin="byte"]) body::before { content: none; }
+  :root:not([data-skin="byte"]) .btn { clip-path: none; border-radius: 999px; letter-spacing: .01em; }
+  :root:not([data-skin="byte"]) .btn.ghost { background: transparent; }
+  :root:not([data-skin="byte"]) .btn:not(:disabled):hover { box-shadow: -3px 2px 0 0 #1f3cff, 3px -2px 0 0 #ff3d2e; }
+  :root:not([data-skin="byte"]) .eyebrow::before { box-shadow: none; }
+  /* ==== OVERPRINT, the rest of the UI: no gradients on controls, no square cut buttons; flat colours, pills, balls ==== */
+  :root:not([data-skin="byte"]) .rule { height: 14px; max-width: 120px; border-radius: 0; background:
+      radial-gradient(circle 6px at 7px 7px, #ffd21a 98%, transparent) 0 0 / 20px 14px repeat-x; }
+  :root:not([data-skin="byte"]) .fwcard.fm h3 { background: none; color: var(--e-cream); -webkit-text-fill-color: currentColor; }
+  :root:not([data-skin="byte"]) .fwcard.fm::after { background: linear-gradient(90deg, #ffd21a 0 16.6%, #ff3d2e 0 33.3%, #ff8fd8 0 50%, #17b26a 0 66.6%, #5cc8ff 0 83.3%, #b9a2ff 0); border-radius: 0; height: 4px; }
+  :root:not([data-skin="byte"]) .fwcard .tag { color: var(--e-sky); font-family: var(--mono); }
+  :root:not([data-skin="byte"]) .fnrow .fk { background: none; color: var(--e-yel); -webkit-text-fill-color: currentColor; }
+  :root:not([data-skin="byte"]) .spbtn[aria-pressed="true"]::after { background: var(--e-yel); }
+  :root:not([data-skin="byte"]) .meter i, :root:not([data-skin="byte"]) .lvmeter i { background: var(--e-green); }
+  :root:not([data-skin="byte"]) .aedmeter i { background: var(--e-green); }
+  :root:not([data-skin="byte"]) .pj .tag { border-radius: 999px; padding: 4px 9px; border-color: var(--e-yel); color: var(--e-yel); }
+  /* the emulator's bar: pills, the icon a flat ball of colour, the frame slipping on hover */
+  :root:not([data-skin="byte"]) .hb { border-radius: 999px; padding: 6px 18px 6px 8px; background: var(--panel); border: 2px solid rgba(242,236,220,.22); }
+  :root:not([data-skin="byte"]) .hb i { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; background: var(--hc, var(--e-sky)); color: #111; -webkit-text-fill-color: currentColor; }
+  :root:not([data-skin="byte"]) .hb:nth-child(6n+1) { --hc: #ff3d2e; } :root:not([data-skin="byte"]) .hb:nth-child(6n+2) { --hc: #ffd21a; } :root:not([data-skin="byte"]) .hb:nth-child(6n+3) { --hc: #ff8fd8; }
+  :root:not([data-skin="byte"]) .hb:nth-child(6n+4) { --hc: #17b26a; } :root:not([data-skin="byte"]) .hb:nth-child(6n+5) { --hc: #5cc8ff; } :root:not([data-skin="byte"]) .hb:nth-child(6n) { --hc: #b9a2ff; }
+  :root:not([data-skin="byte"]) .hb.rec i { background: #ff3d2e; color: #111; }
+  :root:not([data-skin="byte"]) .hb:hover, :root:not([data-skin="byte"]) .hb:focus-visible { background: var(--panel); border-color: var(--e-cream); }
+  :root:not([data-skin="byte"]) .hb.rec.on { background: #ff3d2e; border-color: #ff3d2e; } :root:not([data-skin="byte"]) .hb.rec.on i { background: #111; color: #ff3d2e; }
+  :root:not([data-skin="byte"]) .hb.sel { border-radius: 22px; padding: 6px 14px; } :root:not([data-skin="byte"]) .hb.sel select { border-radius: 10px; }
+  /* small tool buttons: pills */
+  :root:not([data-skin="byte"]) .connacts button, :root:not([data-skin="byte"]) .aedbtn { border-radius: 999px; font: 800 11px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; border: 1.5px solid rgba(242,236,220,.28); background: transparent; }
+  :root:not([data-skin="byte"]) .connacts button { padding: 6px 12px; } :root:not([data-skin="byte"]) .aedbtn { padding: 9px 12px; }
+  :root:not([data-skin="byte"]) .connacts button:hover, :root:not([data-skin="byte"]) .aedbtn:hover { border-color: var(--e-cream); color: var(--e-cream); }
+  :root:not([data-skin="byte"]) .aedtools .aedbtn:nth-child(2) { background: var(--e-yel); border-color: var(--e-yel); color: #111; }
+  :root:not([data-skin="byte"]) .aedtools { background: var(--panel); border-radius: 22px 22px 0 0; }
+  :root:not([data-skin="byte"]) .lbtns button { border-radius: 50%; }
+  :root:not([data-skin="byte"]) .chip { border-color: rgba(242,236,220,.22); }
+  /* radio: flat type, rings in flat colour, no glow */
+  :root:not([data-skin="byte"]) .rdstage { background: #08080a; border: 0; }
+  :root:not([data-skin="byte"]) .rdnow { color: var(--e-yel); text-shadow: -.04em .02em 0 rgba(31,60,255,.8), .04em -.02em 0 rgba(255,61,46,.6); }
+  :root:not([data-skin="byte"]) .rdbig { --c: var(--e-yel); } :root:not([data-skin="byte"]) .rdbig.down { --c: var(--e-red); } :root:not([data-skin="byte"]) .rdbig.sound { --c: var(--e-sky); } :root:not([data-skin="byte"]) .rdbig.skip { --c: var(--e-lilac); }
+  :root:not([data-skin="byte"]) .rdbig .ico { filter: none; stroke-width: 2.2; }
+  :root:not([data-skin="byte"]) .rdbig { background: radial-gradient(circle, color-mix(in srgb, var(--c) 16%, #08080a) 60%, transparent 62%); }
+  :root:not([data-skin="byte"]) .rdfwtag { border-radius: 999px; padding: 3px 9px; }
+  :root:not([data-skin="byte"]) .rdchip[aria-pressed="true"] { background: var(--e-cream); border-color: var(--e-cream); color: #111; }
+  :root:not([data-skin="byte"]) .lrtag { color: var(--e-yel); }
+  .wavelines { display: block; width: 100%; height: 64px; margin: 6px 0 18px; }
+  :root[data-skin="byte"] .wavelines path { stroke: #ff7a1a; }
+
+  /* ==== JIANT EAR: its own look in Studio, as its site and its screens: cream paper, ink, the fat round type, flat colour
+     that multiplies where it crosses (light ground), pills and balls; the boot's cobalt ==== */
+  :root[data-skin="ear"] { --bg: #f2ecdc; --panel: #fff8e6; --field: #fffdf4; --fg: #111111; --dim: #6f6a5f; --line: rgba(17,17,17,.16);
+    --accent: #ff3d2e; --accent-2: #1f3cff; --on-accent: #111; --frame: #1f3cff; --hud: #ff3d2e; --ok: #17b26a; --warn: #ffb21a; --bad: #ff3d2e;
+    --display: "Inter EAR", "Arial Black", system-ui, sans-serif; --body: "Inter EAR", system-ui, sans-serif; --mono: ui-monospace, Menlo, monospace;
+    --radius: 22px; --radius-s: 14px; --border: 0px; }
+  :root[data-skin="ear"] html, html[data-skin="ear"] { color-scheme: light; }
+  :root[data-skin="ear"] body { font-weight: 700; }
+  :root[data-skin="ear"] body::after { mix-blend-mode: multiply; opacity: .07; }
+  :root[data-skin="ear"] .backdrop { background: repeating-linear-gradient(90deg, rgba(17,17,17,.04) 0 1px, transparent 1px 96px), repeating-linear-gradient(0deg, rgba(17,17,17,.04) 0 1px, transparent 1px 96px); }
+  :root[data-skin="ear"] .backdrop::before { mix-blend-mode: multiply; opacity: .16; background:
+      radial-gradient(34% 30% at 16% 24%, #5cc8ff, transparent), radial-gradient(30% 34% at 86% 72%, #ff8fd8, transparent), radial-gradient(24% 22% at 60% 16%, #ffd21a, transparent); }
+  :root[data-skin="ear"] header.top { background: color-mix(in srgb, #f2ecdc 92%, transparent); border-bottom: 2px solid #111; }
+  :root[data-skin="ear"] .brand .fw { color: #1f3cff; }
+  :root[data-skin="ear"] nav.views button { color: #6f6a5f; }
+  :root[data-skin="ear"] nav.views button:hover { color: #111; }
+  :root[data-skin="ear"] nav.views button[aria-current="page"] { background: #111; color: #f2ecdc; }
+  :root[data-skin="ear"] nav.views .navradio { color: #ff3d2e; } :root[data-skin="ear"] nav.views .navradio[aria-current="page"] { background: #ff3d2e; color: #111; }
+  :root[data-skin="ear"] nav.views .navgrp { color: #1f3cff; }
+  :root[data-skin="ear"] .navarrow.l { background: linear-gradient(90deg, #f2ecdc 55%, transparent); } :root[data-skin="ear"] .navarrow.r { background: linear-gradient(270deg, #f2ecdc 55%, transparent); }
+  :root[data-skin="ear"] .seg { border-color: #111; } :root[data-skin="ear"] .seg button { color: #111; }
+  :root[data-skin="ear"] .seg button[aria-pressed="true"] { background: #111; color: #f2ecdc; }
+  :root[data-skin="ear"] .chip { border-color: rgba(17,17,17,.25); }
+  :root[data-skin="ear"] h1 { color: #111; text-shadow: -.04em .02em 0 rgba(92,200,255,.9), .035em -.015em 0 rgba(255,143,216,.85); }
+  :root[data-skin="ear"] .eyebrow { color: #1f3cff; } :root[data-skin="ear"] .eyebrow::before { background: #ff3d2e; }
+  :root[data-skin="ear"] .btn:not(.ghost) { background: #111; border-color: #111; color: #f2ecdc; }
+  :root[data-skin="ear"] .btn:not(.ghost):hover { background: #ff3d2e; border-color: #ff3d2e; color: #111; }
+  :root[data-skin="ear"] .btn.ghost { border-color: #111; color: #111; }
+  :root[data-skin="ear"] .btn:not(:disabled):hover { box-shadow: -3px 2px 0 0 #5cc8ff, 3px -2px 0 0 #ff8fd8; }
+  :root[data-skin="ear"] .card, :root[data-skin="ear"] .pathcard, :root[data-skin="ear"] .tool, :root[data-skin="ear"] .fwcard { background: #fff8e6; color: #111; }
+  :root[data-skin="ear"] .pathcard:hover, :root[data-skin="ear"] .fwcard:hover, :root[data-skin="ear"] .tool:hover { box-shadow: -5px 4px 0 -1px #5cc8ff, 5px -4px 0 -1px #ff8fd8, 0 0 0 2px #111; }
+  :root[data-skin="ear"] .news { background: #ffd21a; color: #111; } :root[data-skin="ear"] .news p { color: rgba(17,17,17,.75); }
+  :root[data-skin="ear"] .num { background: #111; color: #f2ecdc; } :root[data-skin="ear"] .step.now .num { background: #ff3d2e; color: #111; }
+  :root[data-skin="ear"] .hb { background: #fff8e6; border-color: rgba(17,17,17,.25); color: #111; }
+  :root[data-skin="ear"] .hb:hover { background: #fff8e6; border-color: #111; }
+  :root[data-skin="ear"] .connacts button, :root[data-skin="ear"] .aedbtn { border-color: rgba(17,17,17,.3); color: #111; }
+  :root[data-skin="ear"] .connacts button:hover, :root[data-skin="ear"] .aedbtn:hover { border-color: #111; color: #111; }
+  :root[data-skin="ear"] select, :root[data-skin="ear"] input[type=text], :root[data-skin="ear"] input[type=number] { background: #fffdf4; color: #111; border: 2px solid #111; }
+  /* the hero on cream: the shapes multiply; the veil to paper */
+  :root[data-skin="ear"] .hero { background: #f2ecdc; }
+  :root[data-skin="ear"] .heroveil { background: linear-gradient(180deg, rgba(242,236,220,0) 0%, rgba(242,236,220,0) 46%, rgba(242,236,220,.8) 78%, #f2ecdc 100%); }
+  :root[data-skin="ear"] .hero h1 .fw { color: #1f3cff; text-shadow: -.04em .02em 0 rgba(255,210,26,.9), .035em -.015em 0 rgba(255,143,216,.8); }
+  :root[data-skin="ear"] .hero .whisper { color: #111; }
+  :root[data-skin="ear"] .hero .lead { color: rgba(17,17,17,.75); }
+  :root[data-skin="ear"] .hero .herocta .btn.ghost { border-color: #111; color: #111; }
+  :root[data-skin="ear"] .herocue { background: linear-gradient(#111, transparent); }
+  :root[data-skin="ear"] .feat { color: #111; border-color: rgba(17,17,17,.3); background: rgba(255,248,230,.7); }
+  :root[data-skin="ear"] .wavelines path { stroke: #1f3cff; }
+  .fwcard.ear h3 { color: #1f3cff; }
+  .fwcard.ear::after { content: ""; position: absolute; left: 18px; right: 18px; bottom: 14px; height: 4px; background: linear-gradient(90deg, #ffd21a 0 16.6%, #ff3d2e 0 33.3%, #ff8fd8 0 50%, #17b26a 0 66.6%, #5cc8ff 0 83.3%, #b9a2ff 0); }
+
+  /* ==== (EAR beta16) grains on the home, the idea, the sample manager ==== */
+  /* the hero on its ground (earHero): the type in ink on red and green, in paper on black */
+  :root[data-skin="ear"] .hero { background: #ff3d2e; }
+  :root[data-skin="ear"] .hero[data-ground="light"] h1 { color: #f2ecdc; text-shadow: -.045em .02em 0 rgba(255,61,46,.9), .04em -.015em 0 rgba(59,108,255,.8); }
+  :root[data-skin="ear"] .hero[data-ground="light"] .whisper, :root[data-skin="ear"] .hero[data-ground="light"] .eyebrow { color: #f2ecdc; }
+  :root[data-skin="ear"] .hero h1 .fw { color: #ffd21a; text-shadow: -.045em .02em 0 #141210, .04em -.015em 0 rgba(255,143,216,.85); }
+  :root[data-skin="ear"] .hero[data-ground="dark"] .eyebrow { color: #141210; }
+  :root[data-skin="ear"] .hero .lead { color: inherit; } :root[data-skin="ear"] .hero[data-ground="light"] .lead { color: #e8e0cc; }
+  :root[data-skin="ear"] .hero[data-ground="dark"] .lead { color: #141210; font-weight: 500; }
+  :root[data-skin="ear"] .hero[data-ground="light"] .herocta .btn:not(.ghost) { background: #f2ecdc; border-color: #f2ecdc; color: #141210; }
+  :root[data-skin="ear"] .hero[data-ground="light"] .herocta .btn.ghost { border-color: #f2ecdc; color: #f2ecdc; }
+  :root[data-skin="ear"] .heroveil { background: linear-gradient(180deg, transparent 0%, transparent 82%, var(--bg) 100%); }
+  :root[data-skin="ear"] .hero[data-ground="dark"] .herocta .btn:not(.ghost) { background: #141210; border-color: #141210; color: #f2ecdc; }
+  :root[data-skin="ear"] .hero[data-ground="dark"] .herocta .btn:not(.ghost):hover { background: #ffd21a; border-color: #ffd21a; color: #141210; }
+  /* the idea (EAR's home): three verbs */
+  .idea { margin: 18px 0 6px; padding: 22px; } .idea h3 { margin: 6px 0 8px; font: 900 clamp(22px, 3.4vw, 34px)/1.05 var(--display); text-transform: uppercase; }
+  .idea p { max-width: 760px; } .verbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0 6px; }
+  .verb { position: relative; padding: 16px 16px 16px 76px; border-radius: 18px; background: var(--panel); min-height: 92px; isolation: isolate; }
+  .verb::before, .verb::after { content: ""; position: absolute; left: 14px; top: 16px; width: 46px; height: 46px; border-radius: 50%; mix-blend-mode: multiply; }
+  .verb::before { background: var(--c1); } .verb::after { background: var(--c2); transform: translate(10px, 8px); }
+  /* on EAR's paper the idea is a black window full of confetti (the inks as specks, as grains) */
+  :root[data-skin="ear"] .card.idea { background: #141210; color: #f2ecdc; position: relative; overflow: hidden; isolation: isolate; }
+  :root[data-skin="ear"] .idea::before { content: ""; position: absolute; inset: 0; width: auto; height: auto; border: 0; z-index: -1; opacity: .9; background:
+      radial-gradient(circle at 8% 12%, #ffd21a 0 3px, transparent 4px), radial-gradient(circle at 91% 18%, #ff3d2e 0 5px, transparent 6px),
+      radial-gradient(circle at 77% 8%, #5cc8ff 0 2px, transparent 3px), radial-gradient(circle at 96% 62%, #ff8fd8 0 4px, transparent 5px),
+      radial-gradient(circle at 63% 26%, #f2ecdc 0 2px, transparent 3px), radial-gradient(circle at 84% 44%, #17b26a 0 3px, transparent 4px),
+      radial-gradient(circle at 52% 6%, #3b6cff 0 4px, transparent 5px), radial-gradient(circle at 98% 90%, #ffd21a 0 2px, transparent 3px),
+      radial-gradient(circle at 71% 92%, #f2ecdc 0 3px, transparent 4px), radial-gradient(circle at 40% 96%, #ff3d2e 0 2px, transparent 3px); }
+  :root[data-skin="ear"] .idea::after { content: ""; position: absolute; right: -60px; top: -80px; bottom: auto; width: 260px; height: 260px; border: 0; border-radius: 50%; z-index: -1;
+      background: repeating-conic-gradient(#ffd21a 0 4deg, transparent 4deg 13deg, #ff8fd8 13deg 16deg, transparent 16deg 25deg, #5cc8ff 25deg 28deg, transparent 28deg 36deg);
+      -webkit-mask: radial-gradient(circle, transparent 38%, #000 40%, #000 70%, transparent 72%); mask: radial-gradient(circle, transparent 38%, #000 40%, #000 70%, transparent 72%); opacity: .8; }
+  :root[data-skin="ear"] .idea h3 { color: #f2ecdc; text-shadow: -.04em .02em 0 #ff3d2e, .04em -.015em 0 #3b6cff; } :root[data-skin="ear"] .idea p { color: #d9d1bd; }
+  :root[data-skin="ear"] .idea .eyebrow { color: #ffd21a; }
+  :root[data-skin="ear"] .idea .verb { background: #221f1a; } :root[data-skin="ear"] .idea .verb::before, :root[data-skin="ear"] .idea .verb::after { mix-blend-mode: screen; }
+  :root[data-skin="ear"] .idea .verb span { color: #b8af9a; }
+  :root[data-skin="ear"] .idea .btn:not(.ghost) { background: #ffd21a; border-color: #ffd21a; color: #141210; }
+  :root[data-skin="ear"] .idea .btn.ghost { border-color: rgba(242,236,220,.5); color: #f2ecdc; }
+  .verb b { display: block; font: 900 18px/1.1 var(--display); text-transform: uppercase; } .verb span { color: var(--dim); font-size: 13.5px; }
+  /* the sample manager */
+  .smpmeters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 8px 0 14px; }
+  .smpmeter { font: 12px/1.3 var(--mono); color: var(--dim); } .smpmeter .bar { height: 10px; border-radius: 99px; background: var(--field); overflow: hidden; margin-top: 5px; }
+  .smpmeter .bar i { display: block; height: 100%; background: var(--c, var(--accent)); border-radius: 99px; transition: width .3s; }
+  .smpkit { margin: 18px 0 8px; display: flex; align-items: baseline; gap: 10px; } .smpkit h2 { margin: 0; } .smpkit span { color: var(--dim); font-size: 13px; }
+  .smpgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .smplib { margin-top: 26px; }
+  .libtabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .libtabs button { font: 800 12px/1 var(--display); padding: 7px 11px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  .libtabs button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .liblist { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px; }
+  .librow { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 12px; padding: 6px 8px; cursor: grab; }
+  .librow .lp { width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--e-yel, #ffd21a); color: #111; font-size: 13px; cursor: pointer; flex: none; }
+  .librow .lp.hot { background: var(--e-red, #ff3d2e); color: #fff; }
+  .librow .ln { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  .librow .ld { color: var(--dim); font-size: 12px; flex: none; }
+  .librow .lg, .librow .ls { font-size: 12px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: inherit; padding: 4px 8px; flex: none; }
+  .smpslot { position: relative; background: var(--panel); border-radius: 18px; padding: 12px 12px 10px; border: 2px solid transparent; isolation: isolate; overflow: hidden; }
+  .smpslot.drop { border-color: var(--fg); box-shadow: -4px 3px 0 0 var(--c), 4px -3px 0 0 var(--fg); }
+  .smpslot .sn { display: flex; align-items: center; gap: 8px; font: 900 15px/1 var(--display); text-transform: uppercase; }
+  .smpslot .sn i { width: 26px; height: 26px; border-radius: 50%; background: var(--c); display: grid; place-items: center; font: 800 11px/1 var(--mono); font-style: normal; color: #141210; flex: none; }
+  .smpslot .st { margin-left: auto; font: 600 10px/1 var(--mono); letter-spacing: .08em; padding: 4px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--dim); }
+  .smpslot .st.ram { background: var(--e-yel); color: #141210; border-color: transparent; } .smpslot .st.saved { background: #141210; color: #f2ecdc; border-color: transparent; }
+  :root:not([data-skin="ear"]) .smpslot .st.saved { background: var(--e-cream); color: #111; }
+  .smpslot canvas { display: block; width: 100%; height: 54px; margin: 10px 0 6px; border-radius: 10px; background: var(--field); cursor: pointer; }
+  .smpslot .meta { font: 11px/1.3 var(--mono); color: var(--dim); }
+  .smpslot .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .smpslot .acts button { font: 700 11px/1 var(--mono); padding: 6px 9px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--fg); cursor: pointer; }
+  .smpslot .acts button:hover:not(:disabled) { border-color: var(--fg); } .smpslot .acts button:disabled { opacity: .4; cursor: default; }
+  .smpslot .acts button.hot { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .smpslot .prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c); width: 0; transition: width .1s; }
+  .smpopts { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 6px 0 4px; font-size: 13px; color: var(--dim); }
+  .smpopts select { margin-left: 6px; }
+  /* flat: no veil over the world (the owner: everything flat, no shadows) */
+  .heroveil, :root[data-skin="ear"] .heroveil { display: none; }
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<header class="top">
+  <div class="bar">
+    <a class="brand" href="#home" data-go="home" aria-label="JIANT Studio">JIANT <span class="fw" id="brandfw">FM</span> <small>studio</small></a>
+    <canvas class="heatscope" id="heatscope" width="480" height="40" aria-hidden="true"></canvas>
+    <div class="viewsrow" id="viewsrow"><button class="navarrow l" id="navl" type="button" aria-label="←" tabindex="-1">‹</button>
+    <nav class="views" aria-label="Studio">
+      <button data-go="radio" data-t="vRadio" class="navradio"></button>
+      <button data-go="home" data-t="vHome"></button>
+      <span class="navgrp" data-t="gPlay"></span>
+      <button data-go="emu" data-t="vEmu"></button>
+      <button data-go="screen" data-t="vScreen"></button>
+      <button data-go="rec" data-t="vRec"></button>
+      <button data-go="ed" data-t="vEd"></button>
+      <button data-go="vis" data-t="vVis"></button>
+      <span class="navgrp" data-t="gMake"></span>
+      <button data-go="editor" data-t="vEditor"></button>
+      <button data-go="pe" data-t="vPe"></button>
+      <button data-go="proj" data-t="vProj"></button>
+      <button data-go="wt" data-t="vWt"></button>
+      <button data-go="smp" data-t="vSmp"></button>
+      <span class="navgrp" data-t="gLearn"></span>
+      <button data-go="learn" data-t="vLearn"></button>
+      <button data-go="docs" data-t="vDocs"></button>
+      <span class="navgrp" data-t="gDevice"></span>
+      <button data-go="install" data-t="vInstall"></button>
+      <button data-go="an" data-t="vAn"></button>
+      <button data-go="rescue" data-t="vRescue"></button>
+      <button data-go="ports" data-t="vPorts"></button>
+    </nav><button class="navarrow r" id="navr" type="button" aria-label="→" tabindex="-1">›</button></div>
+    <div class="controls">
+      <span class="seg" role="group" aria-label="Firmware" id="fwseg">
+        <button data-fw="fm" aria-pressed="true">FM</button><button data-fw="byte" aria-pressed="false">BYTE</button><button data-fw="ear" aria-pressed="false">EAR</button>
+      </span>
+      <span class="seg" role="group" id="targetseg" data-t-label="target">
+        <button data-target="fm1" aria-pressed="true" data-t="tFm1"></button><button data-target="emu" aria-pressed="false" data-t="tEmu"></button>
+      </span>
+      <span class="chip" id="devchip" role="status"><span class="dot" id="devdot"></span><span id="devtext"></span></span>
+      <button class="lang" id="lang"></button>
+      <button class="tourbtn" id="tourbtn" type="button" data-t-label="tourOpen">?</button>
+    </div>
+  </div>
+</header>
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheett" hidden>
+  <div class="sheethead"><canvas class="sheetscope" id="sheetscope" width="900" height="120" aria-hidden="true"></canvas>
+    <div class="sheetti"><b id="sheett"></b><span id="sheets"></span></div><button class="sheetx" id="sheetx" type="button" aria-label="×">×</button></div>
+  <div class="sheetbody" id="sheetbody"></div>
+</div>
+<div class="connbar" id="connbar" role="status"><span class="dot" id="conndot"></span><span id="conntext"></span><span class="connacts" id="connacts"></span></div>
+
+<main>
+  <!-- ======================================================================================= home -->
+  <section class="view" id="v-home">
+    <div class="hero" id="hero">
+      <canvas id="herocv" aria-hidden="true"></canvas><div class="ovp" aria-hidden="true"><i></i><i></i><i></i></div><div class="heroveil" aria-hidden="true"></div>
+      <div class="herotxt">
+        <p class="eyebrow" data-t="eyebrow"></p>
+        <h1>JIANT <span class="fw" id="herofw">FM</span></h1>
+        <div class="balls" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="whisper" id="herowhisper"></p>
+        <p class="lead" id="herolead"></p>
+        <div class="row herocta"><button class="btn" type="button" data-go="radio" data-t="heroEnter"></button><button class="btn ghost" type="button" data-path="fm1" data-t="heroInstall"></button></div>
+        <div class="feats" id="feats"></div>
+      </div>
+      <span class="herocue" aria-hidden="true"></span>
+    </div>
+    <svg class="wavelines" id="wavelines" viewBox="0 0 600 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="card news" id="homenews" role="note">
+      <span class="eyebrow" data-t="newsE"></span>
+      <h3 data-t="newsT"></h3>
+      <p data-t="newsP"></p>
+      <div class="row"><a class="btn" href="smk37/index.html" data-t="newsSmk"></a><a class="btn ghost" href="https://github.com/juanjiant-bit/JIANT/releases" target="_blank" rel="noopener" data-t="newsMpc"></a><a class="btn ghost" href="https://github.com/juanjiant-bit/JIANT/releases/tag/ports-live-V10.8.92-live1" target="_blank" rel="noopener" data-t="newsLive"></a><button class="btn ghost" type="button" data-go="ports" data-t="newsMore"></button></div>
+    </div>
+    <div class="card idea" id="earidea" hidden>
+      <span class="eyebrow" data-t="ideaE"></span>
+      <h3 data-t="ideaT"></h3>
+      <p data-t="ideaP"></p>
+      <div class="verbs">
+        <div class="verb" style="--c1:#ff8fd8;--c2:#5cc8ff"><b data-t="ideaV1"></b><span data-t="ideaV1T"></span></div>
+        <div class="verb" style="--c1:#ffd21a;--c2:#ff3d2e"><b data-t="ideaV2"></b><span data-t="ideaV2T"></span></div>
+        <div class="verb" style="--c1:#17b26a;--c2:#b9a2ff"><b data-t="ideaV3"></b><span data-t="ideaV3T"></span></div>
+      </div>
+      <div class="row"><button class="btn" type="button" data-go="smp" data-t="ideaSmp"></button><button class="btn ghost" type="button" data-go="emu" data-t="earEmu"></button><a class="btn ghost" href="ear/guia/" data-t="ideaGuide"></a></div>
+    </div>
+    <figure class="homevideo" id="homevideo" hidden>
+      <div class="vidpick" id="vidpick" role="group" data-t-label="vidPick"><button type="button" data-vid="fm">JIANT FM</button><button type="button" data-vid="byte">JIANT BYTE</button><button type="button" data-vid="ear">JIANT EAR</button><button type="button" data-vid="studio">JIANT STUDIO</button></div>
+      <video id="hvid" controls playsinline preload="metadata"></video>
+      <figcaption id="hvidcap"></figcaption>
+    </figure>
+    <div class="paths">
+      <button class="pathcard" type="button" data-path="fm1"><span class="eyebrow" data-t="pathFm1E"></span><h3 data-t="pathFm1"></h3><p data-t="pathFm1T"></p></button>
+      <button class="pathcard" type="button" data-go="radio"><span class="eyebrow" data-t="pathTryE"></span><h3 data-t="pathTry"></h3><p data-t="pathTryT"></p></button>
+      <button class="pathcard" type="button" data-go="learn"><span class="eyebrow" data-t="pathLearnE"></span><h3 data-t="pathLearn"></h3><p data-t="pathLearnT"></p></button>
+    </div>
+    <div class="chips"><span class="chip" data-t="needBrowser"></span><span class="chip" data-t="needCable"></span><span class="chip" data-t="needPhone"></span></div>
+    <p><a class="btn ghost" id="sitelink" href="../"></a></p>
+    <div class="steps">
+      <div class="card step now" id="step1">
+        <div class="num">1</div>
+        <div>
+          <h2 data-t="s1Title"></h2>
+          <p data-t="s1Text"></p>
+          <div class="row"><button class="btn" id="find" data-t="find"></button><button class="btn ghost" id="forget" data-t="forget" hidden></button></div>
+          <div class="result" id="findres" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="card step" id="step2">
+        <div class="num">2</div>
+        <div>
+          <h2 data-t="s2Title"></h2>
+          <p data-t="s2Text"></p>
+          <div class="fwcards">
+            <button class="fwcard fm" data-install="fm" aria-pressed="false"><span class="tag">FM-1</span><h3>JIANT FM</h3><p data-t="fmPitch"></p></button>
+            <button class="fwcard byte" data-install="byte" aria-pressed="false"><span class="tag">FM-1</span><h3>JIANT BYTE</h3><p data-t="bytePitch"></p></button>
+            <button class="fwcard ear" data-install="ear" aria-pressed="false"><span class="tag">FM-1</span><h3>JIANT EAR</h3><p data-t="earPitch"></p></button>
+          </div>
+        </div>
+      </div>
+      <div class="card step" id="step3">
+        <div class="num">3</div>
+        <div>
+          <h2 data-t="s3Title"></h2>
+          <p data-t="s3Text"></p>
+          <div class="tools">
+            <button class="tool" data-go="editor"><b data-t="vEditor"></b><span data-t="toolEditor"></span></button>
+            <button class="tool" data-go="screen"><b data-t="vScreen"></b><span data-t="toolScreen"></span></button>
+            <button class="tool" data-go="emu"><b data-t="vEmu"></b><span data-t="toolEmu"></span></button>
+            <button class="tool" data-go="rec"><b data-t="vRec"></b><span data-t="toolRec"></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top: 28px">
+      <details class="help"><summary data-t="hSafeQ"></summary><p data-t="hSafeA"></p></details>
+      <details class="help"><summary data-t="hStopQ"></summary><p data-t="hStopA"></p></details>
+      <details class="help"><summary data-t="hDeadQ"></summary><p data-t="hDeadA"></p></details>
+      <details class="help"><summary data-t="hPhoneQ"></summary><p data-t="hPhoneA"></p></details>
+    </div>
+  </section>
+
+  <!-- ======================================================================================= install -->
+  <section class="view" id="v-install" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vInstall"></p><h1 id="insttitle"></h1></div>
+      <span class="seg" role="group" aria-label="Firmware"><button data-fw="fm" aria-pressed="true">JIANT FM</button><button data-fw="byte" aria-pressed="false">JIANT BYTE</button><button data-fw="ear" aria-pressed="false">JIANT EAR</button></span></div>
+    <p class="note safe" data-t="instSafe"></p>
+    <div class="framebox"><iframe id="f-install" title="Installer" loading="lazy"></iframe></div>
+  </section>
+
+  <!-- ======================================================================================= editor -->
+  <section class="view" id="v-editor" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vEditor"></p><h1 id="edtitle"></h1></div><span class="stat" id="edtarget"></span></div>
+    <p class="note" id="ednote" hidden></p>
+    <div class="framebox"><iframe id="f-editor" title="Editor" loading="lazy"></iframe></div>
+  </section>
+
+  <!-- ======================================================================================= screen -->
+  <section class="view" id="v-screen" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vScreen"></p><h1 data-t="scrTitle"></h1></div></div>
+    <div class="screen-wrap">
+      <div class="stage" id="stage">
+        <canvas id="scr" width="240" height="240" aria-label=""></canvas>
+        <div class="wait" id="scrwait"></div>
+        <div class="fsbar" id="fsbar"><button id="fssharp" data-t="scrSharp"></button><button id="fsexit" data-t="scrExitFull"></button></div>
+      </div>
+      <div class="side">
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <button class="btn" id="scrgo" data-t="scrStart"></button>
+            <button class="btn ghost" id="scrfull" data-t="scrFull"></button>
+          </div>
+          <div class="row"><button class="btn ghost" id="scrsharp" aria-pressed="true" data-t="scrSharp"></button></div>
+          <p class="stat" id="scrstat" role="status" aria-live="polite"></p>
+          <p class="small dim" id="scrhelp"></p>
+        </div>
+        <div class="card small dim" data-t="scrOrient"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================================= ports -->
+  <!-- ======================================================================================= projects and backups -->
+  <!-- ======================================================================================= project editor -->
+  <section class="view" id="v-pe" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vPe"></p><h1 data-t="peTitle"></h1></div></div>
+    <p class="lead" data-t="peLead"></p>
+    <div class="card pebar">
+      <div class="peproj"><input id="pename" maxlength="40" aria-label="Project name"><span class="tag" id="petags"></span></div>
+      <div class="emuctl"><button class="btn ghost" id="peimport" type="button" data-t="peImport"></button><input id="pefile" type="file" accept=".b1t3,.jfm,.json,application/json" hidden>
+        <button class="btn" id="peexport" type="button" data-t="peExport"></button><button class="btn" id="pesend" type="button" data-t="peSend"></button><button class="btn ghost" id="pefetch" type="button" data-t="peFetch"></button></div>
+      <p class="projstat" id="pestat" role="status"></p><div class="bkprog" id="peprog" hidden><i id="pebar"></i></div>
+    </div>
+    <nav class="lrsec petabs" id="petabs" aria-label="tabs"></nav>
+    <div class="card" id="pebody"></div>
+  </section>
+
+  <!-- ======================================================================================= projects -->
+  <section class="view" id="v-proj" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vProj"></p><h1 data-t="projTitle"></h1></div>
+      <div class="emuctl"><button class="btn" id="bkgo" type="button" data-t="bkNow"></button><button class="btn ghost" id="bkimport" type="button" data-t="bkImport"></button><input id="bkfile" type="file" accept=".json,application/json" hidden></div></div>
+    <p class="lead" data-t="projLead"></p>
+    <p class="projstat" id="projstat" role="status"></p>
+    <div class="bkprog" id="bkprog" hidden><i id="bkbar"></i></div>
+    <div class="card" id="pjcard">
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="pjTitle"></h2><p class="dim" id="pjhelp"></p></div><button class="btn ghost" id="pjread" type="button" data-t="pjRead"></button></div>
+      <p class="projstat" id="pjstat" role="status"></p>
+      <div class="pjgrid" id="pjgrid"></div><input id="pjfile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="card">
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="bkLibTitle"></h2><p class="dim" data-t="bkLibHelp"></p></div>
+        <label class="chk"><input type="checkbox" id="bkdl" checked> <span data-t="bkAlsoFile"></span></label></div>
+      <div class="bklist" id="bklist"></div>
+    </div>
+    <details class="card pjmore"><summary data-t="pjMore"></summary>
+    <div class="card" id="cvcard">
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="cvTitle"></h2><p class="dim" data-t="cvHelp"></p></div>
+        <div class="emuctl"><button class="btn" id="cvgo" type="button" data-t="cvDevice"></button><button class="btn ghost" id="cvfilebtn" type="button" data-t="cvFile"></button><input id="cvfile" type="file" accept=".json,application/json" hidden></div></div>
+      <p class="projstat" id="cvstat" role="status"></p>
+    </div>
+    <div class="card">
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="slotsTitle"></h2><p class="dim" id="slotshelp"></p></div><button class="btn ghost" id="slotsread" type="button" data-t="slotsRead"></button></div>
+      <div class="slots" id="slots"></div>
+    </div>
+    </details>
+  </section>
+
+  <!-- ======================================================================================= wavetables (BYTE) -->
+  <section class="view" id="v-wt" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vWt"></p><h1 data-t="wtTitle"></h1></div>
+      <div class="emuctl"><button class="btn" id="wtfilebtn" type="button" data-t="wtFile"></button><input id="wtfile" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg" hidden>
+        <button class="btn ghost" id="wtmic" type="button" data-t="wtMic"></button></div></div>
+    <p class="lead" data-t="wtLead"></p>
+    <p class="projstat" id="wtstat" role="status"></p>
+    <div class="card" id="wtcard" hidden>
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="wtFrames"></h2><p class="dim" data-t="wtFramesHelp"></p></div>
+        <div class="emuctl"><button class="btn ghost" id="wtplay" type="button" data-t="wtPlay"></button><button class="btn ghost" id="wtwav" type="button" data-t="wtWav"></button></div></div>
+      <div class="wtframes" id="wtframes"></div>
+      <canvas class="wtsweep" id="wtsweep" width="960" height="220" aria-label="sweep"></canvas>
+    </div>
+    <div class="card" id="wtdevcard" hidden>
+      <div class="viewhead" style="margin-bottom:6px"><div><h2 data-t="wtSlots"></h2><p class="dim" id="wtslotshelp"></p></div><button class="btn ghost" id="wtread" type="button" data-t="wtReadSlots"></button></div>
+      <div class="wtsend"><label><span data-t="wtSlot"></span> <select id="wtslot"></select></label>
+        <label><span data-t="wtName"></span> <input id="wtname" maxlength="8" spellcheck="false" autocomplete="off"></label>
+        <button class="btn" id="wtsend" type="button" data-t="wtSend"></button><button class="btn ghost" id="wtload" type="button" data-t="wtLoad"></button></div>
+      <div class="bkprog" id="wtprog" hidden><i id="wtbar"></i></div>
+    </div>
+  </section>
+
+  <!-- ======================================================================================= samples (JIANT EAR) -->
+  <section class="view" id="v-smp" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vSmp"></p><h1 data-t="smpTitle"></h1></div>
+      <div class="emuctl"><button class="btn" id="smpread" type="button" data-t="smpRead"></button><button class="btn ghost" id="smpsave" type="button" data-t="smpSave"></button></div></div>
+    <p class="lead" data-t="smpLead"></p>
+    <p class="projstat" id="smpstat" role="status"></p>
+    <div id="smpbody" hidden>
+      <div class="smpmeters">
+        <div class="smpmeter"><span id="smpram"></span><div class="bar"><i id="smprambar" style="--c:var(--e-yel)"></i></div></div>
+        <div class="smpmeter"><span id="smpbank"></span><div class="bar"><i id="smpbankbar" style="--c:var(--e-pink)"></i></div></div>
+      </div>
+      <div class="smpopts"><span data-t="smpOpts"></span>
+        <label><span data-t="smpRate"></span><select id="smprate"><option value="0">44.1 kHz</option><option value="1" selected>22 kHz</option><option value="2">11 kHz</option></select></label>
+        <label><span data-t="smpFmt"></span><select id="smpfmt"><option value="1">µ-law 8 bit</option><option value="0" selected>ADPCM 4 bit</option></select></label>
+      </div>
+      <div class="smpkit"><h2>KIT A</h2><span data-t="smpKitA"></span></div>
+      <div class="smpgrid" id="smpgridA"></div>
+      <div class="smpkit"><h2>KIT B</h2><span data-t="smpKitB"></span></div>
+      <div class="smpgrid" id="smpgridB"></div>
+    </div>
+    <div class="smplib" id="smplib">
+      <div class="smpkit"><h2 data-t="libTitle"></h2></div>
+      <p class="lead" data-t="libLead"></p>
+      <p class="projstat" id="libstat" role="status"></p>
+      <div class="libtabs" id="libtabs"></div>
+      <div class="liblist" id="liblist"></div>
+    </div>
+    <input id="smpfile" type="file" accept="audio/*,.wav,.aif,.aiff,.mp3,.flac,.ogg" hidden>
+  </section>
+
+  <!-- ======================================================================================= analysis -->
+  <section class="view" id="v-an" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vAn"></p><h1 data-t="anTitle"></h1></div>
+      <div class="emuctl"><button class="btn" id="ango" type="button" data-t="anGo"></button></div></div>
+    <p class="lead" data-t="anLead"></p>
+    <div class="wtsend"><label class="chk"><input type="checkbox" id="ansteps" checked> <span data-t="anSteps"></span></label>
+      <label class="chk"><input type="checkbox" id="anaudio" checked> <span data-t="anAudio"></span></label></div>
+    <p class="dim" id="anwho"></p>
+    <p class="projstat" id="anstat" role="status"></p>
+    <div class="bkprog" id="anprog" hidden><i id="anbar"></i></div>
+    <div class="card" id="anout" hidden>
+      <div class="emuctl" style="margin-bottom:10px"><button class="btn" id="anjson" type="button" data-t="anJson"></button><button class="btn ghost" id="ancopy" type="button" data-t="anCopy"></button></div>
+      <pre class="anpre" id="anpre"></pre>
+    </div>
+  </section>
+
+  <!-- ======================================================================================= VIS (visuals) -->
+  <section class="view" id="v-vis" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vVis"></p><h1 data-t="visTitle"></h1></div>
+      <div class="emuctl"><label class="field"><span data-t="visWorld"></span><select id="visworld"></select></label><label class="field"><span data-t="visSrc"></span><select id="vissrc"></select></label><button class="btn" id="visgo" type="button"></button></div></div>
+    <p class="lead" data-t="visLead"></p>
+    <div class="visstage" id="visstage"><canvas id="viscv"></canvas><p class="visrec" id="visrec" hidden></p><button class="btn ghost visfull" id="visfull" type="button" data-t-label="scrFull" aria-label="Full screen">⛶</button></div>
+    <div class="wtsend visknobs">
+      <label>MIX <input id="vismix" type="range" min="0" max="100"></label><label>DEFORM <input id="visdef" type="range" min="0" max="100" value="50"></label>
+      <select id="vispal" hidden></select><label>REACT <input id="visreact" type="range" min="0" max="100"></label>
+      <button class="btn ghost" id="visnew" type="button" data-t="visNew"></button><span class="dim" id="visstat"></span></div>
+  </section>
+
+  <!-- ======================================================================================= radio (votes) -->
+  <section class="view" id="v-radio" hidden>
+    <div class="rdstage" id="rdstage">
+      <canvas id="rdvis" aria-hidden="true"></canvas>
+      <div class="rdtopl"><span class="eyebrow">JIANT RADIO</span><span class="rdfwtag" id="rdfwtag"></span></div>
+      <button class="btn ghost rdfull" id="rdfull" type="button" data-t-label="scrFull" aria-label="Full screen">⛶</button>
+      <div class="rdcenter" id="rdintro"><p class="rdonair"><i></i>ON AIR · 24/7 · GEN RADIO</p><h1 class="rdtune" data-t="rdTitle"></h1><p class="rdask2" data-t="rdAsk"></p><p data-t="rdLead"></p><button class="btn rdplay" id="rdgo" type="button"></button><p class="rdstat" id="rdstat" role="status"></p></div>
+      <div class="rdhud" id="rdcard" hidden>
+        <p class="rdcall" data-t="rdAskLive"></p>
+        <p class="rdnow" id="rdnow"></p><p class="rdmeta" id="rdmeta"></p>
+        <div class="rdask" id="rdask" hidden><p id="rdpartsq"></p><div class="rdparts" id="rdparts"></div><button class="btn" id="rdnext" type="button" data-t="rdNext"></button></div>
+        <div class="rdvote" id="rdvote"><button class="rdbig up" id="rdup" type="button" aria-label="+1"><svg class="ret" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="d" cx="50" cy="50" r="41"/><path d="M50 0v8M50 92v8M0 50h8M92 50h8"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4V10h3zM7 10l4-7c1.5 0 2.6 1.1 2.3 2.7L12.7 9H19c1.2 0 2.1 1.1 1.8 2.3l-1.3 6.9c-.2 1.1-1.1 1.8-2.1 1.8H7"/></svg><span>+1</span></button><button class="rdbig down" id="rddown" type="button" aria-label="−1"><svg class="ret" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="d" cx="50" cy="50" r="41"/><path d="M50 0v8M50 92v8M0 50h8M92 50h8"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(180deg)"><path d="M7 10v10H4V10h3zM7 10l4-7c1.5 0 2.6 1.1 2.3 2.7L12.7 9H19c1.2 0 2.1 1.1 1.8 2.3l-1.3 6.9c-.2 1.1-1.1 1.8-2.1 1.8H7"/></svg><span>−1</span></button><button class="rdbig sound" id="rdsound" type="button" aria-label="sound" hidden><svg class="ret" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="d" cx="50" cy="50" r="41"/><path d="M50 0v8M50 92v8M0 50h8M92 50h8"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h3l3-7 4 14 3-9 2 2h3"/></svg><span>SOUND</span></button><button class="rdbig skip" id="rdskip" type="button" aria-label="skip"><svg class="ret" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47"/><circle class="d" cx="50" cy="50" r="41"/><path d="M50 0v8M50 92v8M0 50h8M92 50h8"/></svg><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l7 6-7 6zM12 6l7 6-7 6zM21 6v12"/></svg><span>SKIP</span></button></div>
+        <div class="rdctl"><label><span data-t="rdGenre"></span> <select id="rdgenre"></select></label>
+          <label><span data-t="rdMood"></span> <input id="rdmood" type="range" min="-50" max="50" value="0"></label><span id="rdcount"></span><button class="btn ghost rdstop" id="rdundo" type="button" data-t="rdUndo" hidden></button><button class="btn ghost rdstop" id="rdstop" type="button" data-t="rdStop"></button></div>
+      </div>
+    </div>
+    <p class="dim rdpriv" data-t="rdPrivacy"></p>
+  </section>
+
+  <!-- ======================================================================================= how it works -->
+  <section class="view" id="v-learn" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vLearn"></p><h1 id="lrtitle"></h1></div></div>
+    <p class="lead" id="lrintro"></p>
+    <nav class="lrsec" id="lrsec" aria-label="sectors"></nav>
+    <p class="dim lrlead" id="lrlead"></p>
+    <div class="lrindex" id="lrindex" hidden></div>
+    <div class="lrlive" id="lrlive" hidden>
+      <div class="row"><button class="btn" type="button" id="lvgo"></button><span class="dim small" id="lvstat" role="status" aria-live="polite"></span></div>
+      <div class="lvbody">
+        <article class="card lvcard" id="lvcard" hidden>
+          <p class="lvline" id="lvline"></p>
+          <h2 id="lvtitle"></h2>
+          <div class="lvval" id="lvval"><div class="lvmeter"><i id="lvbar"></i></div><b id="lvvaltext"></b></div>
+          <p class="lrstate" id="lvwhat"></p>
+          <p class="lvhow" id="lvhow"></p>
+          <div class="lrstage" id="lvstage" hidden><canvas id="lvcanvas" aria-hidden="true"></canvas></div>
+          <a class="btn ghost" id="lvmore" hidden></a>
+        </article>
+        <ol class="lvlog" id="lvlog"></ol>
+      </div>
+    </div>
+    <div class="lrbody">
+      <div class="lritems" id="lritems" role="listbox"></div>
+      <article class="card lrcard" id="lrcard" aria-live="polite">
+        <div class="lrstage"><canvas id="lrcanvas" aria-hidden="true"></canvas></div>
+        <div class="lrhead"><h2 id="lrname"></h2><span class="lrtag" id="lrtag"></span></div>
+        <p class="lrstate" id="lrstate"></p>
+        <ul class="lrhow" id="lrhow"></ul>
+        <p class="lrwhere" id="lrwhere"></p>
+        <div class="row lrnav"><button class="btn ghost" type="button" id="lrback" data-t="lrIndex"></button><button class="btn ghost" type="button" id="lrprev">←</button><span class="dim small" id="lrpos"></span><button class="btn ghost" type="button" id="lrnext">→</button>
+          <button class="btn ghost" type="button" data-go="emu" data-t="lrTry"></button></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ======================================================================================= rescue (FM-1 Rescue) -->
+  <section class="view" id="v-rescue" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vRescue"></p><h1 data-t="rsTitle"></h1></div>
+      <span class="badge warn" data-t="rsBeta"></span></div>
+    <p class="lead" data-t="rsLead"></p>
+    <div class="card rsfirst"><b data-t="rsFirstT"></b><p data-t="rsFirst"></p><button class="btn ghost" type="button" data-go="install" data-t="rsToInstall"></button></div>
+    <ol class="rsteps" id="rsteps">
+      <li class="card rstep" data-k="need"><h2><span class="num">1</span><span data-t="rs1"></span></h2>
+        <ul class="need"><li data-t="rsNeedBoard"></li><li data-t="rsNeedUsb"></li><li data-t="rsNeedWires"></li><li data-t="rsNeedBatt"></li><li data-t="rsNeedPc"></li></ul></li>
+      <li class="card rstep" data-k="board"><h2><span class="num">2</span><span data-t="rs2"></span></h2>
+        <div class="seg" id="rsboard" role="radiogroup">
+          <button type="button" data-board="zero">RP2040-Zero</button><button type="button" data-board="xiao">XIAO RP2040</button><button type="button" data-board="pico">Raspberry Pi Pico</button></div>
+        <div class="wiring"><div id="rswire" class="wire"></div><div><p id="rswiretext"></p><p class="dim" data-t="rsCable"></p></div></div></li>
+      <li class="card rstep" data-k="fw"><h2><span class="num">3</span><span data-t="rs3"></span></h2>
+        <div class="seg" id="rsfw" role="radiogroup">
+          <button type="button" data-fwsrc="fm">JIANT FM</button><button type="button" data-fwsrc="byte">JIANT BYTE</button><button type="button" data-fwsrc="file" data-t="rsFwFile"></button></div>
+        <input type="file" id="rsfile" accept=".fwsc" hidden>
+        <p class="dim" data-t="rsFwHelp"></p><p class="rsst" id="rsfwst"></p><p class="rsst" id="rsldst"></p></li>
+      <li class="card rstep" data-k="make"><h2><span class="num">4</span><span data-t="rs4"></span></h2>
+        <p class="dim" data-t="rsMakeHelp"></p><button class="btn" type="button" id="rsmake" data-t="rsMake"></button><p class="rsst" id="rsmakest"></p></li>
+      <li class="card rstep" data-k="flash"><h2><span class="num">5</span><span data-t="rs5"></span></h2><ol class="sub" id="rsflash"></ol></li>
+      <li class="card rstep" data-k="go"><h2><span class="num">6</span><span data-t="rs6"></span></h2><ol class="sub" id="rsgo"></ol>
+        <h3 data-t="rsLedT"></h3><div class="leds" id="rsleds"></div></li>
+      <li class="card rstep" data-k="after"><h2><span class="num">7</span><span data-t="rs7"></span></h2><p data-t="rsAfter"></p>
+        <button class="btn ghost" type="button" data-go="install" data-t="rsToInstall"></button></li>
+    </ol>
+    <div class="card"><h2 data-t="rsAndroidT"></h2><p data-t="rsAndroid"></p>
+      <div class="row"><a class="btn ghost" target="_blank" rel="noopener" href="https://github.com/juanjiant-bit/JIANT/blob/main/android/rescue/LEEME.md" data-t="rsAndroidHow"></a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://github.com/juanjiant-bit/JIANT/actions/workflows/android.yml" data-t="rsAndroidApk"></a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://github.com/juanjiant-bit/JIANT/blob/main/rescue/README.md" data-t="rsMore"></a></div></div>
+    <div class="card"><h2 data-t="rsUsbT"></h2><p data-t="rsUsb"></p>
+      <div class="row"><a class="btn" href="https://juanjiant-bit.github.io/JIANT-BYTE/docs/rescue/FM1-USB-Rescue-2.0.apk" download data-t="rsUsbApk"></a>
+        <a class="btn ghost" target="_blank" rel="noopener" href="https://github.com/juanjiant-bit/JIANT-BYTE/tree/rescue-apk/android/fm1rescue" data-t="rsUsbSrc"></a></div></div>
+    <p class="dim small" data-t="rsSafe"></p>
+  </section>
+
+  <!-- ======================================================================================= manuals -->
+  <section class="view" id="v-docs" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vDocs"></p><h1 id="docstitle"></h1></div></div>
+    <p class="lead" id="docslead"></p>
+    <div class="docs" id="doclist"></div>
+    <div class="card devtry" id="mantry" hidden>
+      <div class="viewhead" style="margin-bottom:10px"><h2 id="mantrytitle"></h2><div class="emuctl"><a class="btn ghost" id="mannew" target="_blank" rel="noopener" data-t="docNewTab"></a><button class="btn ghost" id="manclose" type="button" data-t="scrExitFull"></button></div></div>
+      <div class="framebox"><iframe id="f-manual" title="Manual"></iframe></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-ports" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vPorts"></p><h1 data-t="portsTitle"></h1></div>
+      <div class="emuctl"><a class="btn" href="../docs/guide/manual.html" target="_blank" rel="noopener" data-t="portsManuals"></a><a class="btn ghost" href="../docs/guide/ports.html" target="_blank" rel="noopener" data-t="portsHow"></a></div></div>
+    <p class="lead" data-t="portsLead"></p>
+    <div class="ports" id="portlist"></div>
+    <div class="card devtry" id="devtry" hidden>
+      <div class="viewhead" style="margin-bottom:10px"><h2 id="devtrytitle"></h2><button class="btn ghost" id="devtryclose" data-t="scrExitFull"></button></div>
+      <div class="framebox"><iframe id="f-devices" title="Devices" allow="autoplay; midi; fullscreen"></iframe></div>
+    </div>
+  </section>
+
+  <dialog class="shotdlg" id="shotdlg" aria-labelledby="shotcap">
+    <img id="shotimg" alt="">
+    <div class="shotbar"><button class="btn ghost" id="shotprev" type="button" aria-label="←">←</button><p id="shotcap"></p>
+      <button class="btn ghost" id="shotnext" type="button" aria-label="→">→</button><button class="btn" id="shotclose" type="button" data-t="scrExitFull"></button></div>
+  </dialog>
+
+  <!-- ======================================================================================= emulator -->
+  <section class="view" id="v-emu" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vEmu"></p><h1 id="emutitle"></h1><div class="vpills" id="emuverbox" role="group" data-t-label="emuVer" hidden><button type="button" data-ver="" data-t="emuVerRec"></button><button type="button" data-ver="beta" id="emuvbeta" data-t="emuVerBetaS"></button><label class="vmore"><select id="emuver" data-t-label="emuVer"></select></label></div></div><div class="emuctl"><details class="emuopt" id="emuopt"><summary data-t="emuOpts"></summary><div class="emuctl"><label class="field" style="min-width:240px"><span data-t="emuMidi"></span><select id="emumidi"></select></label></div></details><button class="btn" id="emufull" type="button" data-t="scrFull"></button></div></div>
+    <div class="emubar" id="emubar">
+      <button class="hb rec" id="ebrec" type="button"><i>●</i><b data-t="ebRec"></b><small id="ebrect">00:00</small></button>
+      <label class="hb sel"><span data-t="ebSong"></span><select id="ebsong" aria-label="song"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option><option value="5">6</option><option value="live" data-t="stLive"></option></select></label>
+      <button class="hb" id="ebstems" type="button"><i>▤</i><b data-t="ebStems"></b></button>
+      <button class="hb" id="ebmix" type="button"><i>♪</i><b data-t="ebMix"></b></button>
+      <button class="hb" id="ebmidi" type="button"><i>♫</i><b data-t="ebMidi"></b></button>
+      <button class="hb" id="ebexport" type="button"><i>⇩</i><b data-t="ebExport"></b></button>
+      <button class="hb" id="ebeditor" type="button"><i>▥</i><b data-t="ebEditor"></b></button>
+      <p class="ebstat" id="ebstat" role="status"></p>
+    </div>
+    <div class="framebox" id="emubox"><button class="emufs" id="emufs" type="button" data-t-label="scrFull" title="">⛶</button><button class="btn emuexit" id="emuexit" type="button" data-t="scrExitFull"></button><iframe id="f-emu" title="Emulator" loading="lazy" allow="autoplay; midi; fullscreen"></iframe></div>
+  </section>
+
+  <!-- ======================================================================================= audio editor -->
+  <section class="view" id="v-ed" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vEd"></p><h1 data-t="edTitle"></h1></div>
+      <div class="emuctl"><select id="edtake" aria-label="take"></select><button class="btn" id="edadd" type="button" data-t="edAdd"></button>
+        <button class="btn ghost" id="edfile" type="button" data-t="edFile"></button><input id="edfilein" type="file" accept="audio/*,.wav,.mp3,.ogg,.flac" multiple hidden></div></div>
+    <p class="lead" data-t="edLead"></p>
+    <div class="card" id="aed"></div>
+  </section>
+
+  <!-- ======================================================================================= record -->
+  <section class="view" id="v-rec" hidden>
+    <div class="viewhead"><div><p class="eyebrow" data-t="vRec"></p><h1 data-t="recTitle"></h1></div></div>
+    <details class="card recguide" id="recguide" open><summary data-t="recGuideT"></summary>
+      <ol><li data-t="recG1"></li><li data-t="recG2"></li><li data-t="recG3"></li><li data-t="recG4"></li><li data-t="recG5"></li><li data-t="recG6"></li></ol></details>
+    <div class="card recsrc">
+      <div class="srcgrid">
+        <label class="field"><span data-t="recProfile"></span><select id="recprof">
+          <option value="auto" data-t="profAuto"></option><option value="master" data-t="profMaster"></option>
+          <option value="stems" data-t="profStems"></option><option value="stemsin" data-t="profStemsIn"></option></select></label>
+        <label class="field"><span data-t="recInput"></span><select id="recdev"></select></label>
+      </div>
+      <p class="small dim" id="profhelp"></p>
+      <div class="transport">
+        <button class="btn ghost" id="recmon" data-t="recMonitor"></button>
+        <button class="btn" id="recgo" data-t="recStart"></button>
+        <span class="clock" id="recclock">00:00</span>
+        <button class="btn ghost" id="recplay" data-t="recPlay" disabled></button>
+        <span class="stat" id="recstat" role="status" aria-live="polite"></span>
+      </div>
+      <p class="small dim" id="recdiag" style="font-family:var(--mono);overflow-wrap:anywhere"></p>
+      <p class="note" id="recwarn" hidden></p>
+      <div class="daw" id="daw"><p class="small dim" data-t="recDawEmpty"></p></div>
+    </div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card">
+        <h2 data-t="recMidi"></h2>
+        <p class="small dim" data-t="recMidiHelp"></p>
+        <label class="field"><span data-t="recMidiIn"></span><select id="midisrc"></select></label>
+        <p class="stat" id="midistat"></p>
+      </div>
+      <div class="card">
+        <h2 data-t="recStems"></h2>
+        <p class="small dim" data-t="recStemsHelp"></p>
+        <label class="field"><span data-t="stWhat"></span><select id="stsong">
+          <option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option>
+          <option value="4">5</option><option value="5">6</option><option value="live" data-t="stLive"></option></select></label>
+        <div class="row" style="margin-top:10px">
+          <button class="btn" id="stgo" data-t="stGo"></button>
+          <label class="btn ghost"><span data-t="stFile"></span><input type="file" id="stfile" accept=".json,application/json" hidden></label>
+        </div>
+        <p class="stat" id="ststat" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+    <h2 style="margin-top:22px" data-t="recTakes"></h2>
+    <div class="takes" id="takes"><p class="small dim" data-t="recNone"></p></div>
+  </section>
+</main>
+<!-- the quick tour: a spotlight on each part, its card beside it -->
+<div class="tour" id="tour" hidden>
+  <div class="tourhole" id="tourhole"></div>
+  <div class="tourcard" id="tourcard" role="dialog" aria-modal="true" aria-labelledby="tourtitle">
+    <p class="tourstep" id="tourstep"></p>
+    <h2 id="tourtitle"></h2>
+    <p id="tourwhat"></p>
+    <p class="tourhow" id="tourhow"></p>
+    <div class="tourdots" id="tourdots"></div>
+    <div class="row"><button class="btn ghost" type="button" id="tourskip" data-t="tourSkip"></button><span style="flex:1"></span>
+      <button class="btn ghost" type="button" id="tourprev" data-t="tourPrev"></button><button class="btn" type="button" id="tournext"></button></div>
+  </div>
+</div>
+<footer><span data-t="foot"></span> · <a href="../">JIANT FM</a> (<a href="https://github.com/juanjiant-bit/JIANT">GitHub</a>) · <a href="../../JIANT-BYTE/">JIANT BYTE</a> (<a href="https://github.com/juanjiant-bit/JIANT-BYTE">GitHub</a>) · GPL-3.0</footer>
+<script src="ear/webapp/editor/smpwav.js"></script>
+<script type="module" src="studio.js"></script>
+</body>
+</html>

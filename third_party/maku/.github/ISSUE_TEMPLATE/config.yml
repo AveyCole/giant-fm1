@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Felucca (the firmware MAKU is built on)
+    url: https://github.com/hugelton/Felucca
+    about: Bugs and ideas about Felucca itself go to its own repository.

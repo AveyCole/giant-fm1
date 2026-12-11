@@ -1,0 +1,31 @@
+# Public alternatives while voice allocation is investigated in beta.
+# (V10.8.4, the owner) the public releases before V10.7.81 kept in the installer: emulator.yml rebuilds the public list
+# from web/STABLE and this file alone, so a release not named here dropped out at the next push to main
+f46621612c6bf3e8f23a027079e0ecd24c8cd5e8  # V10.9.03
+623b09a5379ed33f37d9816c0435d9230e63507a  # V10.9.02
+3761942b5f7572043b28fa50091133bd7ead3171  # V10.8.99
+1f1b2b9e82b30a6e490153e32de89cf8e8fda131  # V10.8.96
+61c7cff825d97b40ca76fb499af2fefc3de7a4ed  # V10.8.82
+cf9b651392e194970c2db0a142d66ed77e7f574e  # V10.8.81
+9f9db06a61065ff72070a01fef56d9d522ddd3d0  # V10.8.79
+c08d0e40f4585409684d847f977bfc5272beb265  # V10.8.78-CLAY
+4c47c8247a5f2cfdbe05e9b6643312288d59fbdd  # V10.8.78
+32099fee4f40bf77e109bde3d66f96552ec67d4e  # V10.8.76
+7198f8f88ded5ce7db98bc9828ab41a46afd4dec  # V10.8.75
+84a71649bf6547d375d5db022aafd77ceca808fb  # V10.8.74
+dfe77f4ecd092810bb314244c1b661f6654dc2f0  # V10.8.73
+d3bb2ebebc8a3157578786b17947e782e18a5446  # V10.8.72
+e3e7ceb3b9fec2054c83b026738665651b0e4923  # V10.8.48
+ca03212d80b91e0c5b7ffa331df69753423fa69f  # V10.8.42
+aea170bb3bc8318ac73966951293ed80b42e63ff  # V10.8.25
+02c0a7d3053783f920478406d7728e200b6a4fbc  # V10.8.24
+865b12d0d0d975e1b738452ac94c3d9c2cb4925c  # V10.8.23
+17dc2256e4e21b6eaeb03cf6c30d6a0fc99a9208  # V10.8.21
+e58c52e4fa0954dd6e9991d87c4b4d64c27236e7  # V10.7.81
+0fd8c4af61961c91258aecaf35981d0788263983  # V10.7.58
+cbfd4d33e7df8f006f2e5f984e9f15b123d5fcd2  # V10.7.56
+82f0a47adcb90beb240d91ee47469b35d78861bd  # V10.7.51 (the owner: a user asked for it back, "the best for my workflow")
+f44f81ce0ebbf6a94f37abbbc99125163e69585f  # V10.7.46 (the same request)
+6ebc1b73521b831a8cbfdfcbbe272f2c88d8d63b  # V10.7.45 (the owner: users asked for it back)
+841f7dd90cf733c50942ae9292d2e2cb52619bd8  # V10.7.23 (the stable reference, web/PUBLIC_CHANNEL.json)
+527c7e462a1542cbbde2c2cbf6b4bf151954127d  # v0.9.9-par12

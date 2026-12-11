@@ -1,0 +1,189 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Steps written for 0.6.0 and not ported to FORMAT 2 are listed in docs/ACTION_RETIRED_STEPS.md.
+name: ACTION banks Android emulator
+
+on:
+  push:
+    branches: [release/0.13.0]
+  pull_request:
+    paths:
+      - 'experiments/action-banks/**'
+      - 'experiments/home-perf/**'
+      - 'firmware/src/**'
+      - 'web/emu/**'
+      - 'tests/uxl_shared*'
+      - 'tests/stasis_continuity_test.c'
+      - 'tests/stasis_v5_stage1_test.c'
+      - 'tests/stasis_region_math_test.c'
+      - 'tests/stasis_v5_wasm_test.mjs'
+      - 'tools/stasis2_probe.sh'
+      - '.github/workflows/action-banks-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: action-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wasm:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Install Python dependencies
+        run: python -m pip install Pillow fonttools
+      - name: Install JieLi toolchain
+        run: sh tools/get_toolchain.sh "$RUNNER_TEMP/jieli"
+      - name: Fetch and hash-verify pinned JieLi AC79 SDK files
+        shell: bash
+        run: |
+          # Only three SDK binaries are used by our package builder. Gitee
+          # full-repository git clones can stall indefinitely: first try raw
+          # downloads; independently verify exact versioned SHA-256 hashes.
+          set -eu
+          root="$RUNNER_TEMP/ac79-sdk/cpu/wl82/tools"
+          base="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw/AC79NN_SDK_V1.2.1_2023-12-13/cpu/wl82/tools"
+          mkdir -p "$root/cfg"
+          ok=1
+          for f in uboot.boot cfg_tool.bin cfg/eq_cfg_hw.bin; do
+            curl -fLsS --connect-timeout 8 --max-time 25 --retry 2 --retry-delay 2 \
+              -o "$root/$f" "$base/$f" || ok=0
+          done
+          if [ "$ok" -eq 1 ] && python3 - <<'PY'
+          import hashlib, pathlib, os
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"ac79-sdk/cpu/wl82/tools"
+          expected={
+              "uboot.boot":"4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4",
+              "cfg_tool.bin":"276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b",
+              "cfg/eq_cfg_hw.bin":"41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d",
+          }
+          assert all((root/name).exists() and hashlib.sha256((root/name).read_bytes()).hexdigest()==sha
+                     for name,sha in expected.items()), "SDK raw downloads did not match locked hashes"
+          print("SDK binaries match pinned SHA-256 fingerprints")
+          PY
+          then
+            echo "Using verified pinned SDK binaries"
+          else
+            echo "Raw SDK unavailable/mismatched; retrying bounded full-repo clone"
+            rm -rf "$RUNNER_TEMP/ac79-sdk"
+            timeout 240 git -c http.lowSpeedLimit=1 -c http.lowSpeedTime=30 clone \
+              --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+              https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/ac79-sdk"
+          fi
+      - name: Baseline Caravel 0.6.0 build and generated firmware tables
+        env:
+          CC: cc -include stdint.h
+        run: |
+          export JIELI_TOOLCHAIN="$RUNNER_TEMP/jieli/toolchain"
+          export AC79_SDK="$RUNNER_TEMP/ac79-sdk"
+          sh build.sh
+      - name: STASIS2 full-ring and REGION host geometry and stereo continuity (A4 is a documented known limit of 1.2.0)
+        env:
+          STASIS2_A4_KNOWN_LIMIT: '1'
+        run: sh tools/stasis2_probe.sh
+      - name: Install pinned WebAssembly toolchain
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 3.1.64
+          "$RUNNER_TEMP/emsdk/emsdk" activate 3.1.64
+      - name: Stereo PCM continuity over 36 STASIS grain/window/reverse/scan combinations
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_REVERB_MINIMAL=1 -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 \
+            tests/stasis_continuity_test.c -o build/stasis-continuity -lm
+          build/stasis-continuity
+      - name: Persistent snapshots and interrupted migration in the actual target profile
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/home-perf/snapshot_persistence_test.c -o build/snapshot-persistence -lm
+          build/snapshot-persistence
+      - name: ENSEMBLE factory presets - names, level, distinctness and the job of each preset
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/ensemble_presets_test.c -o build/ensemble-presets -lm
+          PRINT=1 build/ensemble-presets
+      - name: MORPH JOURNEY pilot - chained snapshot legs, learned CC controls and manual priority
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_test.c -o build/journey -lm
+          build/journey
+      - name: MORPH JOURNEY settings are saved with each project - A to D, USB, RESTORE LAST, older projects
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_project_test.c -o build/journey-project -lm
+          build/journey-project
+      - name: MORPH JOURNEY next to RANDOM on other tracks - hold and go on, per-track sets, delete a slot
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_hold_test.c -o build/journey-hold -lm
+          build/journey-hold
+      - name: One engine per track - concurrent morphs and journeys, last started wins, per-track settings, JOURNEY scope ALL
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_tracks_test.c -o build/journey-tracks -lm
+          build/journey-tracks
+      - name: MORPH JOURNEY TRANSPORT option - FREE, CONTINUE and START on the internal clock
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_transport_test.c -o build/journey-transport -lm
+          build/journey-transport
+      - name: MORPH JOURNEY TRANSPORT on a simulated external MIDI clock - tempo from the pulses, Stop, Continue, Start
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_extclock_test.c -o build/journey-extclock -lm
+          build/journey-extclock
+      - name: USB backup client against the real C handler - FORMAT 2 project capsules, client self-test
+        run: |
+          mkdir -p build/home-perf
+          cc -O1 -g -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/home-perf/backup_test.c -lm -o build/home-perf/backup_test
+          build/home-perf/backup_test
+          python3 experiments/home-perf/backup_cli_test.py build/home-perf/backup_test
+          python3 tools/caravel_backup_f2_selftest.py tests/format2_project_capsule.bin
+      - name: MORPH JOURNEY stress - four concurrent journeys, 300k-step chaos run, six simulated hours, host timings
+        run: |
+          cc -O2 -w -ffp-contract=off -Ibuild/gen -Ifirmware/src \
+            -DCARAVEL_ACTION_BANKS=1 -DFELUCCA_RANDOM_MORPH=1 -DCARAVEL_REVERB_MINIMAL=1 \
+            -DCARAVEL_STASIS_EXPAND=1 -DFELUCCA_SLICE=0 -DFELUCCA_PERF_HW=1 \
+            -DCARAVEL_UX_CAPTURE=1 -DCARAVEL_UX_LAYERS=1 -DCARAVEL_UX_EVOLVE=1 -DCARAVEL_ELASTIC_P1=1 -DCARAVEL_ELASTIC_PLAYABLE=1 -DCARAVEL_STASIS2=1 -DCARAVEL_STASIS_SCOPE_V6=1 -DCARAVEL_UX_BUILD_FX_PLAY_STYLE=1 -DFELUCCA_HOME_PERF=1 -DFELUCCA_PAIR_MORPH=1 -DFELUCCA_CPU2=0 \
+            experiments/action-banks/journey_stress_test.c -o build/journey-stress -lm
+          build/journey-stress
+      - name: Build opt-in shared UI emulator (compile gate, not visual acceptance)
+        env:
+          EMU_CFLAGS: '-DCARAVEL_UX_SHARED_PAGES=1'
+        run: |
+          . "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          sh web/emu/build.sh

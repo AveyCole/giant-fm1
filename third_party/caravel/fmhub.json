@@ -1,0 +1,13 @@
+{
+  "what": "Caravel is a living ambient drone machine for the FM-1: drifting generators, string and choir pads, sound frozen into STASIS clouds. Knobs hang on springs, one chord progression steers four tracks, REC keeps the loop you just played. Syncs to MIDI clock over USB or TRS; per-track channels, CC learn.",
+  "author": "BonszaiMusic",
+  "kinds": [
+    "synth"
+  ],
+  "play": "https://bonszaimusic.github.io/caravel/emulator/",
+  "editor": "https://bonszaimusic.github.io/caravel/webapp/editor/",
+  "cheat": "https://bonszaimusic.github.io/caravel/tutorials/",
+  "image": "docs/firmwarehub/caravel-cover.webp",
+  "color": "#D7FF32",
+  "sounds": "none"
+}

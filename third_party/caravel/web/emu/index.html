@@ -1,0 +1,1363 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     The page follows X0X's browser page, web/emu/index.html of charlesvestal/fm1-x0x (GPL-3.0), a Felucca fork. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caravel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 17'%3E%3Cpath fill='%23ffaa29' d='M11 0h2v1h-2zM11 1h1v1h-1zM11 2h2v1h-2zM7 3h9v1h-9zM19 3h1v1h-1zM7 4h9v1h-9zM19 4h1v1h-1zM7 5h7v1h-7zM15 5h7v1h-7zM7 6h7v1h-7zM15 6h8v1h-8zM7 7h7v1h-7zM15 7h8v1h-8zM6 8h8v1h-8zM15 8h8v1h-8zM2 9h21v1h-21zM27 9h1v1h-1zM2 10h21v1h-21zM25 10h2v1h-2zM2 11h5v1h-5zM11 11h1v1h-1zM19 11h1v1h-1zM24 11h2v1h-2zM2 12h22v1h-22zM3 13h20v1h-20zM4 14h18v1h-18zM7 15h13v1h-13z'/%3E%3C/svg%3E">
+<meta name="description" content="Caravel, the multi-engine synth firmware for the FM-1 (based on Felucca 1.6.1), running in your browser: the same code the instrument runs.">
+<style>
+/* DotGothic16 (SIL OFL 1.1, fonts/OFL.txt), cut to printable ASCII, for the knob labels */
+@font-face { font-family: "DotGothic16"; src: url("fonts/DotGothic16-subset.woff") format("woff"); font-display: swap; }
+/*LOOK-BEGIN*/
+  /* Caravel look: the firmware's AMBER palette (PAPER in light), the pixel ship, boxes with a tag on the border */
+  :root { --bg: #100c08; --box: #181208; --surf: #292010; --line: #3b2e18; --raise: #54411f; --ctl: #8a7347;
+          --text: #f7efde; --dim: #9a8a6b; --amb: #ffaa29; --cy: #63d7e6; --onamb: #1a1205;
+          --mono: ui-monospace, Menlo, Consolas, monospace; color-scheme: dark; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { --bg: #f6efe4; --box: #efe6d6; --surf: #e6d9c8; --line: #cdbda3; --raise: #b8a283; --ctl: #7a6540;
+          --text: #201a12; --dim: #625740; --amb: #963e10; --cy: #0b6a7a; --onamb: #fffaf0; color-scheme: light; }
+  }
+  :root[data-theme="light"] { --bg: #f6efe4; --box: #efe6d6; --surf: #e6d9c8; --line: #cdbda3; --raise: #b8a283; --ctl: #7a6540;
+          --text: #201a12; --dim: #625740; --amb: #963e10; --cy: #0b6a7a; --onamb: #fffaf0; color-scheme: light; }
+  :focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+  .ship { display: block; fill: currentColor; shape-rendering: crispEdges; }
+  .site { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 16px; background: var(--surf);
+          border-bottom: 1px solid var(--line); font: 600 12px/1.2 var(--mono); }
+  .site .logo { display: flex; align-items: center; gap: 10px; color: var(--amb); text-decoration: none; letter-spacing: .14em; font-size: 15px; font-weight: 700; }
+  .pill { font: 600 10px/1 var(--mono); letter-spacing: .06em; padding: 4px 8px; border: 1px solid var(--raise); border-radius: 99px; color: var(--dim); white-space: nowrap; }
+  .site nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 2px; }
+  .site nav a { padding: 5px 10px; border-radius: 99px; color: var(--dim); text-decoration: none; letter-spacing: .08em; font-size: 11px; }
+  .site nav a:hover { color: var(--text); }
+  .site nav a[aria-current] { background: var(--amb); color: var(--onamb); }
+  .boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 22px 10px; margin: 0 0 22px; }
+  .box { position: relative; min-width: 0; box-sizing: border-box; border: 1px solid var(--line); background: var(--box); border-radius: 4px; padding: 18px 12px 12px; }
+  .box > .tag { position: absolute; top: -8px; left: 10px; padding: 0 6px; font: 700 10px/16px var(--mono); letter-spacing: .1em; text-transform: uppercase;
+                background: var(--amb); color: var(--onamb); border-radius: 2px; }
+  .box.sec > .tag { background: var(--surf); color: var(--amb); box-shadow: inset 0 0 0 1px var(--raise); }
+  .btn, button { font: 600 12px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; border-radius: 3px; padding: 9px 18px; cursor: pointer;
+                 background: transparent; color: var(--amb); border: 1px solid var(--raise); }
+  .btn.primary, button.primary { background: var(--amb); color: var(--onamb); border-color: var(--amb); }
+  .btn:hover, button:hover { border-color: var(--amb); }
+  button:disabled { cursor: default; background: var(--surf); color: var(--dim); border-color: var(--ctl); }
+  /*LOOK-END*/
+/* the device's own colours: the same in both themes */
+:root { --body: #1d1d1f; --tray: #141415; --part: #2a2a2d; --edge: #3a3a3e; --label: #d6d6d8;
+        --lit: #fff4d6; --green: #5fe08a; }
+html, body { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 32px; }
+@media (orientation: portrait) and (max-width: 700px) { main { padding: 16px 8px 24px; } }
+a { color: inherit; }
+.screen { margin: 0 0 22px; padding: 18px 8px 8px; }
+.device { position: relative; width: 100%; aspect-ratio: 1000 / 624; user-select: none; -webkit-user-select: none;
+          -webkit-touch-callout: none; touch-action: manipulation; }
+.device svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.device canvas { position: absolute; image-rendering: crisp-edges; image-rendering: pixelated; background: #000; box-shadow: 0 0 0 3px var(--raise); }
+.hit { position: absolute; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
+.hit.knob { cursor: ns-resize; border-radius: 50%; }
+.hit:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.face { transition: fill .05s; }
+.dim .face.btn { fill: #3a3934; }
+.lit .face.btn { fill: var(--lit); }
+.lit text { fill: #1d1d1f; }
+.green .face.btn { fill: var(--green); }
+.green text { fill: #0d2414; }
+.face.key { fill: #0c0c0d; stroke: var(--edge); stroke-width: 1.5; }
+.slit { fill: #3a3a3c; transition: fill .05s; }
+.dim .slit { fill: #77777b; }
+.lit .slit { fill: #ececee; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .6)); }
+/* #119: what can be pressed breathes, dark .. ~60 % of lit and back (hal/fm1_input.h fm1_led_breath, ~1.1 s; MENU >
+ * LEDS DIM LO ~30 %): the peaks between dark and lit at ~0.8 / ~0.58 on screen (the LED's share, gamma-encoded) */
+@keyframes breath-btn { 0%, 100% { fill: #3a3934; } 50% { fill: #d8cfb6; } }
+@keyframes breath-slit { 0%, 100% { fill: #3a3a3c; } 50% { fill: #c8c8ca; } }
+@keyframes breath-btn-lo { 0%, 100% { fill: #3a3934; } 50% { fill: #aca592; } }
+@keyframes breath-slit-lo { 0%, 100% { fill: #3a3a3c; } 50% { fill: #a1a1a3; } }
+.breath .face.btn { animation: breath-btn 1.13s ease-in-out infinite; }
+.breath .slit { animation: breath-slit 1.13s ease-in-out infinite; }
+.dimlo .breath .face.btn { animation-name: breath-btn-lo; }
+.dimlo .breath .slit { animation-name: breath-slit-lo; }
+@media (prefers-reduced-motion: reduce) {
+  .breath .face.btn, .breath .slit { animation: none; }
+  .breath .face.btn { fill: #aca592; }
+  .breath .slit { fill: #a1a1a3; }
+}
+/* the DRUM grid's beats (hal/fm1_input.h fm1_led_mid): a steady level between the glow and lit, ~15 % (DIM LO ~10 %) */
+.mid .slit { fill: #9a9a9e; }
+.dimlo .mid .slit { fill: #8a8a8e; }
+.held .face { stroke: var(--lit); stroke-width: 3; }
+.latched .face { stroke: #79b8ff; stroke-width: 3; }
+.start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
+         background: rgba(0, 0, 0, .5); border-radius: 4% / 6%; }
+.start[hidden] { display: none; }
+.start { --amb: #ffaa29; --onamb: #1a1205; --surf: #292010; --dim: #9a8a6b; --ctl: #8a7347; }
+.start button { font-size: 16px; padding: 12px 28px; background: var(--amb); color: var(--onamb); border: 1px solid var(--amb); }
+.start button:disabled { cursor: progress; background: var(--surf); color: var(--dim); border-color: var(--ctl); }
+.start p { margin: 0; max-width: 32em; text-align: center; color: #fff; }
+#action { font: inherit; font-size: 12px; padding: 3px 8px; color: var(--label); background: var(--part); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer; }
+#action:hover { border-color: var(--accent); }
+.keys { margin: 0; color: var(--dim); display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.keys span { white-space: nowrap; }
+.keys select { font: inherit; font-size: 12px; max-width: 100%; color: var(--text); background: var(--surf); border: 1px solid var(--ctl); border-radius: 3px; }
+.keys input { accent-color: var(--amb); }
+#midiknobs[hidden] { display: none; }
+kbd { font: 600 11px/1.4 var(--mono); border: 1px solid var(--raise); border-radius: 3px; background: var(--surf); padding: 0 5px; color: var(--text); }
+footer { margin: 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+footer nav { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+footer small { display: block; font-size: 11px; }
+
+/* Optional browser-only tutorial academy: prominent launcher and separate library. */
+.tour-launch { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; margin:-6px 0 18px; }
+.tour-launch span { color:var(--dim); font-size:12px; }
+.tour-launch #tour-toggle {
+  background:#dcff31; color:#16220c; border:2px solid #fcffa0; border-radius:9px;
+  font:800 clamp(15px, 2vw, 19px)/1.2 var(--mono); letter-spacing:.05em;
+  padding:14px 22px; min-height:50px; box-shadow:0 0 0 2px #36470c,0 0 22px rgba(210,255,40,.48);
+}
+.tour-launch #tour-toggle:hover, .tour-launch #tour-toggle:focus-visible {
+  background:#f1ff8b; color:#111b08; box-shadow:0 0 0 3px #cfff24,0 0 28px rgba(210,255,40,.68);
+}
+.tour-launch #tour-toggle[aria-expanded="true"] { background:#f1ff8b; }
+.tour-scrim { position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:29; }
+.tour-scrim[hidden], .tour-library[hidden], .tour-panel[hidden] { display:none; }
+.tour-library, .tour-panel { box-sizing:border-box; z-index:30; background:var(--box);
+  border:2px solid #dcff31; border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.72); }
+.tour-library { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:min(660px,calc(100vw - 24px)); max-height:calc(100dvh - 30px);
+  overflow-y:auto; padding:20px; }
+.tour-library .tour-head { display:flex; gap:12px; align-items:center; justify-content:space-between; }
+.tour-library h2 { margin:0; font:800 21px/1.25 var(--mono); }
+.tour-library .tour-intro { color:var(--dim); font-size:13px; margin:8px 0 16px; }
+.tour-library h3 { color:#dcff31; font:800 12px/1.4 var(--mono); letter-spacing:.09em; margin:16px 0 8px; }
+.tour-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.tour-tiles button { display:block; text-align:left; width:100%; border:1px solid var(--amb);
+  border-radius:6px; background:var(--bg); padding:12px; min-height:78px; }
+.tour-tiles button:hover, .tour-tiles button:focus-visible { border-color:#dcff31; outline:2px solid #dcff31; }
+.tour-tile-title { display:block; color:var(--text); font-weight:700; font-size:13px; }
+.tour-tile-detail { display:block; color:var(--dim); font-size:12px; margin-top:4px; }
+.tour-panel { position:fixed; right:16px; bottom:16px; width:min(410px,calc(100vw - 32px));
+  max-height:min(66vh,460px); overflow-y:auto; padding:18px; }
+.tour-panel .tour-top { display:flex; gap:12px; align-items:center; justify-content:space-between; }
+.tour-panel .tour-progress { color:var(--amb); font:700 11px/1.3 var(--mono); letter-spacing:.08em; }
+.tour-panel h2 { font:700 18px/1.3 var(--mono); margin:8px 0; }
+.tour-panel p { margin:0 0 12px; }
+.tour-panel .tour-hint { font-size:12px; color:var(--dim); }
+.tour-panel .tour-nav { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+.tour-panel button { padding:8px 12px; }
+.tour-panel .tour-mode { display:inline-block; font:800 11px/1.3 var(--mono);
+  letter-spacing:.06em; border-radius:4px; padding:5px 8px; margin-top:10px; }
+.tour-panel[data-layer="BUILD"] .tour-mode { color:#111b08; background:#f5c56b; }
+.tour-panel[data-layer="PLAY"] .tour-mode { color:#10241c; background:#70f6ae; }
+.tour-panel[data-layer="START"] .tour-mode { color:#111b08; background:#dcff31; }
+.hit.tour-target { z-index:2; outline:4px solid #dcff31; outline-offset:3px;
+  box-shadow:0 0 0 4px rgba(0,0,0,.65); }
+#go.tour-target { outline:4px solid #dcff31; outline-offset:4px; }
+@media(max-width:700px) {
+  .tour-library { padding:12px; }
+  .tour-library h2 { font-size:17px; }
+  .tour-tiles { grid-template-columns:1fr; }
+  .tour-tiles button { min-height:59px; }
+  .tour-panel { right:8px; bottom:8px; width:min(380px,calc(100vw - 16px)); max-height:40vh; padding:12px; }
+  .tour-panel h2 { font-size:15px; margin:6px 0; }
+  .tour-panel p { font-size:12px; }
+}
+.tour-feature { border:2px solid #dcff31; background:var(--surf); border-radius:8px;
+  padding:14px; margin-bottom:16px; }
+.tour-feature .tour-feature-label { display:block; color:#dcff31;
+  font:800 11px/1.3 var(--mono); letter-spacing:.1em; }
+.tour-feature h3 { font:800 18px/1.3 var(--mono); color:var(--text); margin:6px 0; }
+.tour-feature p { margin:0 0 12px; }
+.tour-feature .tour-ambient-action { background:#dcff31; color:#15220b; border-color:#dcff31;
+  font-weight:800; letter-spacing:.02em; width:100%; min-height:44px; text-align:center; }
+.tour-route-summary { display:flex; justify-content:space-between; gap:12px;
+  align-items:center; flex-wrap:wrap; margin:12px 0 8px; font-size:12px; }
+.tour-route-summary button { padding:5px 8px; font-size:11px; }
+.tour-route-stages { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.tour-route-stages span { display:block; font-size:11px; padding:6px 8px;
+  color:var(--dim); border:1px solid var(--line); border-radius:4px; }
+.tour-route-stages span.done { color:#dcff31; border-color:#83a334; }
+.tour-panel .tour-checkpoint { border-left:4px solid #dcff31; background:var(--surf);
+  color:var(--text); font-size:13px; padding:10px; margin-top:12px; }
+.tour-panel .tour-checkpoint[hidden], .tour-panel .tour-mark-stage[hidden] { display:none; }
+.tour-panel .tour-mark-stage { border-color:#dcff31; background:#dcff31; color:#15220b;
+  padding:10px 12px; margin:0 0 12px; font-weight:800; }
+.tour-panel .tour-mark-stage:disabled { border-color:var(--line); color:var(--dim);
+  background:var(--surf); }
+.tour-panel .tour-state-warning { background:#543022; border:1px solid #ffb17c;
+  color:#fff2e8; padding:10px; margin:10px 0; border-radius:5px; }
+.tour-panel .tour-caption { font-size:13px; font-weight:800; color:#dcff31; margin-bottom:8px; }
+.tour-panel .tour-stage-hook { font-weight:700; font-size:13px; color:var(--text); }
+.tour-panel .tour-phase { font-size:12px; color:var(--amb); font-weight:700; margin:4px 0 8px; }
+.tour-panel .tour-observed { font-size:11px; color:var(--dim); margin:5px 0; }
+.tour-panel .tour-hold-tip { font-size:12px; color:var(--text); border-left:3px solid #dcff31;
+  padding:6px 10px; background:var(--surf); }
+.tour-panel .tour-starter { font-size:12px; margin-bottom:12px; border-color:#dcff31; }
+.tour-panel .tour-start-state { padding:8px 10px; border-left:3px solid #ffba6e; font-size:12px;
+  color:var(--text); background:var(--surf); }
+.tour-route-stages button { font:inherit; text-align:left; width:100%; padding:6px 8px;
+  border:1px solid var(--line); color:var(--dim); background:var(--bg); border-radius:4px; }
+.tour-route-stages button:hover,.tour-route-stages button:focus-visible { border-color:#dcff31; outline:2px solid #dcff31; }
+.tour-route-stages button.done { color:#dcff31; border-color:#83a334; }
+@media(max-width:500px) {
+  .tour-route-stages { grid-template-columns:1fr; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .tour-launch #tour-toggle { transition:none; }
+}
+  .shimmer-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-block: 0.55rem; }
+  .shimmer-controls label:not([hidden]) { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .shimmer-controls input[type="range"] { width: min(8rem, 30vw); }
+  .shimmer-track { display: grid; grid-template-columns: minmax(0, max-content) max-content; gap: 0.75rem; align-items: center; margin-block: 0.4rem; }
+  .shimmer-track input[type="range"] { width: min(9rem, 32vw); vertical-align: middle; }
+</style>
+</head>
+<body>
+<header class="site">
+  <a class="logo" href="../" aria-label="Caravel"><svg class="ship" width="42" height="26" viewBox="0 0 28 17" aria-hidden="true"><path d="M11 0h2v1h-2zM11 1h1v1h-1zM11 2h2v1h-2zM7 3h9v1h-9zM19 3h1v1h-1zM7 4h9v1h-9zM19 4h1v1h-1zM7 5h7v1h-7zM15 5h7v1h-7zM7 6h7v1h-7zM15 6h8v1h-8zM7 7h7v1h-7zM15 7h8v1h-8zM6 8h8v1h-8zM15 8h8v1h-8zM2 9h21v1h-21zM27 9h1v1h-1zM2 10h21v1h-21zM25 10h2v1h-2zM2 11h5v1h-5zM11 11h1v1h-1zM19 11h1v1h-1zM24 11h2v1h-2zM2 12h22v1h-22zM3 13h20v1h-20zM4 14h18v1h-18zM7 15h13v1h-13z"/></svg>CARAVEL</a>
+  <span class="pill">@VERSION@@PREVIEW@</span>
+  <nav aria-label="Caravel">
+    <a href="../webapp/installer/">INSTALL</a>
+    <a href="../webapp/editor/">EDITOR</a>
+    <a href="./" aria-current="page">EMULATOR</a>
+    <a href="https://github.com/bonszaimusic/caravel" target="_blank" rel="noopener">DOCS</a>
+  </nav>
+</header>
+<main>
+<section class="box screen">
+<span class="tag">Screen</span>
+<div class="device" id="device">
+  <svg id="panel" viewBox="0 0 1000 624" aria-hidden="true"></svg>
+  <canvas id="screen" width="240" height="240" role="img" aria-label="The screen"></canvas>
+  <div class="start" id="start"><button class="primary" id="go" type="button">Switch on</button><p id="status" hidden></p></div>
+</div>
+</section>
+
+<section class="box" id="shimmer-probe" hidden aria-labelledby="shimmer-title">
+  <h2 id="shimmer-title">SHIMMER · AUDIO PROBE</h2>
+  <p data-dual-shm hidden>Choose an interval for each bus, then assign each track to A or B. Both buses feed the same Hall.</p>
+  <p data-fx-v2 hidden>Permanent REV, exclusive creative modes. A/B and global FX values are project data (A7); older firmware cannot load A7. This panel is the integration aid, not the final native UI.</p>
+  <p data-fx-legacy>Emulator-only, temporary controls. Select HALL on the instrument; SHIMMER takes the DELAY slot when the send and FEED are open. STASIS takes priority. REV and CHORUS retain their ordinary controls. Native DELAY values are retained, not re-labelled; SHIMMER controls are not saved in projects.</p>
+  <fieldset><legend>Creative send</legend>
+    <label data-fx-legacy><input type="checkbox" data-shm="0"> SHIMMER ON</label>
+    <label data-fx-v2 hidden>FX MODE <select data-shm="15"><option value="2">DELAY</option><option value="3" selected>STASIS</option><option value="4">SHIMMER</option></select></label>
+    <label data-fx-v2 hidden>REV SIZE <input type="range" data-shm="16" min="0" max="127" value="90"></label>
+    <label data-fx-v2 hidden>REV DAMP <input type="range" data-shm="17" min="0" max="127" value="60"></label>
+    <label data-fx-v2 hidden>REV RETURN <input type="range" data-shm="18" min="0" max="127" value="64"></label>
+    <label data-fx-v2 hidden>STASIS STR <input type="range" data-shm="19" min="0" max="127" value="90"></label>
+    <label data-fx-v2 hidden>STASIS FEED <input type="range" data-shm="20" min="0" max="127" value="64"></label>
+    <output id="shimmer-state" aria-live="polite">OFF</output><p><output id="shimmer-perf">WASM render timing pending</output></p>
+    <div class="shimmer-controls">
+    <label>SHIFT A <select data-shm="1"><option value="0">+12 st</option><option value="1">+7 st</option><option value="2">−12 st</option></select></label>
+    <label data-dual-shm hidden>SHIFT B <select data-shm="10"><option value="0">+12 st</option><option value="1">+7 st</option><option value="2" selected>−12 st</option></select></label>
+    </div>
+    <div class="shimmer-controls">
+    <label>BLOOM <input type="range" min="0" max="100" value="55" data-shm="2"><output data-shm-out="2">55%</output></label>
+    <label>TONE <input type="range" min="0" max="127" value="64" data-shm="3"><output data-shm-out="3">50%</output></label>
+    <label>FEED <input type="range" min="0" max="127" value="65" data-shm="4"><output data-shm-out="4">51%</output></label>
+    <label>INTENSITY <input type="range" min="0" max="6" value="0" data-shm="9" aria-valuetext="0 dB"><output data-shm-out="9">0 dB</output></label>
+    </div>
+  </fieldset>
+  <fieldset><legend>Independent track SHM sends</legend>
+    <div class="shimmer-track"><label>T1 <input type="range" min="0" max="127" value="64" data-shm="5"><output data-shm-out="5">50%</output></label> <label data-dual-shm hidden>Bus <select aria-label="Track 1 SHIMMER bus" data-shm="11"><option value="0">A</option><option value="1">B</option></select></label></div>
+    <div class="shimmer-track"><label>T2 <input type="range" min="0" max="127" value="0" data-shm="6"><output data-shm-out="6">0%</output></label> <label data-dual-shm hidden>Bus <select aria-label="Track 2 SHIMMER bus" data-shm="12"><option value="0">A</option><option value="1">B</option></select></label></div>
+    <div class="shimmer-track"><label>T3 <input type="range" min="0" max="127" value="0" data-shm="7"><output data-shm-out="7">0%</output></label> <label data-dual-shm hidden>Bus <select aria-label="Track 3 SHIMMER bus" data-shm="13"><option value="0">A</option><option value="1">B</option></select></label></div>
+    <div class="shimmer-track"><label>T4 <input type="range" min="0" max="127" value="0" data-shm="8"><output data-shm-out="8">0%</output></label> <label data-dual-shm hidden>Bus <select aria-label="Track 4 SHIMMER bus" data-shm="14"><option value="0">A</option><option value="1">B</option></select></label></div>
+  </fieldset>
+  <p>TONE changes continuously. SHIFT fades the pitch return; changes to a narrower input bandwidth rebuild the pitch history, other changes retain it; the common Hall tail is left intact when switching between DELAY and SHIMMER. No native LCD or project-format extension in this audition.</p>
+</section>
+
+<div class="tour-launch">
+  <button id="tour-toggle" type="button" aria-controls="tour-library tour-panel" aria-expanded="false">★ TUTORIALS · AMBIENT</button>
+  <span>Caravel 1.1 · interactive lessons · optional</span>
+</div>
+<div id="tour-scrim" class="tour-scrim" hidden></div>
+<section id="tour-library" class="tour-library" role="dialog" aria-modal="true" aria-labelledby="tour-library-title" hidden>
+  <div class="tour-head"><h2 id="tour-library-title">CARAVEL ACADEMY · 1.1</h2>
+    <button id="tour-library-close" type="button" aria-label="Close tutorial library">Close</button></div>
+  <p class="tour-intro">Choose a lesson. BUILD prepares sounds, sequences and harmony; PLAY performs them. Lessons guide your real controls without resetting the emulator.</p>
+  <section class="tour-feature" aria-label="Main learning path">
+    <span class="tour-feature-label">RECOMMENDED · COMPLETE PROJECT</span>
+    <h3>Your first ambient track</h3>
+    <p>10 guided stages: hear a note, build a pad, add movement and a sparse motif, shape harmony, save, then perform it live.</p>
+    <button id="tour-ambient-start" type="button" class="tour-ambient-action">Start the ambient track journey</button>
+    <div class="tour-route-summary"><strong id="tour-route-count">0 of 10 stages verified</strong>
+      <button id="tour-route-reset" type="button" aria-label="Reset ambient journey checkmarks only">Reset checkmarks</button></div>
+    <div id="tour-route-stages" class="tour-route-stages" aria-label="Ambient track stage checklist"></div>
+    <p class="tour-hint">After saving a PROJECT in the emulator, make a separate Academy checkpoint. Restoring is manual and replaces the browser's current saved flash only after consent.</p>
+    <button id="tour-checkpoint-restore" type="button">Restore saved Academy checkpoint</button>
+    <button id="tour-checkpoint-undo" type="button">Undo last checkpoint restore</button>
+    <p id="tour-checkpoint-status" class="tour-hint" aria-live="polite"></p>
+  </section>
+</section>
+<aside id="tour-panel" class="tour-panel" aria-label="Caravel guided lesson" hidden>
+  <div class="tour-top">
+    <span id="tour-progress" class="tour-progress" aria-live="polite"></span>
+    <button id="tour-close" type="button" aria-label="Close lesson">Close</button>
+  </div>
+  <span id="tour-mode" class="tour-mode"></span>
+  <p id="tour-observed" class="tour-observed" aria-live="polite">Waiting for emulator state</p>
+  <p id="tour-state-warning" class="tour-state-warning" role="status" aria-live="polite" hidden></p>
+  <h2 id="tour-title"></h2>
+  <p id="tour-stage-hook" class="tour-stage-hook" hidden></p>
+  <p id="tour-phase" class="tour-phase" hidden></p>
+  <p id="tour-caption" class="tour-caption"></p>
+  <p id="tour-start-state" class="tour-start-state" hidden></p>
+  <button id="tour-starter" type="button" class="tour-starter" hidden>Load source starter (replaces track sounds)</button>
+  <p id="tour-description"></p>
+  <p id="tour-hold-tip" class="tour-hold-tip" hidden></p>
+  <p id="tour-checkpoint" class="tour-checkpoint" aria-live="polite" hidden></p>
+  <button id="tour-mark-stage" type="button" class="tour-mark-stage" hidden>✓ I checked this stage</button>
+  <button id="tour-checkpoint-save" type="button">Save Academy checkpoint (after PROJECT SAVE)</button>
+  <p class="tour-hint">Use the highlighted real control. Check the LCD before Next: the lesson does not automatically detect your current mode.</p>
+  <div class="tour-nav">
+    <button id="tour-all" type="button">All tutorials</button>
+    <button id="tour-stage-link" type="button" hidden>Copy stage link</button>
+    <button id="tour-prev" type="button">Back</button>
+    <button id="tour-next" type="button" class="primary">Next</button>
+  </div>
+</aside>
+
+<div class="boxes">
+<section class="box sec">
+<span class="tag">Keys</span>
+<p class="keys">
+  <span><kbd>Z</kbd>–<kbd>'</kbd> <kbd>Q</kbd>–<kbd>O</kbd> keys</span>
+  <span><kbd>1</kbd>–<kbd>=</kbd> FX … REC</span>
+  <span><kbd>[</kbd> <kbd>]</kbd> OCT</span>
+  <span><kbd>↑</kbd> <kbd>↓</kbd> SELECT</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> ALGORITHM</span>
+  <span><kbd>Shift</kbd>-click holds a button or piano key</span>
+  <span>Hold HOME for BUILD / PLAY</span>
+  <span id="midiknobs" hidden><label><input type="checkbox" id="knobson"> MIDI CC 20–27 turn the panel's knobs</label>
+  <select id="knobmode" aria-label="How the controller sends CC 20–26" hidden>
+    <option value="abs">absolute</option>
+    <option value="bin">relative 64±n</option>
+    <option value="twos">relative 2's complement</option>
+    <option value="sign">relative sign bit</option>
+  </select></span>
+</p>
+</section>
+
+<footer class="box sec">
+  <span class="tag">Build</span>
+  <small class="version">@VERSION@@PREVIEW@</small>
+  Caravel by bonszaimusic, based on Felucca 1.6.1 by Leo Kuroshita, Hügelton Instruments · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a> · browser build after charlesvestal's <a href="https://github.com/charlesvestal/fm1-x0x">X0X</a> · DotGothic16 font, <a href="fonts/OFL.txt">SIL OFL 1.1</a><br>
+  <nav><a href="../webapp/installer/">Install</a><a href="../webapp/editor/">Editor</a><a href="../firmware/LICENSING.md">Licences</a><a id="matching-source" href="https://github.com/bonszaimusic/caravel">Matching source</a><a href="https://github.com/hugelton/Felucca">Felucca</a></nav>
+  <small>M-VAVE and FM-1 are trademarks of their respective owners. Caravel is not affiliated with or endorsed by them, nor by Hügelton Instruments.</small>
+</footer>
+</div>
+</main>
+
+<script type="module">
+import { midiKnob, KNOB_MODES } from "./worklet.js";
+import { TOUR_AMBIENT_STAGES, TOUR_LESSONS, TOUR_PRESETS } from "./tutorial_data.mjs";
+const NS = "http://www.w3.org/2000/svg";
+// panel.c's labels (bit = label) and encoder roles
+const B = { FX: 0, SCL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
+const EN = { SELECT: 0, ALGORITHM: 1, PRESETS: 2, "KNOB 1": 3, "KNOB 2": 4, "KNOB 3": 5, "KNOB 4": 6 };
+const PLAY_GREEN = 14;
+// the 27 keys F3..G5: key k = k semitones above F3
+const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
+const BLACK = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
+const BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];      // the white key each black one follows
+const STORE = "caravel-v1-emu-flash", KNOBS_ON = "caravel-v1-emu-knobs", KNOB_MODE = "caravel-v1-emu-knobmode";
+
+// ------------------------------------------------------------------ the panel
+// Two drawings of the same controls: WIDE after the FM-1's own layout, TALL for a phone held upright (the
+// screen larger, the keys across the whole width). Rebuilt when the orientation changes; the state stays.
+const ROW1 = ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], ROW2 = ["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"];
+const KNOBS = ["MASTER", "SELECT", "PRESETS", "ALGORITHM", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"];
+const LAYOUTS = {
+  wide: {
+    w: 1000, h: 624, screen: [292, 44, 256],
+    knobs: [[105, 100, 24], [215, 100, 24], [105, 205, 24], [215, 205, 24], [610, 100, 22], [714, 100, 22], [818, 100, 22], [922, 100, 22]],
+    trays: [[50, 250, 220, 50], [568, 160, 400, 140]],
+    oct: [[60, 258, 90, 34], [170, 258, 90, 34]],
+    grid: [582, 174, 54, 48, 63, 62], keybed: [36, 332, 928, 256],
+  },
+  tall: {
+    w: 600, h: 1070, screen: [130, 104, 340],
+    knobs: [[66, 64, 24], [186, 64, 24], [414, 64, 24], [534, 64, 24], [90, 512, 26], [230, 512, 26], [370, 512, 26], [510, 512, 26]],
+    trays: [[14, 572, 572, 146], [150, 728, 300, 62]],
+    oct: [[164, 737, 128, 44], [308, 737, 128, 44]],
+    grid: [24, 582, 86, 60, 94, 70], keybed: [14, 800, 572, 256],
+  },
+};
+const svg = document.getElementById("panel"), device = document.getElementById("device"), canvas = document.getElementById("screen");
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+}
+const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", DOT = "'DotGothic16', " + SANS;
+function label(parent, x, y, s, size, font = SANS, ink = "var(--label)") {
+  const t = el("text", { x, y, "text-anchor": "middle", "font-family": font,
+                         "font-size": size, "font-weight": 600, fill: ink, "letter-spacing": ".04em" }, parent);
+  t.textContent = s;
+  return t;
+}
+const KEYNAMES = ["F", "F♯", "G", "G♯", "A", "A♯", "B", "C", "C♯", "D", "D♯", "E"];
+const keyName = (k) => KEYNAMES[k % 12] + (3 + Math.floor((k + 5) / 12));
+
+let node = null, btnMask = 0, keyMask = 0, latched = 0, keyLatched = 0, masterValue = 700, lastLeds = [0, 0, 0, 0, 0], layout = null;
+const angle = Object.fromEntries(KNOBS.map((n) => [n, 0]));
+angle.MASTER = -135 + 270 * masterValue / 1023;
+const knobs = [], buttons = [], keys = [];
+const btnBy = new Map(), keyBy = new Map();                   // pointer / key code -> label bit or key
+const send = (m) => { if (node) node.port.postMessage(m); };
+const shimmerPanel=document.getElementById("shimmer-probe");
+shimmerPanel.querySelectorAll("[data-shm]").forEach(el=>{
+  el.addEventListener(el.type==="range"?"input":"change",()=>{
+    const field=Number(el.dataset.shm),value=el.type==="checkbox"?Number(el.checked):Number(el.value);
+    const out=shimmerPanel.querySelector(`[data-shm-out="${field}"]`);
+    if(field===9){
+      const label=(value?"+":"")+value+" dB";
+      out.value=label;
+      el.setAttribute("aria-valuetext",label);
+    }else if(out)out.value=Math.round(value*100/(field===2?100:127))+"%";
+    send({type:"shimmer",field,value});
+  });
+});
+function build(name) {
+  const L = LAYOUTS[name];
+  layout = name;
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", `0 0 ${L.w} ${L.h}`);
+  device.style.aspectRatio = `${L.w} / ${L.h}`;
+  for (const d of device.querySelectorAll(".hit")) d.remove();
+  knobs.length = buttons.length = keys.length = 0;
+  el("rect", { x: 4, y: 4, width: L.w - 8, height: L.h - 8, rx: 40, fill: "var(--body)" });
+  for (const [x, y, w, h] of L.trays) el("rect", { x, y, width: w, height: h, rx: 14, fill: "var(--tray)" });
+  const [sx, sy, ss] = L.screen;
+  el("rect", { x: sx, y: sy, width: ss, height: ss, rx: 18, fill: "#0b0b0c" });
+  const inset = ss / 32;                                         // the 240 x 240 panel inside its bezel
+  Object.assign(canvas.style, { left: `${(sx + inset) / L.w * 100}%`, top: `${(sy + inset) / L.h * 100}%`,
+                                width: `${(ss - 2 * inset) / L.w * 100}%`, height: `${(ss - 2 * inset) / L.h * 100}%` });
+  KNOBS.forEach((n, i) => {
+    const [x, y, r] = L.knobs[i], g = el("g", {});
+    el("circle", { cx: x, cy: y, r: r + 5, fill: "var(--tray)" }, g);
+    el("circle", { cx: x, cy: y, r, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 2 }, g);
+    const ind = n === "MASTER" ? el("line", { x1: x, y1: y - r + 5, x2: x, y2: y - r + 14, stroke: "var(--label)", "stroke-width": 3, "stroke-linecap": "round" }, g) : null;
+    label(g, x, y - r - 12, n, 16, DOT);
+    el("circle", { cx: x, cy: y, r: r + 12, fill: "transparent" }, g);
+    knobs.push({ g, ind, x, y, name: n, role: n === "MASTER" ? "master" : EN[n] });
+  });
+  const button = ([x, y, w, h], n, sub) => {
+    const g = el("g", {});
+    el("rect", { x, y, width: w, height: h, rx: 8, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 1.5, class: "face btn" }, g);
+    const ink = n === "REC" ? "#ff453a" : undefined;
+    if (sub) { label(g, x + w / 2, y + h / 2 - 2, n, 10.8, SANS, ink); label(g, x + w / 2, y + h / 2 + 11, sub, 9.9); }
+    else label(g, x + w / 2, y + h / 2 + 4.5, n, 12.6, SANS, ink);
+    buttons.push({ g, bit: B[n], name: sub ? `${n} / ${sub}` : n });
+  };
+  button(L.oct[0], "OCT-");
+  button(L.oct[1], "OCT+");
+  const [gx, gy, gw, gh, dx, dy] = L.grid;
+  for (let i = 0; i < 6; i++) {
+    button([gx + i * dx, gy, gw, gh], ROW1[i]);
+    button([gx + i * dx, gy + dy, gw, gh], ROW2[i], ROW2[i] === "PLAY" ? "STOP" : "");
+  }
+  const [x0, y0, w, h] = L.keybed;
+  el("rect", { x: x0, y: y0, width: w, height: h, rx: 18, fill: "var(--tray)" });
+  // the keys: two rows of the same black keys, each with a slit down its middle that lights
+  const pitch = (w - 24) / 16, kw = pitch * 0.78, kh = h * 0.425, sw = Math.max(3, kw * 0.14);
+  const key = (cx, cy, k) => {
+    const g = el("g", {}), y = cy - kh / 2;
+    el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, class: "face key" }, g);
+    el("rect", { x: cx - sw / 2, y: y + kw * 0.4, width: sw, height: kh - kw * 0.8, rx: sw / 2, class: "slit" }, g);
+    el("rect", { x: cx - pitch / 2, y: cy - h * 0.24, width: pitch, height: h * 0.48, fill: "transparent" }, g);   // its target
+    keys[k] = { g, name: keyName(k) };
+  };
+  WHITE.forEach((k, i) => key(x0 + 12 + (i + 0.5) * pitch, y0 + h * 0.75, k));
+  BLACK_AFTER.forEach((a, j) => key(x0 + 12 + (a + 1) * pitch, y0 + h * 0.25, BLACK[j]));
+  // HTML targets over the drawing (pointer-events: none): touch-action and pointer capture work on them everywhere
+  const hit = (c, cls, role) => {
+    const b = c.g.getBBox(), d = document.createElement("div");
+    d.className = "hit" + (cls ? " " + cls : "");
+    Object.assign(d.style, { left: `${b.x / L.w * 100}%`, top: `${b.y / L.h * 100}%`,
+                             width: `${b.width / L.w * 100}%`, height: `${b.height / L.h * 100}%` });
+    d.setAttribute("role", role);
+    d.setAttribute("aria-label", c.name);
+    d.title = c.name;
+    d.tabIndex = 0;
+    d.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+    d.addEventListener("contextmenu", (e) => e.preventDefault());
+    device.insertBefore(d, document.getElementById("start"));
+    c.hit = d;
+  };
+  knobs.forEach((k) => { hit(k, "knob", "slider"); bindKnob(k); drawKnob(k); });
+  buttons.forEach((b) => { hit(b, "", "button"); bindButton(b); });
+  keys.forEach((k, i) => { hit(k, "", "button"); bindKey(k, i); });
+  syncButtons(true);
+  syncKeys(true);
+  drawLights(lastLeds);
+}
+
+// ------------------------------------------------------------------ input
+function syncButtons(redraw) {
+  let m = latched;
+  for (const b of btnBy.values()) m |= 1 << b;
+  if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
+  else if (!redraw) return;
+  for (const b of buttons) {
+    const on = !!(m & (1 << b.bit));
+    b.g.classList.toggle("held", on);
+    b.g.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    b.hit.setAttribute("aria-pressed", on);
+  }
+}
+function syncKeys(redraw) {
+  let m = keyLatched;
+  for (const k of keyBy.values()) m |= 1 << k;
+  if (m !== keyMask) { keyMask = m; send({ type: "keys", mask: m }); }
+  else if (!redraw) return;
+  keys.forEach((k, i) => {
+    k.g.classList.toggle("held", !!(m & (1 << i)));
+    k.g.classList.toggle("latched", !!(keyLatched & (1 << i)));
+    if (k.hit) k.hit.setAttribute("aria-pressed", !!(m & (1 << i)));
+  });
+}
+function bindButton(b) {
+  b.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { latched ^= 1 << b.bit; syncButtons(true); return; }
+    if (latched & (1 << b.bit)) { latched &= ~(1 << b.bit); syncButtons(true); return; }
+    b.hit.setPointerCapture(e.pointerId);
+    btnBy.set("p" + e.pointerId, b.bit);
+    syncButtons();
+  });
+  b.hit.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && !e.repeat) { btnBy.set("f" + b.bit, b.bit); syncButtons(); e.preventDefault(); e.stopPropagation(); }
+  });
+  b.hit.addEventListener("keyup", () => { if (btnBy.delete("f" + b.bit)) syncButtons(); });
+}
+function bindKey(k, i) {
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { keyLatched ^= 1 << i; syncKeys(true); return; }
+    if (keyLatched & (1 << i)) { keyLatched &= ~(1 << i); syncKeys(true); return; }
+    k.hit.setPointerCapture(e.pointerId);
+    keyBy.set("p" + e.pointerId, i);
+    syncKeys();
+  });
+}
+function release(e) {
+  const id = "p" + e.pointerId;
+  if (btnBy.delete(id)) syncButtons();
+  if (keyBy.delete(id)) syncKeys();
+}
+for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) device.addEventListener(t, release);
+
+function drawKnob(k) { if (k.ind) k.ind.setAttribute("transform", `rotate(${angle[k.name]} ${k.x} ${k.y})`); }
+function setMaster(v) {
+  masterValue = Math.max(0, Math.min(1023, v));
+  angle.MASTER = -135 + 270 * masterValue / 1023;
+  send({ type: "master", value: masterValue });
+}
+function turn(k, n) {
+  if (!n) return;
+  if (k.role === "master") setMaster(masterValue + n * 16);
+  else {
+    angle[k.name] = (angle[k.name] + n * 18) % 360;            // 20 detents a turn
+    send({ type: "enc", role: k.role, n });
+  }
+  drawKnob(k);
+}
+// SPDX-License-Identifier: GPL-3.0-only
+// Prototype-only pointer adapter. Pick one axis for the gesture; never switch it per event.
+function bindKnob(k) {
+  let drag = null, wheel = 0;
+  k.hit.addEventListener("pointerdown", (e) => {
+    if (drag || (e.button !== undefined && e.button !== 0)) return;
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    drag = { id:e.pointerId, x:e.clientX, y:e.clientY, axis:null, sent:0 };
+  });
+  k.hit.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    e.preventDefault();
+    const dx=e.clientX-drag.x, dy=drag.y-e.clientY;
+    if (!drag.axis) {
+      if (Math.max(Math.abs(dx),Math.abs(dy)) < 8) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    const distance=drag.axis === "x" ? dx : dy;
+    const detents=Math.trunc(distance/(k.role === "master" ? 3 : k.role === EN.SELECT ? 40 : 8));
+    const delta=detents-drag.sent;
+    drag.sent=detents;
+    if (delta) turn(k,delta);
+  });
+  const end=(e)=>{ if (!e || (drag && e.pointerId === drag.id)) drag=null; };
+  for(const type of ["pointerup","pointercancel","lostpointercapture"]) k.hit.addEventListener(type,end);
+  addEventListener("blur",()=>end());
+  k.hit.addEventListener("wheel",(e)=>{
+    e.preventDefault();
+    const dy=e.deltaMode === 1 ? e.deltaY*33 : e.deltaY;
+    if(Math.abs(dy)>=50){turn(k,dy<0?1:-1);wheel=0;return;}
+    wheel-=dy;const n=Math.trunc(wheel/25);
+    if(n){wheel-=n*25;turn(k,n);}
+  },{passive:false});
+  k.hit.addEventListener("keydown",(e)=>{
+    const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];
+    if(d){turn(k,d);e.preventDefault();e.stopPropagation();}
+  });
+}
+
+const tall = matchMedia("(orientation: portrait) and (max-width: 700px)");
+build(tall.matches ? "tall" : "wide");
+tall.addEventListener("change", () => build(tall.matches ? "tall" : "wide"));
+document.fonts?.load("16px DotGothic16").then(() => build(layout), () => {});   // the labels' width: the hit areas
+
+// the computer keyboard, every key one control: F3..A#4 on the Z (white) and A (black) rows, B4..G5 on Q..O
+// in semitones, the twelve buttons on the number row in the panel's order (held while the key is), [ ] OCT
+const KEYMAP = {};
+["KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash"].forEach((c, i) => KEYMAP[c] = { key: WHITE[i] });
+[["KeyS", 1], ["KeyD", 3], ["KeyF", 5], ["KeyH", 8], ["KeyJ", 10], ["KeyL", 13], ["Semicolon", 15], ["Quote", 17]].forEach(([c, k]) => KEYMAP[c] = { key: k });
+["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO"].forEach((c, i) => KEYMAP[c] = { key: 18 + i });
+["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"]
+  .forEach((c, i) => KEYMAP[c] = { btn: B[[...ROW1, ...ROW2][i]] });
+Object.assign(KEYMAP, { BracketLeft: { btn: B["OCT-"] }, BracketRight: { btn: B["OCT+"] } });
+const ARROWS = { ArrowUp: [EN.SELECT, 1], ArrowDown: [EN.SELECT, -1], ArrowRight: [EN.ALGORITHM, 1], ArrowLeft: [EN.ALGORITHM, -1] };
+addEventListener("keydown", (e) => {
+  if (!node || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.(".hit.knob")) return;
+  if (ARROWS[e.code]) { const [r, n] = ARROWS[e.code]; turn(knobs.find((k) => k.role === r), n); e.preventDefault(); return; }
+  const m = KEYMAP[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (m.key !== undefined) { keyBy.set("k" + e.code, m.key); syncKeys(); }
+  else { btnBy.set("k" + e.code, m.btn); syncButtons(); }
+});
+addEventListener("keyup", (e) => {
+  const id = "k" + e.code;
+  if (keyBy.delete(id)) syncKeys();
+  if (btnBy.delete(id)) syncButtons();
+});
+addEventListener("blur", () => {
+  for (const id of [...btnBy.keys()]) if (id[0] !== "p") btnBy.delete(id);
+  for (const id of [...keyBy.keys()]) if (id[0] !== "p") keyBy.delete(id);
+  syncButtons();
+  syncKeys();
+});
+
+// ------------------------------------------------------------------ screen and lights
+const ctx = document.getElementById("screen").getContext("2d");
+const img = ctx.createImageData(240, 240);
+function drawScreen(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;          // the panel's byte order -> RGB565
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31;
+    d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63;
+    d[i * 4 + 2] = (p & 31) * 255 / 31;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+// the power-on sweep (hal/fm1_led_anim.h): a level per LED, lit frames /64 (| 128: the glow under them), drawn as the
+// LED's share of lit between its dark (or glowing) colour and the lit one, mixed in linear light
+const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+const ANIM = { btn: [lin("#3a3934"), lin("#3a3934"), lin("#fff4d6")], slit: [lin("#3a3a3c"), lin("#77777b"), lin("#ececee")] };
+function animFill(kind, q) {
+  const [dark, glow, lit] = ANIM[kind], s = Math.min(q & 127, 64) / 64, base = q & 128 ? glow : dark;
+  const c = base.map((v, i) => Math.round(255 * (v + (lit[i] - v) * s) ** (1 / 2.2)));
+  return `rgb(${c.join(",")})`;
+}
+function drawAnim(anim) {
+  for (const b of buttons) b.g.querySelector(".face").style.fill = anim ? animFill("btn", anim[b.bit]) : "";
+  keys.forEach((k, i) => { k.g.querySelector(".slit").style.fill = anim ? animFill("slit", anim[14 + i]) : ""; });
+}
+function drawLights([litB, litK, dimB, dimK, dimLo = 0, brB = 0, brK = 0, midK = 0], anim = null) {
+  drawAnim(anim);
+  document.documentElement.classList.toggle("dimlo", !!dimLo);   // (the breath's lower peak)
+  for (const b of buttons) {
+    const bit = 1 << b.bit, green = b.bit === B.PLAY && (litB & (1 << PLAY_GREEN));
+    b.g.classList.toggle("lit", !!(litB & bit) && !green);
+    b.g.classList.toggle("green", !!green);
+    b.g.classList.toggle("dim", !!(dimB & bit));
+    b.g.classList.toggle("breath", !!(brB & bit));
+  }
+  keys.forEach((k, i) => {
+    k.g.classList.toggle("lit", !!(litK & (1 << i)));
+    k.g.classList.toggle("dim", !!(dimK & (1 << i)));
+    k.g.classList.toggle("breath", !!(brK & (1 << i)));
+    k.g.classList.toggle("mid", !!(midK & (1 << i)));
+  });
+}
+
+// ------------------------------------------------------------------ the flash, kept in this browser
+function loadFlash() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) || "{}"), out = {};
+    for (const [off, b64] of Object.entries(raw)) out[off] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return out;
+  } catch { return {}; }
+}
+function saveFlash(sectors) {
+  try {
+    const raw = {};
+    for (const [off, u8] of Object.entries(sectors)) {
+      let s = "";
+      for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
+      raw[off] = btoa(s);
+    }
+    localStorage.setItem(STORE, JSON.stringify(raw));
+    return true;
+  } catch { return false; }                                       // private mode, full: this session only
+}
+
+// ------------------------------------------------------------------ Web MIDI in (channel messages)
+// With the page's checkbox on, CC 20..27 turn the panel's knobs (worklet.js midiKnob), any channel, CC 20..26 sent
+// as the select says; off (the default), and the rest, go to the firmware
+const knobCC = [], knobBox = document.getElementById("knobson"), knobSelect = document.getElementById("knobmode");
+let knobsOn = false, knobMode = "abs";
+try {
+  knobsOn = localStorage.getItem(KNOBS_ON) === "1";
+  const m = localStorage.getItem(KNOB_MODE);
+  if (KNOB_MODES.includes(m)) knobMode = m;
+} catch {}
+knobBox.checked = knobsOn;
+knobSelect.hidden = !knobsOn;
+knobSelect.value = knobMode;
+knobBox.addEventListener("change", () => {
+  knobsOn = knobBox.checked;
+  knobSelect.hidden = !knobsOn;
+  knobCC.length = 0;
+  try { localStorage.setItem(KNOBS_ON, knobsOn ? "1" : "0"); } catch {}
+});
+knobSelect.addEventListener("change", () => {
+  knobMode = knobSelect.value;
+  knobCC.length = 0;                                              // absolute again: no jump on the first touch
+  try { localStorage.setItem(KNOB_MODE, knobMode); } catch {}
+});
+document.getElementById("midiknobs").hidden = !navigator.requestMIDIAccess;
+async function midiOn() {
+  if (!navigator.requestMIDIAccess) return;
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const bind = () => {
+      for (const input of access.inputs.values()) {
+        input.onmidimessage = (e) => {
+          const d = e.data;
+          if (d.length < 2 || d[0] < 0x80 || d[0] >= 0xF0) return;
+          const k = knobsOn && (d[0] & 0xF0) === 0xB0 ? midiKnob(knobCC, d[1], d[2] || 0, knobMode) : null;
+          if (!k) send({ type: "midi", data: [d[0], d[1], d[2] || 0] });
+          else if (k.master !== undefined) { setMaster(k.master); drawKnob(knobs.find((x) => x.role === "master")); }
+          else turn(knobs.find((x) => x.role === k.role), k.n);
+        };
+      }
+    };
+    access.onstatechange = bind;
+    bind();
+  } catch { /* no permission: the panel only */ }
+}
+
+// ------------------------------------------------------------------ explicit Academy PROJECT checkpoint (browser flash, not live RAM)
+// Only the most recent checkpoint is kept to reduce browser quota pressure.
+// A checkpoint snapshots flash AFTER the user saves a real firmware PROJECT;
+// it cannot capture unsaved sequence, sound, or harmony edits.
+const TOUR_CHECKPOINT_KEY = "caravel-v1-emu-academy-checkpoint-v1";
+const TOUR_RESTORE_BACKUP_KEY = "caravel-v1-emu-academy-before-restore-v1";
+function tourFlashHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+function tourValidFlash(raw) {
+  if (typeof raw !== "string" || raw.length < 5) return false;
+  try {
+    const sectors = JSON.parse(raw);
+    if (!sectors || Array.isArray(sectors) || typeof sectors !== "object" ||
+        !Object.keys(sectors).length) return false;
+    return Object.entries(sectors).every(([offset, encoded]) => {
+      const n = Number(offset);
+      if (!/^\d+$/.test(offset) || n % 4096 !== 0 ||
+          !((n >= 0x97000 && n < 0xE0000) ||
+            (n >= 0xE5000 && n < 0xFC000) ||
+            (n >= 0xFC000 && n < 0x100000)) ||
+          typeof encoded !== "string") return false;
+      return atob(encoded).length === 4096;
+    });
+  } catch { return false; }
+}
+function tourReadCheckpoint() {
+  try {
+    const data = JSON.parse(localStorage.getItem(TOUR_CHECKPOINT_KEY) || "null");
+    return data && data.version === 1 && Number.isInteger(data.stage) &&
+      data.stage >= 1 && data.stage <= 10 &&
+      tourValidFlash(data.flash) && tourFlashHash(data.flash) === data.hash ? data : null;
+  } catch { return null; }
+}
+function tourCheckpointStatus(message) {
+  const el = document.getElementById("tour-checkpoint-status");
+  el.textContent = message;
+}
+function tourRefreshCheckpoint() {
+  const saved = tourReadCheckpoint();
+  tourCheckpointStatus(saved ?
+    "Saved checkpoint: Stage " + saved.stage + " · " + new Date(saved.time).toLocaleString() +
+    ". This is stored in this browser only." :
+    "No valid Academy checkpoint in this browser. Stage checkmarks are not a PROJECT backup.");
+}
+function tourCaptureAfterInspection(m) {
+  const stage = tourSteps[tourIndex]?.stage;
+  if (!Number.isInteger(stage) || stage !== m.stage ||
+      stage >= TOUR_RELEASED_STAGES || !node) return;
+  if (!m.used) {
+    window.alert("No saved firmware PROJECT slot was detected. First use Caravel PROJECT SAVE, then retry.");
+    return;
+  }
+  let flash;
+  try { flash = localStorage.getItem(STORE); } catch {}
+  if (!tourValidFlash(flash)) {
+    window.alert("Browser flash is unavailable or invalid. No checkpoint was created. Check storage permissions and save your PROJECT first.");
+    return;
+  }
+  const slots = [1, 2, 3, 4].filter((n) => (m.used & (1 << (n - 1))) !== 0);
+  if (!window.confirm("Checkpoint Stage " + (stage + 1) + "?\\n\\n" +
+      "Saved PROJECT slots detected: " + slots.join(", ") + ".\\n" +
+      "Confirm you used PROJECT SAVE for your CURRENT music. Unsaved RAM edits will NOT be included. " +
+      "This replaces the previous Academy checkpoint, but does not change the running synth or current flash.")) return;
+  const record = { version: 1, stage: stage + 1, time: new Date().toISOString(),
+    flash, hash: tourFlashHash(flash) };
+  try {
+    localStorage.setItem(TOUR_CHECKPOINT_KEY, JSON.stringify(record));
+    if (!tourReadCheckpoint()) throw new Error("checkpoint verification failed");
+    tourRefreshCheckpoint();
+    window.alert("Academy checkpoint saved in this browser. It contains saved flash data, not unsaved edits. Test a reload before relying on it.");
+  } catch (err) {
+    window.alert("Checkpoint NOT saved (storage quota or permission): " + err.message);
+  }
+}
+document.getElementById("tour-checkpoint-save").addEventListener("click", () => {
+  const stage = tourSteps[tourIndex]?.stage;
+  if (!node || !Number.isInteger(stage) || stage >= TOUR_RELEASED_STAGES) {
+    window.alert("Start a released Academy stage and switch on the emulator first.");
+    return;
+  }
+  send({ type: "tourProjectInspect", stage });
+});
+document.getElementById("tour-checkpoint-restore").addEventListener("click", () => {
+  const saved = tourReadCheckpoint();
+  if (!saved) {
+    window.alert("No valid checkpoint found in this browser.");
+    return;
+  }
+  if (node) {
+    window.alert("Restore is only possible BEFORE switching on the emulator. Reload the page and choose Restore before Switch on. Your running music was not changed.");
+    return;
+  }
+  let current;
+  try { current = localStorage.getItem(STORE); }
+  catch { window.alert("Browser storage is unavailable; nothing changed."); return; }
+  if (current !== null && !tourValidFlash(current)) {
+    window.alert("Existing saved flash is not valid; refusing to overwrite it."); return;
+  }
+  if (current === saved.flash) {
+    window.alert("The saved browser flash already matches this checkpoint. No changes needed.");
+    return;
+  }
+  if (!window.confirm("Restore Stage " + saved.stage + " checkpoint?\\n\\n" +
+      "This replaces the browser's CURRENT saved flash, including other saved projects and presets. " +
+      "The current flash will first be backed up separately. Unsaved RAM changes cannot be restored.\\n\\n" +
+      "Nothing will be changed without confirmation.")) return;
+  try {
+    // Fail closed if the emergency copy cannot be written (quota/private mode).
+    if (current !== null) {
+      localStorage.setItem(TOUR_RESTORE_BACKUP_KEY, current);
+      if (localStorage.getItem(TOUR_RESTORE_BACKUP_KEY) !== current)
+        throw new Error("pre-restore backup verification failed");
+    }
+    localStorage.setItem(STORE, saved.flash);
+    if (localStorage.getItem(STORE) !== saved.flash)
+      throw new Error("restored flash verification failed");
+    // No previous flash means there is nothing to undo. Never offer a stale
+    // emergency copy from a different restoration as the last backup.
+    if (current === null) localStorage.removeItem(TOUR_RESTORE_BACKUP_KEY);
+    tourCheckpointStatus("Stage " + saved.stage + " flash restored. Switch on and verify PROJECT contents on the LCD.");
+    window.alert("Checkpoint restored to browser flash. Now Switch on and verify the PROJECT. An emergency copy of previous saved flash is kept when one existed.");
+  } catch (err) {
+    // A failed write must not erase existing storage.
+    try {
+      if (current === null) localStorage.removeItem(STORE);
+      else localStorage.setItem(STORE, current);
+    } catch {}
+    window.alert("Restore failed; original browser flash was retained where storage permitted: " + err.message);
+  }
+});
+document.getElementById("tour-checkpoint-undo").addEventListener("click", () => {
+  if (node) {
+    window.alert("Undo is available only before Switch on. Reload the page first; current music is unchanged.");
+    return;
+  }
+  let prior, current;
+  try {
+    prior = localStorage.getItem(TOUR_RESTORE_BACKUP_KEY);
+    current = localStorage.getItem(STORE);
+  } catch { window.alert("Browser storage is unavailable."); return; }
+  if (!tourValidFlash(prior)) {
+    window.alert("No valid pre-restore backup is available."); return;
+  }
+  if (current !== null && !tourValidFlash(current)) {
+    window.alert("Current browser flash is invalid; no changes made."); return;
+  }
+  if (prior === current) { window.alert("Previous flash is already active."); return; }
+  if (!window.confirm("Undo last Academy restore? This replaces current saved browser flash with the pre-restore copy. Any subsequent saved PROJECT changes in current flash will be lost. Continue?"))
+    return;
+  try {
+    localStorage.setItem(STORE, prior);
+    if (localStorage.getItem(STORE) !== prior)
+      throw new Error("undo write verification failed");
+    window.alert("Previous browser flash restored. Switch on and verify the saved PROJECT.");
+  } catch (err) {
+    try {
+      if (current === null) localStorage.removeItem(STORE);
+      else localStorage.setItem(STORE, current);
+    } catch {}
+    window.alert("Undo failed; attempted to preserve current flash: " + err.message);
+  }
+});
+tourRefreshCheckpoint();
+
+// ------------------------------------------------------------------ optional guided tour
+// Caravel 1.1 tutorial library: no audio, firmware or storage side effects.
+const TOUR_BOOT = { layer:"START", title:"Switch on", target:"go",
+  body:"Switch on the actual Caravel emulator first. Wait until the LCD is ready. The lesson will then continue automatically." };
+// The main learning path is ordered: 10 musical outcomes, not 10 unrelated controls.
+// The complete path is optional; the twelve short lessons remain reference material.
+const TOUR_AMBIENT = {
+  id:"ambient-route", title:"Your first ambient track", route:true,
+  steps:TOUR_AMBIENT_STAGES.flatMap((stage) => stage.steps)
+};
+// The full curriculum is ten episodes; the shipped module can contain only its
+// approved prefix. No future stage title, instruction or link is needed here.
+const TOUR_TOTAL_STAGES = 10;
+const TOUR_RELEASED_STAGES = TOUR_AMBIENT_STAGES.length;
+const TOUR_DONE_KEY = "caravel-v1-emu-ambient-stage-checks-v1";
+function tourReadDone() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(TOUR_DONE_KEY));
+    if (Array.isArray(saved) && saved.length === TOUR_TOTAL_STAGES)
+      return saved.map((value) => value === true);
+  } catch { /* browser storage may be denied */ }
+  return Array(TOUR_TOTAL_STAGES).fill(false);
+}
+let tourDone = tourReadDone();
+function tourSaveDone() {
+  try { localStorage.setItem(TOUR_DONE_KEY, JSON.stringify(tourDone)); }
+  catch { /* still usable without storage */ }
+}
+function tourRenderRoute() {
+  const list = document.getElementById("tour-route-stages");
+  list.textContent = "";
+  for (let i = 0; i < TOUR_TOTAL_STAGES; i++) {
+    const stage = TOUR_AMBIENT_STAGES[i], published = !!stage;
+    const item = document.createElement("button");
+    item.type = "button";
+    item.disabled = !published;
+    item.setAttribute("aria-label", published ?
+      "Start ambient stage " + (i + 1) + ": " + stage.title :
+      "Stage " + (i + 1) + ": Coming soon");
+    if (published) item.addEventListener("click", () => tourOpen("ambient-route", i));
+    item.className = published && tourDone[i] ? "done" : "";
+    item.textContent = published ?
+      (tourDone[i] ? "✓ " : "○ ") + (i + 1) + ". " + stage.title :
+      "○ " + (i + 1) + ". Coming soon";
+    list.appendChild(item);
+  }
+  const count = tourDone.slice(0, TOUR_RELEASED_STAGES).filter(Boolean).length;
+  document.getElementById("tour-route-count").textContent =
+    count + " of " + TOUR_RELEASED_STAGES + " released stages verified · " +
+    TOUR_TOTAL_STAGES + " planned · Checkmarks do not save your PROJECT. " +
+    "Use PROJECT SAVE before closing the emulator; saved browser flash may be unavailable in private mode.";
+  const start = document.getElementById("tour-ambient-start");
+  start.disabled = TOUR_RELEASED_STAGES === 0;
+  start.textContent = TOUR_RELEASED_STAGES === 0 ? "Coming soon with Short #01" :
+    count > 0 && count < TOUR_RELEASED_STAGES ? "Continue your ambient track journey" :
+    count === TOUR_RELEASED_STAGES ? "Replay released stages" :
+    "Start the ambient track journey";
+}
+const tourToggle = document.getElementById("tour-toggle");
+const tourLibrary = document.getElementById("tour-library");
+const tourPanel = document.getElementById("tour-panel");
+const tourScrim = document.getElementById("tour-scrim");
+const tourStartOverlay = document.getElementById("start");
+let tourLesson = null;
+let tourSteps = [];
+let tourIndex = -1;
+let tourTarget = null;
+let tourFirmware = null; // read from actual WASM, not guessed from UI or saved progress
+let tourPageTitle = null; // BUILD page title (not LCD pixel OCR)
+function tourReceivePageTitle(title) {
+  if (typeof title !== "string" || title === tourPageTitle) return;
+  tourPageTitle = title;
+  if (tourIndex >= 0 && !tourPanel.hidden) tourShow(tourIndex);
+}
+let tourBootDestination = 1;
+function tourReceiveState(value) {
+  if (!Number.isInteger(value) || value === 0xFFFFFFFF) return;
+  const next = { layer: (value & 1) ? "PLAY" : "BUILD",
+    track: (value >> 1) & 3, help: !!(value & 256), engine: (value >> 9) & 31 };
+  const changed = !tourFirmware || next.layer !== tourFirmware.layer ||
+    next.track !== tourFirmware.track || next.help !== tourFirmware.help ||
+    next.engine !== tourFirmware.engine;
+  tourFirmware = next;
+  if (!changed || tourIndex < 0 || tourPanel.hidden) return;
+  const step = tourSteps[tourIndex];
+  if (step !== TOUR_BOOT && !next.help && step.layer === next.layer &&
+      step.actions?.some((a) => a.do === "ensure-layer") && tourIndex < tourSteps.length - 1) {
+    tourShow(tourIndex + 1); // HOME is a toggle: skip a redundant toggle when already correct
+  } else tourShow(tourIndex);
+}
+// Keep the active control outside the floating card on phones and desktop.
+function tourPlace() {
+  tourPanel.style.left = tourPanel.style.right = tourPanel.style.top = tourPanel.style.bottom = "";
+  if (!tourTarget || tourIndex < 0) return;
+  const r = tourTarget.getBoundingClientRect();
+  if (innerWidth <= 700) {
+    if (r.top + r.height / 2 > innerHeight * 0.55) {
+      tourPanel.style.top = "8px";
+      tourPanel.style.bottom = "auto";
+    }
+  } else if (r.left + r.width / 2 > innerWidth * 0.6) {
+    tourPanel.style.left = "16px";
+    tourPanel.style.right = "auto";
+  }
+}
+function tourMark() {
+  for (const hit of device.querySelectorAll(".hit.tour-target")) hit.classList.remove("tour-target");
+  document.getElementById("go").classList.remove("tour-target");
+  if (tourIndex < 0) { tourTarget = null; tourPlace(); return; }
+  const step = tourSteps[tourIndex];
+  const wrongLayer = step.layer !== "START" && tourFirmware && (tourFirmware.layer !== step.layer || tourFirmware.help);
+  const wrongTrack = !wrongLayer && tourFirmware && Number.isInteger(step.expected?.track) &&
+    tourFirmware.track !== step.expected.track;
+  const wrongEngine = !wrongLayer && !wrongTrack && tourFirmware &&
+    Number.isInteger(step.expected?.engine) && tourFirmware.engine !== step.expected.engine;
+  const wrongPage = !wrongLayer && !wrongTrack && !wrongEngine &&
+    step.expected?.pageTitle && tourPageTitle && tourFirmware?.layer === "BUILD" &&
+    tourPageTitle !== step.expected.pageTitle;
+  const pageButton = {ENV:"ENV",LFO:"LFO","LFO DEST":"LFO",FX:"FX",HARM:"SCL",HARMONY:"SCL",STEP:"SEQ"}[step.expected?.pageTitle];
+  const name = wrongLayer ? "HOME" : wrongTrack ? "ALGORITHM" :
+    wrongEngine && !["EDIT","KNOB 1","KNOB 2"].includes(step.target) ? "EDIT" :
+    wrongPage && pageButton ? pageButton : step.target;
+  const hit = name === "go" ? document.getElementById("go") :
+    Array.from(device.querySelectorAll(".hit")).find((el) => el.getAttribute("aria-label") === name);
+  if (hit && (name !== "go" || !tourStartOverlay.hidden)) hit.classList.add("tour-target");
+  tourTarget = hit || null;
+  tourPlace();
+}
+function tourShow(n) {
+  tourIndex = Math.min(Math.max(0,n),tourSteps.length - 1);
+  const step = tourSteps[tourIndex];
+  if (step !== TOUR_BOOT && tourFirmware && !tourFirmware.help &&
+      tourFirmware.layer === step.layer &&
+      step.actions?.some((a) => a.do === "ensure-layer") &&
+      tourIndex < tourSteps.length - 1) {
+    tourShow(tourIndex + 1); // do not flip a layer already correct on resumed lessons
+    return;
+  }
+  tourPanel.setAttribute("data-layer", step.layer);
+  document.getElementById("tour-mode").textContent =
+    step.layer === "BUILD" ? "BUILD · PREPARE" : step.layer === "PLAY" ? "PLAY · PERFORM" : "START";
+  let progress = tourLesson.title + " · STEP " + (tourIndex + 1) + " / " + tourSteps.length;
+  if (tourLesson.route && Number.isInteger(step.stage)) {
+    const stageStep = tourSteps.slice(0,tourIndex + 1).filter((s) => s.stage === step.stage).length;
+    progress = "AMBIENT · STAGE " + (step.stage + 1) + "/10 · " +
+      stageStep + "/" + TOUR_AMBIENT_STAGES[step.stage].steps.length;
+  }
+  document.getElementById("tour-progress").textContent = progress;
+  document.getElementById("tour-title").textContent = step.title;
+  document.getElementById("tour-caption").textContent = step.caption || "";
+  const label = TOUR_PRESETS.find((p) => p.engineIndex === tourFirmware?.engine)?.engine ||
+    (tourFirmware ? "ENG " + tourFirmware.engine : "");
+  document.getElementById("tour-observed").textContent = tourFirmware ?
+    "ACTUAL EMULATOR · " + tourFirmware.layer + " · T" + (tourFirmware.track + 1) +
+    " · " + label + (tourPageTitle ? " · PAGE " + tourPageTitle : "") :
+    "Waiting for actual emulator BUILD/PLAY state";
+  document.getElementById("tour-description").textContent = step.instruction || step.body || "";
+  const warning = document.getElementById("tour-state-warning");
+  const mismatch = step.layer !== "START" && tourFirmware && tourFirmware.layer !== step.layer;
+  const help = step.layer !== "START" && tourFirmware && tourFirmware.help;
+  const wrongTrack = !mismatch && !help && tourFirmware && Number.isInteger(step.expected?.track) &&
+    tourFirmware.track !== step.expected.track;
+  const wrongEngine = !mismatch && !help && !wrongTrack && tourFirmware &&
+    Number.isInteger(step.expected?.engine) && tourFirmware.engine !== step.expected.engine;
+  const wrongPage = !mismatch && !help && !wrongTrack && !wrongEngine &&
+    step.expected?.pageTitle && tourPageTitle && tourFirmware?.layer === "BUILD" &&
+    tourPageTitle !== step.expected.pageTitle;
+  warning.hidden = !mismatch && !help && !wrongTrack && !wrongEngine && !wrongPage;
+  warning.textContent = help ?
+    "First dismiss the TWO LEVELS / LEVELS help with a short key tap; then check the layer." :
+    mismatch ? "WRONG LAYER · Firmware is in " + tourFirmware.layer +
+      ", this step needs " + step.layer + ". Hold HOME about one second; then continue." :
+    wrongTrack ? "WRONG TRACK · Current selection T" + (tourFirmware.track+1) +
+      ", this step needs T" + (step.expected.track+1) + ". Turn ALGORITHM to select it." :
+    wrongEngine ? "WRONG ENGINE · This step needs " +
+      (TOUR_PRESETS.find((p) => p.engineIndex === step.expected.engine)?.engine ||
+      "engine " + step.expected.engine) +
+      ". Hold EDIT, set ENG (K1), choose the named preset (K2), release EDIT." :
+    wrongPage ? "WRONG PAGE · BUILD currently shows " + tourPageTitle +
+      ", this step needs " + step.expected.pageTitle + ". Use its family button and page navigation." : "";
+  const stage = tourLesson.route && Number.isInteger(step.stage) ?
+    TOUR_AMBIENT_STAGES[step.stage] : null;
+  const first = stage && (stage.steps[0] === step ||
+    (stage.steps[0].actions?.some((a) => a.do === "ensure-layer") && stage.steps[1] === step));
+  const phaseEntry = stage?.phases?.find((p) => p.startStepId === step.id);
+  const laterPhase = !!(phaseEntry && phaseEntry !== stage.phases[0]);
+  const startState = document.getElementById("tour-start-state");
+  startState.hidden = !first && !laterPhase;
+  startState.textContent = laterPhase ? "PHASE START CHECK · " + phaseEntry.startState.description +
+    " · The source starter cannot reconstruct this phase's missing SEQ/HARMONY/project prerequisites." :
+    first ? "START CHECK · " + stage.startState.description +
+    " · The optional RAM-only starter loads sources with T1 TONE ~66%, FILT 50 LP and ATK 2.71 s; it does not reconstruct earlier sequence or harmony edits." : "";
+  document.getElementById("tour-starter").hidden = !first;
+  const hook = document.getElementById("tour-stage-hook");
+  hook.hidden = !first && !laterPhase;
+  hook.textContent = laterPhase ? "PHASE GOAL · " + phaseEntry.hook : first ? "STAGE GOAL · " + stage.hook : "";
+  const phase = document.getElementById("tour-phase");
+  phase.hidden = !stage;
+  const estimate = stage?.estimatedMinutes;
+  phase.textContent = stage ? (step.phase ? "SECTION · " + step.phase + " · " : "") +
+    (estimate ? "~" + estimate.min + "–" + estimate.max + " min (estimate, not timed)" : "") : "";
+  const hold = document.getElementById("tour-hold-tip");
+  const controls = step.actions?.filter((a) => a.do === "hold").map((a) => a.control) || [];
+  const inline = step.instruction || step.body || "";
+  const named = /hold (EDIT|FX|LFO|ARP|HOME|REC|SEQ)/i.exec(inline);
+  if (named && !controls.includes(named[1].toUpperCase())) controls.push(named[1].toUpperCase());
+  hold.hidden = !controls.length;
+  hold.textContent = controls.length ?
+    "HOLD " + controls.join(", ") + " · Mouse: Shift-click to latch a panel button or piano key; Shift-click again to release. Touch: keep a finger down while using the other control. Release after the action." : "";
+  const checkpoint = document.getElementById("tour-checkpoint");
+  checkpoint.hidden = !step.check && !step.phaseCheckpoint;
+  checkpoint.textContent = step.check ? "CHECKPOINT · " + step.check + (stage ? " · " + stage.result : "") : (step.phaseCheckpoint ? "PHASE CHECKPOINT · " + step.phaseCheckpoint : "");
+  const done = document.getElementById("tour-mark-stage");
+  done.hidden = !tourLesson.route || !step.check || !Number.isInteger(step.stage);
+  if (!done.hidden) {
+    done.disabled = tourDone[step.stage];
+    done.textContent = tourDone[step.stage] ? "✓ Stage verified by you" : "✓ I checked this stage";
+  }
+  const link = document.getElementById("tour-stage-link");
+  link.hidden = !stage;
+  const next = document.getElementById("tour-next");
+  next.disabled = !!(mismatch || help || wrongTrack || wrongEngine || wrongPage);
+  next.textContent = tourIndex === tourSteps.length - 1 ? "Finish" : "Next";
+  document.getElementById("tour-prev").disabled = tourIndex === 0;
+  tourMark();
+}
+function tourClose() {
+  tourIndex = -1; tourLesson = null; tourSteps = [];
+  tourPanel.hidden = true;
+  tourLibrary.hidden = true;
+  tourScrim.hidden = true;
+  tourToggle.setAttribute("aria-expanded","false");
+  tourMark();
+}
+function tourMenu() {
+  tourIndex = -1; tourLesson = null; tourSteps = [];
+  tourPanel.hidden = true;
+  tourLibrary.hidden = false;
+  tourScrim.hidden = false;
+  tourToggle.setAttribute("aria-expanded","true");
+  tourMark();
+  tourRenderRoute();
+  document.getElementById("tour-ambient-start").focus();
+}
+function tourOpen(id, stageIndex = null) {
+  if (id === TOUR_AMBIENT.id && (TOUR_RELEASED_STAGES === 0 ||
+      (Number.isInteger(stageIndex) && (stageIndex < 0 || stageIndex >= TOUR_RELEASED_STAGES)))) {
+    tourMenu();
+    document.getElementById("tour-route-count").textContent = Number.isInteger(stageIndex) ?
+      "Stage " + (stageIndex + 1) + " · Coming soon with the corresponding YouTube Short" :
+      "Academy Stage 01 · Coming soon";
+    return;
+  }
+  tourLesson = id === TOUR_AMBIENT.id ? TOUR_AMBIENT :
+    TOUR_LESSONS.find((lesson) => lesson.id === id);
+  if (!tourLesson || !tourLesson.steps.length) return;
+  tourSteps = tourStartOverlay.hidden ? tourLesson.steps : [TOUR_BOOT, ...tourLesson.steps];
+  tourLibrary.hidden = true;
+  tourScrim.hidden = true;
+  tourPanel.hidden = false;
+  tourToggle.setAttribute("aria-expanded","true");
+  const incomplete = tourLesson.route ? tourDone.findIndex((done) => !done) : -1;
+  const requested = tourLesson.route && Number.isInteger(stageIndex) &&
+    stageIndex >= 0 && stageIndex < TOUR_AMBIENT_STAGES.length ? stageIndex : incomplete;
+  const found = requested >= 0 ? tourSteps.findIndex((step) => step.stage === requested) : -1;
+  tourBootDestination = found >= 0 ? found : tourStartOverlay.hidden ? 0 : 1;
+  tourShow(tourStartOverlay.hidden ? tourBootDestination : 0);
+}
+document.getElementById("tour-ambient-start").addEventListener("click", () => tourOpen("ambient-route"));
+function tourConfirmStarterInspection(m) {
+  const stage = tourSteps[tourIndex]?.stage;
+  if (!Number.isInteger(stage) || stage !== m.stage || !node) return;
+  const mask = m.missing >>> 0;
+  if (mask === 0) {
+    window.alert("Source starter: the required source and factory warm defaults are already prepared. No settings changed. Custom sound values are preserved.");
+    return;
+  }
+  const changes = [];
+  if (mask & 1) changes.push("REPLACE T1 SOUND with ENSEMBLE 6 STRING MACHINE (previous T1 sound edits will be lost)");
+  if (mask & 2) changes.push("T1 factory TONE 100% → 66%");
+  if (mask & 4) changes.push("T1 factory FILT OFF → 50 LP");
+  if (mask & 8) changes.push("T1 factory ATK 476ms → 2.71s");
+  if (mask & 16) changes.push("REPLACE T2 SOUND with the required source preset");
+  if (mask & 32) changes.push("REPLACE T3 SOUND with the required source preset");
+  if (!window.confirm("Load only the missing source starter items?\\n\\n" +
+    changes.map((x) => "• " + x).join("\\n") +
+    "\\n\\nExisting matching source presets and all custom non-default parameter values are preserved. REL remains unchanged. Sequencer/HARMONY/PROJECT are neither recreated nor saved. Continue?")) return;
+  send({ type:"tourStarter", stage });
+}
+document.getElementById("tour-starter").addEventListener("click", () => {
+  const stage = tourSteps[tourIndex]?.stage;
+  if (!Number.isInteger(stage)) return;
+  if (!node) { window.alert("Switch on the emulator first."); return; }
+  // The worklet reads the REAL WASM state; do not guess based on checkmarks.
+  send({ type:"tourStarterInspect", stage });
+});
+document.getElementById("tour-stage-link").addEventListener("click", async () => {
+  const step = tourSteps[tourIndex];
+  if (!Number.isInteger(step?.stage)) return;
+  const url = new URL(location.href);
+  url.searchParams.set("stage", String(step.stage + 1));
+  try { await navigator.clipboard.writeText(url.toString()); }
+  catch { window.prompt("Copy this stage URL:", url.toString()); }
+});
+document.getElementById("tour-route-reset").addEventListener("click", () => {
+  tourDone = Array(TOUR_TOTAL_STAGES).fill(false);
+  tourSaveDone();
+  tourRenderRoute();
+});
+document.getElementById("tour-mark-stage").addEventListener("click", () => {
+  if (!tourLesson?.route || tourIndex < 0) return;
+  const step = tourSteps[tourIndex];
+  if (!step.check || !Number.isInteger(step.stage)) return;
+  tourDone[step.stage] = true; // confirmed by the user, not verified from firmware
+  tourSaveDone();
+  tourRenderRoute();
+  tourShow(tourIndex);
+});
+tourToggle.addEventListener("click", () => {
+  if (tourLibrary.hidden) tourMenu();
+  else { tourClose(); tourToggle.focus(); }
+});
+document.getElementById("tour-library-close").addEventListener("click", () => { tourClose(); tourToggle.focus(); });
+document.getElementById("tour-close").addEventListener("click", () => { tourClose(); tourToggle.focus(); });
+document.getElementById("tour-all").addEventListener("click", tourMenu);
+document.getElementById("tour-prev").addEventListener("click", () => { if (tourIndex >= 0) tourShow(tourIndex - 1); });
+document.getElementById("tour-next").addEventListener("click", () => {
+  if (tourIndex < 0) return;
+  if (tourIndex === tourSteps.length - 1) { tourMenu(); }
+  else tourShow(tourIndex + 1);
+});
+for (const item of document.querySelectorAll("[data-tour]")) {
+  item.addEventListener("click", () => tourOpen(item.getAttribute("data-tour")));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (!tourLibrary.hidden || tourIndex >= 0)) {
+    e.preventDefault();
+    e.stopPropagation();
+    tourClose();
+    tourToggle.focus();
+    return;
+  }
+  if (!tourLibrary.hidden) {
+    // The library is aria-modal: Tab must not reach the still-running FM-1 controls.
+    if (e.key === "Tab") {
+      const focusable = Array.from(tourLibrary.querySelectorAll("button:not([disabled])"));
+      const current = focusable.indexOf(document.activeElement);
+      if (focusable.length && (current < 0 ||
+          (current === focusable.length-1 && !e.shiftKey) ||
+          (current === 0 && e.shiftKey))) {
+        e.preventDefault();
+        (e.shiftKey && current === 0 ? focusable[focusable.length-1] : focusable[0]).focus();
+      }
+    }
+    e.stopPropagation(); // do not trigger background emulator shortcuts in the chooser
+  }
+});
+const tourObserver = new MutationObserver(() => {
+  if (tourIndex === 0 && tourSteps[0] === TOUR_BOOT && tourStartOverlay.hidden) tourShow(tourBootDestination);
+  else if (tourIndex >= 0) tourMark();
+});
+tourObserver.observe(device, { childList:true });
+tourObserver.observe(tourStartOverlay, { attributes:true, attributeFilter:["hidden"] });
+addEventListener("scroll",tourPlace,{passive:true});
+addEventListener("resize",tourPlace);
+
+// Each stage can be deep-linked without claiming prior PROJECT data is automatically loaded.
+if (typeof location !== "undefined") {
+  const raw = new URL(location.href).searchParams.get("stage") ||
+    /^#stage-(\d+)$/.exec(location.hash)?.[1];
+  const n = Number(raw);
+  if (raw && Number.isInteger(n) && n >= 1 && n <= TOUR_TOTAL_STAGES)
+    tourOpen("ambient-route", n - 1);
+}
+
+// ------------------------------------------------------------------ switching on
+const status = document.getElementById("status");
+const say = (t) => { status.textContent = t; status.hidden = !t; };
+async function switchOn() {
+  const go = document.getElementById("go");
+  go.disabled = true;
+  go.textContent = "Starting…";
+  try {
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    const [wasm] = await Promise.all([
+      fetch("felucca.wasm").then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
+      ac.audioWorklet.addModule("worklet.js")]);
+    node = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(ac.destination);
+    let warned = false;
+    await new Promise((res, rej) => {
+      node.port.onmessage = (e) => {
+        const m = e.data;
+        if (m.type === "ready") { shimmerPanel.hidden=!m.shimmer; res(); }
+        else if (m.type === "error") rej(new Error(m.message));
+        else if (m.type === "tourStarterInspection") tourConfirmStarterInspection(m);
+        else if (m.type === "tourProjectInspection") tourCaptureAfterInspection(m);
+        else if (m.type === "frame") {
+          if (m.shimmer !== undefined) document.getElementById("shimmer-state").textContent=["OFF","ACTIVE MODE · DELAY muted","ARMED · STASIS/transition","TRANSITION · fading","ARMED · set SHM and FEED"][m.shimmer] || "OFF";
+          if(m.fxArch)shimmerPanel.querySelectorAll("[data-shm]").forEach(el=>{
+            const field=Number(el.dataset.shm),value=m.fxArch[field];
+            if(el.type==="checkbox")el.checked=!!value;else el.value=String(value);
+            const out=shimmerPanel.querySelector(`[data-shm-out="${field}"]`);
+            if(out)out.value=field===9?(value?"+":"")+value+" dB":Math.round(value*100/(field===2?100:127))+"%";
+          });
+          if(m.shimmerPerf){const p=m.shimmerPerf;document.getElementById("shimmer-perf").textContent=`Render peak ${p.peakMs.toFixed(2)} ms · ${p.overBudget}/${p.quanta} over budget (render only; not device ISR or underrun count)`;}
+          if (m.fb) drawScreen(m.fb);
+          if (m.tourState !== undefined) tourReceiveState(m.tourState);
+          if (m.tourPageTitle !== undefined) tourReceivePageTitle(m.tourPageTitle);
+          if (m.leds) drawLights(lastLeds = m.leds, m.anim);
+          if (m.sectors && !saveFlash(m.sectors) && !warned) {
+            warned = true;
+            console.warn("Caravel: this browser does not keep the saves; they last until the page closes.");
+          }
+        }
+      };
+      node.port.postMessage({ type: "load", wasm, sectors: loadFlash(), master: masterValue }, [wasm]);
+    });
+    await ac.resume();
+    document.getElementById("start").hidden = true;
+    go.textContent = "On";
+    if (ac.sampleRate !== 44100) console.warn(`Caravel: the browser plays at ${ac.sampleRate} Hz, the pitch is off by ${(1200 * Math.log2(ac.sampleRate / 44100)).toFixed(0)} cents.`);
+    syncButtons();
+    syncKeys();
+    send({ type: "visible", on: !document.hidden });
+    midiOn();
+  } catch (err) {
+    node = null;
+    go.disabled = false;
+    go.textContent = "Switch on";
+    say("Could not start: " + (err && err.message || err) + ". A current Chrome, Edge, Firefox or Safari should work.");
+  }
+}
+document.getElementById("go").addEventListener("click", switchOn);
+document.addEventListener("visibilitychange", () => send({ type: "visible", on: !document.hidden }));
+</script>
+</body>
+</html>

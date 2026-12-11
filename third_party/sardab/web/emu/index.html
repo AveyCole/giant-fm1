@@ -1,0 +1,1081 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments
+     The page follows X0X's browser page, web/emu/index.html of charlesvestal/fm1-x0x (GPL-3.0), a Felucca fork. -->
+<html lang="en" data-brand="sardab">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Felucca</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22/%3E%3Crect x=%224%22 y=%224%22 width=%228%22 height=%228%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<meta name="description" content="Felucca, the multi-engine synth firmware for the FM-1, running in your browser: the same code the instrument runs.">
+<style>
+/* DotGothic16 (SIL OFL 1.1, fonts/OFL.txt), cut to printable ASCII, for the knob labels */
+@font-face { font-family: "DotGothic16"; src: url("fonts/DotGothic16-subset.woff") format("woff"); font-display: swap; }
+:root { --bg: #8e8e93; --fg: #111; --dim: #2c2c2e; --rule: #5a5a5e;
+        --body: #1d1d1f; --tray: #141415; --part: #2a2a2d; --edge: #3a3a3e; --label: #d6d6d8;
+        --lit: #fff4d6; --green: #5fe08a; --bone: var(--fg); --amber: #8b4d2e; --night: #faf2e0; --plaque: #eee2ca; color-scheme: light; }
+html, body { background: var(--bg); }
+body { margin: 0; color: var(--fg); font: 13px/1.6 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 32px; }
+@media (orientation: portrait) and (max-width: 700px) { main { padding: 8px 8px 24px; } }
+a { color: inherit; }
+.devicebox { overflow-x: auto; overscroll-behavior-x: contain; }
+.device { min-width: 560px; position: relative; width: 100%; aspect-ratio: 1000 / 624; user-select: none; -webkit-user-select: none;
+          -webkit-touch-callout: none; touch-action: manipulation; }
+.device svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.device canvas { position: absolute; image-rendering: crisp-edges; image-rendering: pixelated; background: #000; }
+.hit { position: absolute; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 10px; }
+.hit.knob { cursor: ns-resize; border-radius: 50%; }
+.hit:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.face { transition: fill .05s; }
+.dim .face.btn { fill: #3a3934; }
+.lit .face.btn { fill: var(--lit); }
+.lit text { fill: #1d1d1f; }
+.green .face.btn { fill: var(--green); }
+.green text { fill: #0d2414; }
+.face.key { fill: #0c0c0d; stroke: var(--edge); stroke-width: 1.5; }
+.slit { fill: #3a3a3c; transition: fill .05s; }
+.dim .slit { fill: #77777b; }
+.lit .slit { fill: #ececee; filter: drop-shadow(0 0 3px rgba(255, 255, 255, .6)); }
+/* #119: what can be pressed breathes, dark .. ~60 % of lit and back (hal/fm1_input.h fm1_led_breath, ~1.1 s; MENU >
+ * LEDS DIM LO ~30 %): the peaks between dark and lit at ~0.8 / ~0.58 on screen (the LED's share, gamma-encoded) */
+@keyframes breath-btn { 0%, 100% { fill: #3a3934; } 50% { fill: #d8cfb6; } }
+@keyframes breath-slit { 0%, 100% { fill: #3a3a3c; } 50% { fill: #c8c8ca; } }
+@keyframes breath-btn-lo { 0%, 100% { fill: #3a3934; } 50% { fill: #aca592; } }
+@keyframes breath-slit-lo { 0%, 100% { fill: #3a3a3c; } 50% { fill: #a1a1a3; } }
+.breath .face.btn { animation: breath-btn 1.13s ease-in-out infinite; }
+.breath .slit { animation: breath-slit 1.13s ease-in-out infinite; }
+.dimlo .breath .face.btn { animation-name: breath-btn-lo; }
+.dimlo .breath .slit { animation-name: breath-slit-lo; }
+@media (prefers-reduced-motion: reduce) {
+  .breath .face.btn, .breath .slit { animation: none; }
+  .breath .face.btn { fill: #aca592; }
+  .breath .slit { fill: #a1a1a3; }
+}
+/* the DRUM grid's beats (hal/fm1_input.h fm1_led_mid): a steady level between the glow and lit, ~15 % (DIM LO ~10 %) */
+.mid .slit { fill: #9a9a9e; }
+.dimlo .mid .slit { fill: #8a8a8e; }
+.held .face { stroke: var(--lit); stroke-width: 3; }
+.latched .face { stroke: #79b8ff; stroke-width: 3; }
+.start { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
+         background: rgba(0, 0, 0, .5); border-radius: 4% / 6%; }
+.start[hidden] { display: none; }
+.start button { font: inherit; font-size: 18px; padding: 12px 28px; background: #fff; color: #000; border: 0; cursor: pointer; }
+.start button:disabled { opacity: .4; cursor: progress; }
+.start p { margin: 0; max-width: 32em; text-align: center; color: #fff; }
+.audio-recovery { position: absolute; z-index: 4; left: 50%; top: 3%; transform: translateX(-50%); box-sizing: border-box;
+                  display: flex; align-items: center; gap: 12px; width: max-content; max-width: 92%; padding: 9px 10px 9px 14px;
+                  color: var(--bone); background: rgba(8, 8, 8, .94); border: 1px solid #6b4513;
+                  box-shadow: 0 0 0 2px #000, 0 0 0 3px var(--edge), 0 8px 24px rgba(0, 0, 0, .55); }
+.audio-recovery[hidden] { display: none; }
+.audio-recovery p { margin: 0; text-align: left; }
+.audio-recovery button { flex: 0 0 auto; min-height: 44px; padding: 8px 13px; border: 0; color: var(--night); background: var(--amber);
+                         font: 700 13px/1.2 DotGothic16, monospace; cursor: pointer; box-shadow: inset 0 -3px rgba(0, 0, 0, .32); }
+.audio-recovery button:disabled { opacity: .55; cursor: progress; }
+.keys, .utility, footer { margin-top: 22px; color: var(--bone); text-align: center; }
+a { color: var(--amber); }
+.keys span { white-space: nowrap; margin: 0 8px; }
+.audio { text-align: center; color: var(--dim); margin: 12px 0; }
+.audio button { font: inherit; cursor: pointer; margin-left: 8px; }
+.keys select { font: inherit; font-size: 12px; }
+kbd { font: 600 11px ui-monospace, Menlo, monospace; border: 1px solid var(--rule); padding: 0 4px; color: var(--fg); }
+footer { margin-top: 12px; font-size: 12px; }
+footer nav a { margin: 0 6px; }
+footer small { font-size: 11px; opacity: .8; }
+.utility { text-align: left; }
+.utility > summary { cursor: pointer; color: var(--amber); font: 700 15px/1.4 DotGothic16, monospace; letter-spacing: .04em; }
+.utility-grid { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 12px; }
+.utility label { white-space: nowrap; }
+.utility button, .utility select { border: 1px solid #6b4513; color: var(--bone); background: #1d1d1f; font: inherit;
+                                  min-height: 34px; padding: 6px 11px; }
+.utility button { cursor: pointer; box-shadow: inset 0 -2px rgba(0, 0, 0, .45); }
+.utility button:hover:not(:disabled), .utility button:focus-visible { border-color: var(--amber); }
+.utility button:disabled { opacity: .45; cursor: default; }
+.utility .primary { color: var(--night); background: var(--amber); font-weight: 700; }
+.recorder { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 5px 8px;
+            border: 1px solid rgba(239, 223, 198, .2); background: rgba(0, 0, 0, .2); }
+.record-format { display: inline-flex; align-items: center; gap: 6px; color: #b9ac99; font-size: 12px; }
+.record-format select { min-height: 30px; padding: 4px 7px; }
+.recorder .record { color: #ffd9d2; border-color: #7c2c24; }
+.recorder.recording .record { color: #fff; background: #8f2018; border-color: #ff8c7f; }
+.recorder.recording .rec-dot { animation: rec-pulse 1.1s steps(2, end) infinite; }
+.rec-dot { display: inline-block; width: .62em; height: .62em; margin-right: 6px; border-radius: 50%; background: #e54b3d; }
+.rec-clock { min-width: 4.6em; color: var(--bone); font: 700 14px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.rec-meter { display: inline-block; width: 70px; height: 7px; padding: 1px; border: 1px solid #5c4a34; background: #080808; }
+.rec-meter::after { content: ""; display: block; width: var(--peak, 0%); height: 100%; max-width: 100%;
+                    background: var(--amber); }
+.recorder.clipped .rec-meter::after { background: #ff4f42; }
+.rec-peak { min-width: 6.4em; font-size: 11px; color: #b9ac99; font-variant-numeric: tabular-nums; }
+.rec-help { flex-basis: 100%; margin: 0; font-size: 11px; color: #b9ac99; }
+@keyframes rec-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .recorder.recording .rec-dot { animation: none; } }
+.tool-status { min-height: 1.6em; margin: 9px 0 0; color: var(--amber); }
+.midi-map { margin-top: 8px; }
+.midi-map summary { cursor: pointer; }
+.midi-map table { margin: 8px auto 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.midi-map th, .midi-map td { padding: 3px 10px; border-bottom: 1px solid rgba(239, 223, 198, .18); text-align: left; }
+.tools-manual-link { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid rgba(239, 223, 198, .18); text-align: right; }
+.tools-manual-link a { font: 700 13px/1.4 DotGothic16, monospace; letter-spacing: .035em; }
+.screen-hint { cursor: zoom-in; }
+body.focus-mode { overflow: hidden; background: #000; }
+body.focus-mode main { max-width: none; padding: 0; }
+body.focus-mode main > :not(.devicebox) { display: none; }
+body.focus-mode .devicebox { display: block; width: 100vw; height: 100vh; overflow: hidden; }
+body.focus-mode .device svg, body.focus-mode .device .hit, body.focus-mode .device .start { display: none; }
+body.focus-mode .device { min-width: 0; width: 100vw; height: 100vh; aspect-ratio: auto !important; background: #000; }
+body.focus-mode .device canvas { position: fixed; left: 50% !important; top: 50% !important;
+                                 width: min(100vw, 100vh) !important; height: min(100vw, 100vh) !important;
+                                 transform: translate(-50%, -50%); cursor: zoom-out; }
+body.focus-mode .audio-recovery { position: fixed; top: max(16px, env(safe-area-inset-top)); }
+</style>
+<link rel="stylesheet" href="sardab-theme.css">
+</head>
+<body>
+<main>
+<div class="devicebox">
+<div class="device" id="device">
+  <svg id="panel" viewBox="0 0 1000 624" aria-hidden="true"></svg>
+  <canvas id="screen" width="240" height="240" role="button" tabindex="0" aria-label="Screen; enter Focus Mode"></canvas>
+  <div class="start" id="start"><button id="go" type="button">Switch on</button><p id="status" hidden></p></div>
+  <div class="audio-recovery" id="audio-recovery" hidden>
+    <p id="audio-recovery-status" role="status" aria-live="polite">Audio is paused.</p><button id="audio-resume" type="button">Resume audio</button>
+  </div>
+</div>
+
+
+</div>
+<p class="audio">
+  Persian tar · <select id="tar-slot" aria-label="Tar sample slot"><option value="0">USR1</option><option value="1">USR2</option><option value="2">USR3</option></select>
+  <button id="load-tar" type="button" disabled>Load Tar on selected track</button>
+  <span id="tar-status" role="status"></span>
+  <a href="desert/README.md" target="_blank" rel="noopener">Credits</a>
+</p>
+<p class="keys">
+  <span><kbd>Z</kbd>–<kbd>'</kbd> <kbd>Q</kbd>–<kbd>O</kbd> keys</span>
+  <span><kbd>1</kbd>–<kbd>=</kbd> FX … REC</span>
+  <span><kbd>[</kbd> <kbd>]</kbd> OCT</span>
+  <span><kbd>↑</kbd> <kbd>↓</kbd> SELECT</span>
+  <span><kbd>←</kbd> <kbd>→</kbd> ALGORITHM</span>
+  <span><kbd>Shift</kbd>-click holds a button</span>
+  <span id="midiknobs" hidden><label><input type="checkbox" id="knobson"> MIDI CC 20–27 turn the panel's knobs</label>
+  <select id="knobmode" aria-label="How the controller sends CC 20–26" hidden>
+    <option value="abs">absolute</option>
+    <option value="bin">relative 64±n</option>
+    <option value="twos">relative 2's complement</option>
+    <option value="sign">relative sign bit</option>
+  </select></span>
+  <span class="screen-hint">Click the screen for Focus Mode.</span>
+</p>
+
+<details class="utility" id="utility">
+  <summary>MIDI, saves, audio &amp; display</summary>
+  <div class="utility-grid">
+    <label><input type="checkbox" id="midi"> MIDI in</label>
+    <label><input type="checkbox" id="panel-midi"> Panel CC mapping</label>
+    <label>Knobs <select id="midi-knob-mode"><option value="absolute">Absolute 0–127</option><option value="relative">Relative 1 / 127</option></select></label>
+    <label>Velocity <select id="midi-velocity"><option value="0">Keyboard velocity</option><option value="64">Fixed 64</option><option value="80">Fixed 80</option><option value="96">Fixed 96</option><option value="100">Fixed 100 (FM-1 keys)</option><option value="112">Fixed 112</option><option value="127">Fixed 127</option></select></label>
+    <div class="recorder" id="recorder">
+      <label class="record-format">Format <select id="audio-format"><option value="flac">FLAC · lossless</option><option value="mp3">MP3 · sharing</option><option value="wav">WAV · original PCM</option></select></label>
+      <button type="button" id="audio-record" class="record" aria-pressed="false" disabled><span class="rec-dot" aria-hidden="true"></span><span class="record-label">Record FLAC</span></button>
+      <button type="button" id="audio-stop" disabled>Stop &amp; download</button>
+      <span class="rec-clock" id="rec-clock" aria-label="Recording time">00:00</span>
+      <span class="rec-meter" id="rec-meter" aria-hidden="true"></span>
+      <span class="rec-peak" id="rec-peak">−∞ dBFS</span>
+      <p class="rec-help">FLAC lossless · MP3 high-quality VBR · WAV original 24-bit PCM · up to 10 minutes · processed only in this browser</p>
+    </div>
+    <button type="button" id="state-export" class="primary" disabled>Export state</button>
+    <button type="button" id="state-import" disabled>Import state</button>
+    <button type="button" id="state-recover" disabled>Undo last import</button>
+    <button type="button" id="focus-mode">Focus screen</button>
+    <input id="state-file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p class="tool-status" id="tool-status" role="status" aria-live="polite"></p>
+  <details class="midi-map"><summary>Panel MIDI CC list</summary>
+    <table><thead><tr><th>CC</th><th>Control</th><th>Message</th></tr></thead><tbody id="midi-map"></tbody></table>
+    <p>Buttons must send 127 when pressed and 0 when released. Panel CC messages are consumed by the emulator; SARDAB’s direct sound CC map remains available for every other CC.</p>
+  </details>
+  <p class="tools-manual-link"><a href="tools.html" target="_blank" rel="noopener">Open the Web Synth Tools manual ↗</a></p>
+</details>
+
+<footer>
+  <small class="version">@VERSION@@PREVIEW@</small><br>
+  Felucca by Leo Kuroshita, Hügelton Instruments · <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a> · browser build after charlesvestal's <a href="https://github.com/charlesvestal/fm1-x0x">X0X</a> · DotGothic16 font, <a href="fonts/OFL.txt">SIL OFL 1.1</a><br>
+  <nav><a href="../installer/">Install</a><a href="../editor/">Editor</a><a href="https://github.com/jrdntnnr/sardab">Source</a></nav>
+  <small>M-VAVE and FM-1 are trademarks of their respective owners. Felucca is not affiliated with or endorsed by them.</small>
+</footer>
+</main>
+
+<script type="module">
+import { midiKnob, KNOB_MODES } from "./worklet.js";
+import {
+  PANEL_BUTTONS, PANEL_KNOBS, base64ToBytes, bytesToBase64, fixedVelocityMessage,
+  makeEmulatorState, panelCcAction, panelNoteAction, readEmulatorState, stateCrc,
+} from "./emu_io.js";
+import { AUDIO_FORMATS, StreamingAudioEncoder } from "./audio_encode.js";
+import { WAV_FRAME_BYTES, recordingTime, wavHeader } from "./audio_export.js";
+import { preparePlaybackSession, resumeAudio, withTimeout } from "./audio_session.js";
+
+const NS = "http://www.w3.org/2000/svg";
+// panel.c's labels (bit = label) and encoder roles
+const B = { FX: 0, SCL: 1, ENV: 2, LFO: 3, EDIT: 4, GLO: 5, HOME: 6, SAVE: 7, ARP: 8, SEQ: 9, PLAY: 10, REC: 11, "OCT-": 12, "OCT+": 13 };
+const EN = { SELECT: 0, ALGORITHM: 1, PRESETS: 2, "KNOB 1": 3, "KNOB 2": 4, "KNOB 3": 5, "KNOB 4": 6 };
+const PLAY_GREEN = 14;
+// the 27 keys F3..G5: key k = k semitones above F3
+const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
+const BLACK = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 25];
+const BLACK_AFTER = [0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14];      // the white key each black one follows
+const STORE = "felucca-emu-flash", KNOBS_ON = "felucca-emu-knobs", KNOB_MODE = "felucca-emu-knobmode";
+
+const MIDI_PREF = "sardab-emu-midi"; // (SARDAB: MIDI in off until asked: a plugged-in FM-1 would play it)
+const PANEL_PREF = "sardab-emu-panel-midi", KNOB_PREF = "sardab-emu-knob-mode", VEL_PREF = "sardab-emu-velocity";
+const PENDING = "sardab-emu-import-project", RECOVERY = "sardab-emu-import-recovery";
+const FIRMWARE = "@VERSION@";
+
+// ------------------------------------------------------------------ the panel
+// Two drawings of the same controls: WIDE after the FM-1's own layout, TALL for a phone held upright (the
+// screen larger, the keys across the whole width). Rebuilt when the orientation changes; the state stays.
+const ROW1 = ["FX", "SCL", "ENV", "LFO", "EDIT", "GLO"], ROW2 = ["HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"];
+const KNOBS = ["MASTER", "SELECT", "PRESETS", "ALGORITHM", "KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"];
+const LAYOUTS = {
+  wide: {
+    w: 1000, h: 624, screen: [292, 44, 256],
+    knobs: [[105, 100, 24], [215, 100, 24], [105, 205, 24], [215, 205, 24], [610, 100, 22], [714, 100, 22], [818, 100, 22], [922, 100, 22]],
+    trays: [[50, 250, 220, 50], [568, 160, 400, 140]],
+    oct: [[60, 258, 90, 34], [170, 258, 90, 34]],
+    grid: [582, 174, 54, 48, 63, 62], keybed: [36, 332, 928, 256],
+  },
+  tall: {
+    w: 600, h: 1070, screen: [130, 104, 340],
+    knobs: [[66, 64, 24], [186, 64, 24], [414, 64, 24], [534, 64, 24], [90, 512, 26], [230, 512, 26], [370, 512, 26], [510, 512, 26]],
+    trays: [[14, 572, 572, 146], [150, 728, 300, 62]],
+    oct: [[164, 737, 128, 44], [308, 737, 128, 44]],
+    grid: [24, 582, 86, 60, 94, 70], keybed: [14, 800, 572, 256],
+  },
+};
+const svg = document.getElementById("panel"), device = document.getElementById("device"), canvas = document.getElementById("screen");
+function el(tag, attrs, parent = svg) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+}
+const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", DOT = "'DotGothic16', " + SANS;
+function label(parent, x, y, s, size, font = SANS, ink = "var(--label)") {
+  const t = el("text", { x, y, "text-anchor": "middle", "font-family": font,
+                         "font-size": size, "font-weight": 600, fill: ink, "letter-spacing": ".04em" }, parent);
+  t.textContent = s;
+  return t;
+}
+const KEYNAMES = ["F", "F♯", "G", "G♯", "A", "A♯", "B", "C", "C♯", "D", "D♯", "E"];
+const keyName = (k) => KEYNAMES[k % 12] + (3 + Math.floor((k + 5) / 12));
+
+let audioContext = null, node = null, btnMask = 0, keyMask = 0, latched = 0, masterValue = 700, lastLeds = [0, 0, 0, 0, 0], layout = null;
+let requestId = 0, toolBusy = false, recording = null;
+const requests = new Map(), midiLast = new Map(), midiDiverted = new Set();
+const angle = Object.fromEntries(KNOBS.map((n) => [n, 0]));
+angle.MASTER = -135 + 270 * masterValue / 1023;
+const knobs = [], buttons = [], keys = [];
+const btnBy = new Map(), keyBy = new Map();                   // pointer / key code -> label bit or key
+const send = (m) => { if (node) node.port.postMessage(m); };
+let sampleResult = null;
+const tarButton = document.getElementById("load-tar");
+tarButton.addEventListener("click", async () => {
+  if (!node || sampleResult) return;
+  tarButton.disabled = true;
+  const slot = +document.getElementById("tar-slot").value;
+  const info = document.getElementById("tar-status");
+  info.textContent = "Loading…";
+  try {
+    const [header, data] = await Promise.all(["tar.hdr", "tar.bin"].map(async file => {
+      const r = await fetch("desert/" + file);
+      if (!r.ok) throw new Error(`${file}: ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    }));
+    if (header.length !== 480 || data.length > 81408) throw new Error("Invalid sample bank size");
+    const bytes = new Uint8Array(512 + data.length).fill(255);
+    bytes.set(header); bytes.set(data, 512);
+    const install = replace => new Promise(resolve => {
+      sampleResult = resolve;
+      send({ type: "sample", slot, bytes, replace });
+    });
+    let result = await install(false);
+    if (result === 2) {
+      if (!confirm(`Replace the saved sample bank in USR${slot + 1} with Tar?`)) {
+        info.textContent = "Cancelled; existing bank kept.";
+        return;
+      }
+      result = await install(true);
+    }
+    if (result) throw new Error("Sample bank validation failed");
+    info.textContent = `Tar loaded in USR${slot + 1}. Hold a key to play.`;
+  } catch (err) { info.textContent = "Could not load Tar: " + err.message; }
+  finally { tarButton.disabled = false; }
+});
+
+function build(name) {
+  const L = LAYOUTS[name];
+  layout = name;
+  svg.innerHTML = "";
+  // Shared 4x4 Bayer order; density alone changes across the surface/key states.
+  const matrix = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const defs = el("defs", {});
+  for (const [id, density, bg, fg] of [
+    ["sd-chassis", 1, "var(--body)", "var(--sd-texture)"],
+    ["sd-key", 4, "var(--part)", "var(--sd-blue)"],
+    ["sd-key-live", 12, "var(--part)", "var(--sd-active)"],
+  ]) {
+    const pattern = el("pattern", { id, width: 8, height: 8, patternUnits: "userSpaceOnUse", "shape-rendering": "crispEdges" }, defs);
+    el("rect", { width: 8, height: 8, fill: bg }, pattern);
+    matrix.forEach((v, i) => { if (v < density) el("rect", { x: i % 4 * 2, y: Math.floor(i / 4) * 2, width: 2, height: 2, fill: fg }, pattern); });
+  }
+  svg.setAttribute("viewBox", `0 0 ${L.w} ${L.h}`);
+  device.style.aspectRatio = `${L.w} / ${L.h}`;
+  for (const d of device.querySelectorAll(".hit")) d.remove();
+  knobs.length = buttons.length = keys.length = 0;
+  el("rect", { x: 4, y: 4, width: L.w - 8, height: L.h - 8, rx: 40, fill: "url(#sd-chassis)", stroke: "var(--edge)", "stroke-width": 2 });
+  for (const [x, y, w, h] of L.trays) el("rect", { x, y, width: w, height: h, rx: 14, fill: "var(--tray)" });
+  const [sx, sy, ss] = L.screen;
+  el("rect", { x: sx, y: sy, width: ss, height: ss, rx: 18, fill: "#0b0b0c" });
+  const inset = ss / 32;                                         // the 240 x 240 panel inside its bezel
+  Object.assign(canvas.style, { left: `${(sx + inset) / L.w * 100}%`, top: `${(sy + inset) / L.h * 100}%`,
+                                width: `${(ss - 2 * inset) / L.w * 100}%`, height: `${(ss - 2 * inset) / L.h * 100}%` });
+  KNOBS.forEach((n, i) => {
+    const [x, y, r] = L.knobs[i], g = el("g", {});
+    el("circle", { cx: x, cy: y, r: r + 5, fill: "var(--tray)" }, g);
+    el("circle", { cx: x, cy: y, r, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 2 }, g);
+    const ind = n === "MASTER" ? el("line", { x1: x, y1: y - r + 5, x2: x, y2: y - r + 14, stroke: "var(--label)", "stroke-width": 3, "stroke-linecap": "round" }, g) : null;
+    label(g, x, y - r - 12, n, 16, DOT);
+    el("circle", { cx: x, cy: y, r: r + 12, fill: "transparent" }, g);
+    knobs.push({ g, ind, x, y, name: n, role: n === "MASTER" ? "master" : EN[n] });
+  });
+  const button = ([x, y, w, h], n, sub) => {
+    const g = el("g", {});
+    el("rect", { x, y, width: w, height: h, rx: 8, fill: "var(--part)", stroke: "var(--edge)", "stroke-width": 1.5, class: "face btn" }, g);
+    const ink = n === "REC" ? "#ff453a" : undefined;
+    if (sub) { label(g, x + w / 2, y + h / 2 - 2, n, 10.8, SANS, ink); label(g, x + w / 2, y + h / 2 + 11, sub, 9.9); }
+    else label(g, x + w / 2, y + h / 2 + 4.5, n, 12.6, SANS, ink);
+    buttons.push({ g, bit: B[n], name: sub ? `${n} / ${sub}` : n });
+  };
+  button(L.oct[0], "OCT-");
+  button(L.oct[1], "OCT+");
+  const [gx, gy, gw, gh, dx, dy] = L.grid;
+  for (let i = 0; i < 6; i++) {
+    button([gx + i * dx, gy, gw, gh], ROW1[i]);
+    button([gx + i * dx, gy + dy, gw, gh], ROW2[i], ROW2[i] === "PLAY" ? "STOP" : "");
+  }
+  const [x0, y0, w, h] = L.keybed;
+  el("rect", { x: x0, y: y0, width: w, height: h, rx: 18, fill: "var(--tray)" });
+  // the keys: two rows of the same black keys, each with a slit down its middle that lights
+  const pitch = (w - 24) / 16, kw = pitch * 0.78, kh = h * 0.425, sw = Math.max(3, kw * 0.14);
+  const key = (cx, cy, k) => {
+    const g = el("g", {}), y = cy - kh / 2;
+    el("rect", { x: cx - kw / 2, y, width: kw, height: kh, rx: kw / 2, class: "face key" }, g);
+    el("rect", { x: cx - sw / 2, y: y + kw * 0.4, width: sw, height: kh - kw * 0.8, rx: sw / 2, class: "slit" }, g);
+    el("rect", { x: cx - pitch / 2, y: cy - h * 0.24, width: pitch, height: h * 0.48, fill: "transparent" }, g);   // its target
+    keys[k] = { g, name: keyName(k) };
+  };
+  WHITE.forEach((k, i) => key(x0 + 12 + (i + 0.5) * pitch, y0 + h * 0.75, k));
+  BLACK_AFTER.forEach((a, j) => key(x0 + 12 + (a + 1) * pitch, y0 + h * 0.25, BLACK[j]));
+  // HTML targets over the drawing (pointer-events: none): touch-action and pointer capture work on them everywhere
+  const hit = (c, cls, role) => {
+    const b = c.g.getBBox(), d = document.createElement("div");
+    d.className = "hit" + (cls ? " " + cls : "");
+    Object.assign(d.style, { left: `${b.x / L.w * 100}%`, top: `${b.y / L.h * 100}%`,
+                             width: `${b.width / L.w * 100}%`, height: `${b.height / L.h * 100}%` });
+    d.setAttribute("role", role);
+    d.setAttribute("aria-label", c.name);
+    d.title = c.name;
+    d.tabIndex = 0;
+    d.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+    d.addEventListener("contextmenu", (e) => e.preventDefault());
+    device.insertBefore(d, document.getElementById("start"));
+    c.hit = d;
+  };
+  knobs.forEach((k) => { hit(k, "knob", "slider"); bindKnob(k); drawKnob(k); });
+  buttons.forEach((b) => { hit(b, "", "button"); bindButton(b); });
+  keys.forEach((k, i) => { hit(k, "", "button"); bindKey(k, i); });
+  syncButtons(true);
+  syncKeys(true);
+  drawLights(lastLeds);
+}
+
+// ------------------------------------------------------------------ input
+function syncButtons(redraw) {
+  let m = latched;
+  for (const b of btnBy.values()) m |= 1 << b;
+  if (m !== btnMask) { btnMask = m; send({ type: "buttons", mask: m }); }
+  else if (!redraw) return;
+  for (const b of buttons) {
+    const on = !!(m & (1 << b.bit));
+    b.g.classList.toggle("held", on);
+    b.g.classList.toggle("latched", !!(latched & (1 << b.bit)));
+    b.hit.setAttribute("aria-pressed", on);
+  }
+}
+function syncKeys(redraw) {
+  let m = 0;
+  for (const k of keyBy.values()) m |= 1 << k;
+  if (m !== keyMask) { keyMask = m; send({ type: "keys", mask: m }); }
+  else if (!redraw) return;
+  keys.forEach((k, i) => k.g.classList.toggle("held", !!(m & (1 << i))));
+}
+function bindButton(b) {
+  b.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    if (e.shiftKey || e.button === 2) { latched ^= 1 << b.bit; syncButtons(true); return; }
+    if (latched & (1 << b.bit)) { latched &= ~(1 << b.bit); syncButtons(true); return; }
+    b.hit.setPointerCapture(e.pointerId);
+    btnBy.set("p" + e.pointerId, b.bit);
+    syncButtons();
+  });
+  b.hit.addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && !e.repeat) { btnBy.set("f" + b.bit, b.bit); syncButtons(); e.preventDefault(); e.stopPropagation(); }
+  });
+  b.hit.addEventListener("keyup", () => { if (btnBy.delete("f" + b.bit)) syncButtons(); });
+}
+function bindKey(k, i) {
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    keyBy.set("p" + e.pointerId, i);
+    syncKeys();
+  });
+}
+function release(e) {
+  const id = "p" + e.pointerId;
+  if (btnBy.delete(id)) syncButtons();
+  if (keyBy.delete(id)) syncKeys();
+}
+for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) device.addEventListener(t, release);
+
+function drawKnob(k) { if (k.ind) k.ind.setAttribute("transform", `rotate(${angle[k.name]} ${k.x} ${k.y})`); }
+function setMaster(value) {
+  masterValue = Math.max(0, Math.min(1023, value | 0));
+  angle.MASTER = -135 + 270 * masterValue / 1023;
+  send({ type: "master", value: masterValue });
+  const k = knobs.find((x) => x.role === "master");
+  if (k) drawKnob(k);
+}
+function turn(k, n) {
+  if (!n) return;
+  if (k.role === "master") {
+    setMaster(masterValue + n * 16);
+  } else {
+    angle[k.name] = (angle[k.name] + n * 18) % 360;            // 20 detents a turn
+    send({ type: "enc", role: k.role, n });
+  }
+  if (k.role !== "master") drawKnob(k);
+}
+function bindKnob(k) {
+  let drag = null, wheel = 0;
+  k.hit.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    k.hit.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, acc: 0 };
+  });
+  k.hit.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = drag.y - e.clientY;   // up or right: clockwise
+    drag.acc += Math.abs(dx) > Math.abs(dy) ? dx : dy;          // the larger of the two
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+    const step = k.role === "master" ? 3 : 8, n = Math.trunc(drag.acc / step);
+    if (n) { drag.acc -= n * step; turn(k, n); }
+  });
+  const end = () => { drag = null; };
+  k.hit.addEventListener("pointerup", end);
+  k.hit.addEventListener("pointercancel", end);
+  k.hit.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    if (Math.abs(dy) >= 50) { turn(k, dy < 0 ? 1 : -1); wheel = 0; return; }   // a wheel notch: one detent
+    wheel -= dy;                                                                   // a trackpad: by distance
+    const n = Math.trunc(wheel / 25);
+    if (n) { wheel -= n * 25; turn(k, n); }
+  }, { passive: false });
+  k.hit.addEventListener("keydown", (e) => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { turn(k, d); e.preventDefault(); e.stopPropagation(); }
+  });
+}
+const tall = matchMedia("(orientation: portrait) and (max-width: 700px)");
+build(tall.matches ? "tall" : "wide");
+tall.addEventListener("change", () => build(tall.matches ? "tall" : "wide"));
+document.fonts?.load("16px DotGothic16").then(() => build(layout), () => {});   // the labels' width: the hit areas
+
+// the computer keyboard, every key one control: F3..A#4 on the Z (white) and A (black) rows, B4..G5 on Q..O
+// in semitones, the twelve buttons on the number row in the panel's order (held while the key is), [ ] OCT
+const KEYMAP = {};
+["KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "Period", "Slash"].forEach((c, i) => KEYMAP[c] = { key: WHITE[i] });
+[["KeyS", 1], ["KeyD", 3], ["KeyF", 5], ["KeyH", 8], ["KeyJ", 10], ["KeyL", 13], ["Semicolon", 15], ["Quote", 17]].forEach(([c, k]) => KEYMAP[c] = { key: k });
+["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO"].forEach((c, i) => KEYMAP[c] = { key: 18 + i });
+["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Digit0", "Minus", "Equal"]
+  .forEach((c, i) => KEYMAP[c] = { btn: B[[...ROW1, ...ROW2][i]] });
+Object.assign(KEYMAP, { BracketLeft: { btn: B["OCT-"] }, BracketRight: { btn: B["OCT+"] } });
+const ARROWS = { ArrowUp: [EN.SELECT, 1], ArrowDown: [EN.SELECT, -1], ArrowRight: [EN.ALGORITHM, 1], ArrowLeft: [EN.ALGORITHM, -1] };
+addEventListener("keydown", (e) => {
+  if (!node || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (ARROWS[e.code]) { const [r, n] = ARROWS[e.code]; turn(knobs.find((k) => k.role === r), n); e.preventDefault(); return; }
+  const m = KEYMAP[e.code];
+  if (!m) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  if (m.key !== undefined) { keyBy.set("k" + e.code, m.key); syncKeys(); }
+  else { btnBy.set("k" + e.code, m.btn); syncButtons(); }
+});
+addEventListener("keyup", (e) => {
+  const id = "k" + e.code;
+  if (keyBy.delete(id)) syncKeys();
+  if (btnBy.delete(id)) syncButtons();
+});
+addEventListener("blur", () => {
+  for (const id of [...btnBy.keys()]) if (id[0] !== "p") btnBy.delete(id);
+  for (const id of [...keyBy.keys()]) if (id[0] !== "p") keyBy.delete(id);
+  syncButtons();
+  syncKeys();
+});
+
+// ------------------------------------------------------------------ screen and lights
+const ctx = document.getElementById("screen").getContext("2d");
+const img = ctx.createImageData(240, 240);
+function drawScreen(fb) {
+  const d = img.data;
+  for (let i = 0; i < 240 * 240; i++) {
+    const v = fb[i], p = ((v >> 8) | (v << 8)) & 0xFFFF;          // the panel's byte order -> RGB565
+    d[i * 4] = ((p >> 11) & 31) * 255 / 31;
+    d[i * 4 + 1] = ((p >> 5) & 63) * 255 / 63;
+    d[i * 4 + 2] = (p & 31) * 255 / 31;
+    d[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+// the power-on sweep (hal/fm1_led_anim.h): a level per LED, lit frames /64 (| 128: the glow under them), drawn as the
+// LED's share of lit between its dark (or glowing) colour and the lit one, mixed in linear light
+const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
+const ANIM = { btn: [lin("#3a3934"), lin("#3a3934"), lin("#fff4d6")], slit: [lin("#3a3a3c"), lin("#77777b"), lin("#ececee")] };
+function animFill(kind, q) {
+  const [dark, glow, lit] = ANIM[kind], s = Math.min(q & 127, 64) / 64, base = q & 128 ? glow : dark;
+  const c = base.map((v, i) => Math.round(255 * (v + (lit[i] - v) * s) ** (1 / 2.2)));
+  return `rgb(${c.join(",")})`;
+}
+function drawAnim(anim) {
+  for (const b of buttons) b.g.querySelector(".face").style.fill = anim ? animFill("btn", anim[b.bit]) : "";
+  keys.forEach((k, i) => { k.g.querySelector(".slit").style.fill = anim ? animFill("slit", anim[14 + i]) : ""; });
+}
+function drawLights([litB, litK, dimB, dimK, dimLo = 0, brB = 0, brK = 0, midK = 0], anim = null) {
+  drawAnim(anim);
+  document.documentElement.classList.toggle("dimlo", !!dimLo);   // (the breath's lower peak)
+  for (const b of buttons) {
+    const bit = 1 << b.bit, green = b.bit === B.PLAY && (litB & (1 << PLAY_GREEN));
+    b.g.classList.toggle("lit", !!(litB & bit) && !green);
+    b.g.classList.toggle("green", !!green);
+    b.g.classList.toggle("dim", !!(dimB & bit));
+    b.g.classList.toggle("breath", !!(brB & bit));
+  }
+  keys.forEach((k, i) => {
+    k.g.classList.toggle("lit", !!(litK & (1 << i)));
+    k.g.classList.toggle("dim", !!(dimK & (1 << i)));
+    k.g.classList.toggle("breath", !!(brK & (1 << i)));
+    k.g.classList.toggle("mid", !!(midK & (1 << i)));
+  });
+}
+
+// ------------------------------------------------------------------ the flash, kept in this browser
+function loadFlash() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE) || "{}"), out = {};
+    for (const [off, b64] of Object.entries(raw)) out[off] = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return out;
+  } catch { return {}; }
+}
+function saveFlash(sectors) {
+  try {
+    const raw = {};
+    for (const [off, u8] of Object.entries(sectors)) {
+      let s = "";
+      for (let i = 0; i < u8.length; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
+      raw[off] = btoa(s);
+    }
+    localStorage.setItem(STORE, JSON.stringify(raw));
+    return true;
+  } catch { return false; }                                       // private mode, full: this session only
+}
+
+// ------------------------------------------------------------------ Web MIDI in (channel messages)
+// With the page's checkbox on, CC 20..27 turn the panel's knobs (worklet.js midiKnob), any channel, CC 20..26 sent
+// as the select says; off (the default), and the rest, go to the firmware
+const knobCC = [], knobBox = document.getElementById("knobson"), knobSelect = document.getElementById("knobmode");
+let knobsOn = false, legacyKnobMode = "abs";
+try {
+  knobsOn = localStorage.getItem(KNOBS_ON) === "1";
+  const m = localStorage.getItem(KNOB_MODE);
+  if (KNOB_MODES.includes(m)) legacyKnobMode = m;
+} catch {}
+knobBox.checked = knobsOn;
+knobSelect.hidden = !knobsOn;
+knobSelect.value = legacyKnobMode;
+knobBox.addEventListener("change", () => {
+  knobsOn = knobBox.checked;
+  knobSelect.hidden = !knobsOn;
+  knobCC.length = 0;
+  try { localStorage.setItem(KNOBS_ON, knobsOn ? "1" : "0"); } catch {}
+});
+knobSelect.addEventListener("change", () => {
+  legacyKnobMode = knobSelect.value;
+  knobCC.length = 0;                                              // absolute again: no jump on the first touch
+  try { localStorage.setItem(KNOB_MODE, legacyKnobMode); } catch {}
+});
+document.getElementById("midiknobs").hidden = !navigator.requestMIDIAccess;
+
+function pendingRuntime() {
+  try {
+    const o = JSON.parse(localStorage.getItem(PENDING) || "null");
+    if (!o || !Number.isInteger(o.size) || o.size <= 0 || o.size > 3840 || !Number.isInteger(o.crc)) return null;
+    const bytes = base64ToBytes(o.data, o.size);
+    return stateCrc(bytes) === o.crc ? bytes : null;
+  } catch { return null; }
+}
+
+function keepPending(runtime) {
+  const o = { size: runtime.length, crc: stateCrc(runtime), data: bytesToBase64(runtime) };
+  localStorage.setItem(PENDING, JSON.stringify(o));
+}
+
+// ------------------------------------------------------------------ Web MIDI in (notes, direct sound CCs, and the optional panel CC map)
+const midiBox = document.getElementById("midi"), panelMidiBox = document.getElementById("panel-midi");
+const knobMode = document.getElementById("midi-knob-mode"), velocity = document.getElementById("midi-velocity");
+const LAYER_BUTTONS = [B.FX, B.GLO, B.SCL, B.EDIT, B.SEQ, B.REC].reduce((m, b) => m | 1 << b, 0);
+let midiAccess = null;
+try {
+  midiBox.checked = localStorage.getItem(MIDI_PREF) === "1";
+  panelMidiBox.checked = localStorage.getItem(PANEL_PREF) === "1";
+  knobMode.value = localStorage.getItem(KNOB_PREF) === "relative" ? "relative" : "absolute";
+  const v = localStorage.getItem(VEL_PREF) || "0";
+  velocity.value = [...velocity.options].some((o) => o.value === v) ? v : "0";
+} catch { /* no storage: defaults */ }
+
+function releaseMidiPanel() {
+  for (const id of [...btnBy.keys()]) if (id.startsWith("mc")) btnBy.delete(id);
+  for (const id of [...keyBy.keys()]) if (id.startsWith("mn")) keyBy.delete(id);
+  midiDiverted.clear(); midiLast.clear(); syncButtons(); syncKeys();
+}
+function midiPanic() {
+  releaseMidiPanel();
+  for (let ch = 0; ch < 16; ch++) send({ type: "midi", data: [0xB0 | ch, 123, 0] });
+}
+function panelMidi(d) {
+  if (!panelMidiBox.checked || (d[0] & 0xF0) !== 0xB0 || d.length < 3) return false;
+  const a = panelCcAction(d[1], d[2], midiLast, knobMode.value);
+  if (!a) return false;
+  if (a.type === "button") {
+    const id = "mc" + a.cc;
+    if (a.down) btnBy.set(id, a.bit); else btnBy.delete(id);
+    syncButtons();
+  } else if (a.type === "master") setMaster(a.value);
+  else if (a.type === "encoder") {
+    const k = knobs.find((x) => x.role === a.role);
+    if (k) turn(k, a.n);
+  }
+  return true;
+}
+function midiMessage(data) {
+  let d = Array.from(data || []);
+  if (d.length < 2 || d[0] < 0x80 || d[0] >= 0xF0) return;
+  if (knobsOn && (d[0] & 0xF0) === 0xB0) {
+    const k = midiKnob(knobCC, d[1], d[2] || 0, legacyKnobMode);
+    if (k) { if (k.master !== undefined) setMaster(k.master); else turn(knobs.find((x) => x.role === k.role), k.n); return; }
+  }
+  if (panelMidi(d)) return;
+  const note = panelNoteAction(d, !!(btnMask & LAYER_BUTTONS), midiDiverted);
+  if (note) {
+    if (note.down) keyBy.set(note.id, note.key); else keyBy.delete(note.id);
+    syncKeys(); return;
+  }
+  d = fixedVelocityMessage(d, +velocity.value);
+  send({ type: "midi", data: [d[0], d[1], d[2] || 0] });
+}
+
+for (const [box, key] of [[midiBox, MIDI_PREF], [panelMidiBox, PANEL_PREF]]) box.addEventListener("change", () => {
+  try { localStorage.setItem(key, box.checked ? "1" : "0"); } catch { /* this visit only */ }
+  if (box === midiBox && midiBox.checked) { midiOn(); return; }
+  if (box === midiBox) {
+    if (midiAccess) for (const input of midiAccess.inputs.values()) input.onmidimessage = null;
+    midiPanic();
+  } else if (!box.checked) releaseMidiPanel();
+});
+for (const [select, key] of [[knobMode, KNOB_PREF], [velocity, VEL_PREF]]) select.addEventListener("change", () => {
+  midiLast.clear();
+  try { localStorage.setItem(key, select.value); } catch { /* this visit only */ }
+});
+
+async function midiOn() {
+  if (!navigator.requestMIDIAccess) return;
+  try {
+    const access = await navigator.requestMIDIAccess();
+    const bind = () => {
+      for (const input of access.inputs.values()) input.onmidimessage = midiBox.checked && input.state !== "disconnected" ? (e) => midiMessage(e.data) : null;
+    };
+    access.onstatechange = () => { midiPanic(); bind(); };
+    bind();
+  } catch { toolSay("MIDI permission was not granted; the panel still works."); }
+}
+
+// ------------------------------------------------------------------ portable state files, audio recording and Focus Mode
+const toolStatus = document.getElementById("tool-status"), stateExport = document.getElementById("state-export");
+const stateImport = document.getElementById("state-import"), stateRecover = document.getElementById("state-recover");
+const stateFile = document.getElementById("state-file"), focusButton = document.getElementById("focus-mode");
+const recorder = document.getElementById("recorder"), audioRecord = document.getElementById("audio-record");
+const audioFormat = document.getElementById("audio-format"), recordLabel = audioRecord.querySelector(".record-label");
+const audioStop = document.getElementById("audio-stop"), recClock = document.getElementById("rec-clock");
+const recMeter = document.getElementById("rec-meter"), recPeak = document.getElementById("rec-peak");
+const toolSay = (s) => { toolStatus.textContent = s || ""; };
+function toolsReady() {
+  const busy = toolBusy || !!recording;
+  stateExport.disabled = stateImport.disabled = busy || !node;
+  audioRecord.disabled = toolBusy || !!recording || !node;
+  audioFormat.disabled = busy;
+  audioStop.disabled = !recording?.active || recording.stopping;
+  try { stateRecover.disabled = busy || !localStorage.getItem(RECOVERY); }
+  catch { stateRecover.disabled = true; }
+}
+async function toolOp(fn) {
+  if (toolBusy) return;
+  toolBusy = true; toolsReady();
+  try { await fn(); }
+  catch (err) { toolSay("Could not complete that action: " + (err && err.message || err)); }
+  finally { toolBusy = false; toolsReady(); }
+}
+function workletRequest(type, data = {}) {
+  if (!node) return Promise.reject(new Error("Switch on SARDAB first"));
+  const id = ++requestId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { requests.delete(id); reject(new Error("The emulator did not answer")); }, 5000);
+    requests.set(id, { resolve, reject, timer, type });
+    node.port.postMessage({ ...data, type, id });
+  });
+}
+const snapshot = () => workletRequest("snapshot");
+function download(name, value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2) + "\n"], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function downloadBlob(name, blob) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function installState(archive) {
+  keepPending(archive.runtime);
+  if (!saveFlash(archive.sectors)) {
+    try { localStorage.removeItem(PENDING); } catch { /* already reporting the failure */ }
+    throw new Error("This browser could not store the imported state");
+  }
+}
+
+stateExport.addEventListener("click", () => toolOp(async () => {
+  toolSay("Capturing the live instrument…");
+  const s = await snapshot(), file = makeEmulatorState(s.sectors, s.runtime, FIRMWARE);
+  download(`SARDAB-emulator-state-${new Date().toISOString().slice(0, 10)}.json`, file);
+  toolSay("State exported: live music, projects, sounds, samples and settings.");
+}));
+stateImport.addEventListener("click", () => stateFile.click());
+stateFile.addEventListener("change", () => {
+  const file = stateFile.files[0]; stateFile.value = "";
+  if (!file) return;
+  toolOp(async () => {
+    if (file.size > 3 * 1024 * 1024) throw new Error("The selected file is too large");
+    toolSay("Checking every object and checksum…");
+    const archive = readEmulatorState(await file.text());
+    const valid = await workletRequest("validate-project", { runtime: archive.runtime });
+    if (!valid.ok) throw new Error("The live project failed firmware validation");
+    if (!confirm("Import this SARDAB emulator state? Current browser music, projects, sounds, samples and settings will be replaced.")) {
+      toolSay("Import cancelled."); return;
+    }
+    const old = await snapshot(), recovery = makeEmulatorState(old.sectors, old.runtime, FIRMWARE);
+    localStorage.setItem(RECOVERY, JSON.stringify(recovery));
+    installState(archive);
+    toolSay("State checked and installed. Restarting…");
+    location.reload();
+  });
+});
+stateRecover.addEventListener("click", () => toolOp(async () => {
+  const raw = localStorage.getItem(RECOVERY);
+  if (!raw) throw new Error("There is no previous state to restore");
+  const archive = readEmulatorState(raw);
+  if (!confirm("Undo the last import and restore the state that preceded it?")) { toolSay("Restore cancelled."); return; }
+  installState(archive);
+  localStorage.removeItem(RECOVERY);
+  toolSay("Previous state restored. Restarting…");
+  location.reload();
+}));
+
+function recordDisplay(frames = 0, rate = 44100, peak = 0, clipped = 0) {
+  recClock.textContent = recordingTime(frames, rate);
+  recMeter.style.setProperty("--peak", `${Math.min(100, Math.max(0, peak * 100))}%`);
+  recPeak.textContent = peak > 0 ? `${(20 * Math.log10(peak)).toFixed(1)} dBFS` : "−∞ dBFS";
+  recorder.classList.toggle("clipped", clipped > 0);
+}
+function formatName(format) { return AUDIO_FORMATS[format]?.label || "audio"; }
+function setRecordLabel() { recordLabel.textContent = `Record ${formatName(audioFormat.value)}`; }
+function wavBlob(take) {
+  return new Blob([wavHeader(take.rate, take.frames), ...take.wavParts], { type: AUDIO_FORMATS.wav.type });
+}
+function encoderFailed(take, error) {
+  if (take !== recording || take.encodingFailed) return;
+  take.encodingFailed = error?.message || String(error);
+  take.encoder?.close();
+  take.format = "wav";
+  toolSay(`Compressed encoder failed; this take is safely continuing as WAV. ${take.encodingFailed}`);
+}
+async function completeRecording(take, message) {
+  let blob, fallback = "";
+  try {
+    if (take.failed || take.frames !== message.frames) throw new Error(take.failed || "audio chunks were lost");
+    if (!take.frames) { take.encoder?.close(); toolSay("Nothing was recorded."); return; }
+    if (take.encoder && !take.encodingFailed) {
+      try { blob = await take.encoder.finish(); }
+      catch (error) { encoderFailed(take, error); }
+    }
+    if (!blob) {
+      blob = wavBlob(take);
+      fallback = take.requested !== "wav" ? ` WAV fallback saved: ${take.encodingFailed || "compressed encoding was unavailable"}.` : "";
+    }
+    const info = AUDIO_FORMATS[take.format], stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    downloadBlob(`SARDAB-recording-${stamp}.${info.extension}`, blob);
+    const clipped = take.clipped ? ` Warning: ${take.clipped} sample${take.clipped === 1 ? "" : "s"} clipped.` : "";
+    const limit = message.reason === "limit" ? `${Math.round(take.maxSeconds / 60)}-minute limit reached. ` : "";
+    toolSay(`${limit}${info.label} saved: ${recordingTime(take.frames, take.rate)}, ${(blob.size / 1048576).toFixed(1)} MB.${fallback}${clipped}`);
+  } catch (error) {
+    take.encoder?.close();
+    toolSay("Recording failed: " + (error?.message || error));
+  } finally {
+    if (recording === take) recording = null;
+    toolsReady();
+  }
+}
+function recordingMessage(m) {
+  if (m.type === "record-started") {
+    if (!recording) return true;
+    if (recording.encoder && recording.rate !== m.rate) encoderFailed(recording, new Error("Audio sample rate changed"));
+    recording.rate = m.rate;
+    recording.maxSeconds = m.maxSeconds;
+    recording.active = true;
+    recorder.classList.add("recording");
+    audioRecord.setAttribute("aria-pressed", "true");
+    toolSay(recording.encodingFailed
+      ? `Recording WAV fallback locally — ${formatName(recording.requested)} unavailable: ${recording.encodingFailed}`
+      : `Recording ${formatName(recording.format)} locally — maximum ${Math.round(m.maxSeconds / 60)} minutes.`);
+    toolsReady();
+    return true;
+  }
+  if (m.type === "record-chunk") {
+    if (!recording) return true;
+    if (!(m.bytes instanceof Uint8Array) || !Number.isInteger(m.frames) ||
+        m.frames <= 0 || m.bytes.length !== m.frames * WAV_FRAME_BYTES) {
+      recording.failed = "The audio recorder returned an invalid chunk";
+    } else {
+      recording.wavParts.push(new Blob([m.bytes]));
+      if (recording.encoder && !recording.encodingFailed) {
+        try { recording.encoder.encode(m.bytes, m.frames); }
+        catch (error) { encoderFailed(recording, error); }
+      }
+      recording.frames += m.frames;
+      recording.peak = Math.max(recording.peak, m.peak || 0);
+      recording.clipped = m.clipped || 0;
+    }
+    recordDisplay(recording.frames, recording.rate, recording.peak, recording.clipped);
+    return true;
+  }
+  if (m.type === "record-stopped") {
+    if (!recording) return true;
+    const take = recording;
+    take.active = false; take.finishing = true;
+    recorder.classList.remove("recording");
+    audioRecord.setAttribute("aria-pressed", "false");
+    take.peak = m.peak || 0; take.clipped = m.clipped || 0;
+    recordDisplay(take.frames, take.rate, take.peak, take.clipped);
+    toolsReady();
+    toolSay(`Finishing ${formatName(take.format)}…`);
+    void completeRecording(take, m);
+    return true;
+  }
+  if (m.type === "record-error") {
+    recording?.encoder?.close();
+    recording = null;
+    recorder.classList.remove("recording");
+    audioRecord.setAttribute("aria-pressed", "false");
+    toolsReady(); toolSay("Recording failed: " + m.message);
+    return true;
+  }
+  return false;
+}
+audioFormat.addEventListener("change", setRecordLabel);
+audioRecord.addEventListener("click", async () => {
+  if (!node || recording) return;
+  const requested = audioFormat.value;
+  const take = recording = { wavParts: [], frames: 0, rate: Math.round(audioContext.sampleRate), peak: 0, clipped: 0,
+                             requested, format: requested, encoder: null, active: false, stopping: false };
+  recordDisplay(); toolsReady();
+  if (requested !== "wav") {
+    toolSay(`Preparing the ${formatName(requested)} encoder…`);
+    try {
+      take.encoder = await StreamingAudioEncoder.open(requested, take.rate);
+      take.encoder.onfailure = (error) => encoderFailed(take, error);
+    } catch (error) { encoderFailed(take, error); }
+  }
+  if (recording !== take || !node) { take.encoder?.close(); return; }
+  node.port.postMessage({ type: "record-start" });
+});
+audioStop.addEventListener("click", () => {
+  if (!node || !recording || recording.stopping) return;
+  recording.stopping = true; toolsReady();
+  node.port.postMessage({ type: "record-stop" });
+});
+addEventListener("beforeunload", (e) => {
+  if (recording) { e.preventDefault(); e.returnValue = ""; }
+});
+setRecordLabel();
+
+for (const x of [...PANEL_KNOBS, ...PANEL_BUTTONS]) {
+  const tr = document.createElement("tr"), td1 = document.createElement("td"), td2 = document.createElement("td"), td3 = document.createElement("td");
+  td1.textContent = x.cc; td2.textContent = x.name;
+  td3.textContent = x.role !== undefined ? (x.role === "master" ? "0–127 absolute" : "0–127 / 1, 127") : "127 press / 0 release";
+  tr.append(td1, td2, td3); document.getElementById("midi-map").appendChild(tr);
+}
+
+function focusMode(on) {
+  if (on && !node) { document.getElementById("utility").open = true; toolSay("Switch on SARDAB before entering Focus Mode."); return; }
+  document.body.classList.toggle("focus-mode", on);
+  canvas.setAttribute("aria-label", on ? "Screen; exit Focus Mode" : "Screen; enter Focus Mode");
+  focusButton.textContent = on ? "Exit focus" : "Focus screen";
+}
+const toggleFocus = () => focusMode(!document.body.classList.contains("focus-mode"));
+canvas.addEventListener("click", toggleFocus);
+canvas.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { toggleFocus(); e.preventDefault(); } });
+focusButton.addEventListener("click", toggleFocus);
+addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("focus-mode")) focusMode(false); });
+toolsReady();
+
+// ------------------------------------------------------------------ switching on
+const status = document.getElementById("status");
+const say = (t) => { status.textContent = t; status.hidden = !t; };
+const audioRecovery = document.getElementById("audio-recovery");
+const audioRecoveryStatus = document.getElementById("audio-recovery-status");
+const audioResume = document.getElementById("audio-resume");
+function audioRecoveryState(message = "") {
+  const needsGesture = !!audioContext && !!node && audioContext.state !== "running";
+  audioRecovery.hidden = !message && (!needsGesture || document.hidden);
+  if (audioRecovery.hidden) return;
+  audioRecoveryStatus.textContent = message || (audioContext.state === "interrupted"
+    ? "Audio was interrupted by the device."
+    : audioContext.state === "closed" ? "The browser ended this audio session."
+    : "Audio is paused by the browser.");
+  audioResume.textContent = audioContext.state === "closed" ? "Reload synth" : "Resume audio";
+  audioResume.disabled = false;
+}
+function discardAudio() {
+  const oldContext = audioContext, oldNode = node;
+  audioContext = null;
+  node = null;
+  if (oldNode) {
+    oldNode.port.onmessage = null;
+    try { oldNode.disconnect(); } catch { /* it was never connected */ }
+  }
+  if (oldContext) {
+    oldContext.onstatechange = null;
+    if (oldContext.state !== "closed") oldContext.close().catch(() => {});
+  }
+  audioRecoveryState();
+}
+audioResume.addEventListener("click", async () => {
+  const ac = audioContext;
+  if (!ac || !node) return;
+  if (ac.state === "closed") { location.reload(); return; }
+  audioResume.disabled = true;
+  audioRecoveryStatus.textContent = "Waking audio…";
+  try {
+    preparePlaybackSession();
+    await resumeAudio(ac);
+    send({ type: "visible", on: !document.hidden });
+    audioRecoveryState();
+  } catch (error) {
+    audioResume.disabled = false;
+    audioRecoveryState("Audio did not resume. Tap again, or reload this page in a regular Safari tab.");
+    console.warn("SARDAB: could not resume audio", error);
+  }
+});
+async function switchOn() {
+  const go = document.getElementById("go");
+  go.disabled = true;
+  go.textContent = "Starting…";
+  try {
+    const runtime = pendingRuntime();
+    preparePlaybackSession();
+    const ac = new AudioContext({ sampleRate: 44100, latencyHint: "interactive" });
+    audioContext = ac;
+    ac.onstatechange = () => { if (ac === audioContext) audioRecoveryState(); };
+    // resumeAudio calls resume() and starts its silent source now, while this click still has user activation.
+    const unlocked = resumeAudio(ac);
+    const [wasm] = await withTimeout(Promise.all([
+      fetch("felucca.wasm").then((r) => { if (!r.ok) throw new Error(`felucca.wasm: ${r.status}`); return r.arrayBuffer(); }),
+      ac.audioWorklet.addModule("worklet.js"),
+      unlocked,
+    ]), 15000, "The audio engine files took too long to load");
+    node = new AudioWorkletNode(ac, "felucca", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(ac.destination);
+    let warned = false;
+    await withTimeout(new Promise((res, rej) => {
+      node.port.onmessage = (e) => {
+        const m = e.data;
+        if (recordingMessage(m)) {
+          /* recorder messages are ordered: every transferred PCM chunk arrives before record-stopped */
+        } else if ((m.type === "snapshot" || m.type === "validate-project") && requests.has(m.id)) {
+          const p = requests.get(m.id); requests.delete(m.id); clearTimeout(p.timer);
+          if (m.error) p.reject(new Error(m.error)); else p.resolve(m);
+        } else if (m.type === "ready") {
+          if (runtime) try { localStorage.removeItem(PENDING); } catch { /* it may harmlessly restore once more */ }
+          res();
+        } else if (m.type === "sample-result") {
+          const done = sampleResult; sampleResult = null;
+          if (done) done(m.result);
+        }
+        else if (m.type === "error") rej(new Error(m.message));
+        else if (m.type === "frame") {
+          if (m.fb) drawScreen(m.fb);
+          if (m.leds) drawLights(lastLeds = m.leds, m.anim);
+          if (m.sectors && !saveFlash(m.sectors) && !warned) {
+            warned = true;
+            console.warn("Felucca: this browser does not keep the saves; they last until the page closes.");
+          }
+        }
+      };
+      node.port.postMessage({ type: "load", wasm, sectors: loadFlash(), runtime, master: masterValue }, [wasm]);
+    }), 10000, "The audio engine did not finish starting");
+    document.getElementById("start").hidden = true;
+    go.textContent = "On";
+    tarButton.disabled = false;
+    if (ac.sampleRate !== 44100) console.warn(`Felucca: the browser plays at ${ac.sampleRate} Hz, the pitch is off by ${(1200 * Math.log2(ac.sampleRate / 44100)).toFixed(0)} cents.`);
+    syncButtons();
+    syncKeys();
+    send({ type: "visible", on: !document.hidden });
+    toolsReady();
+    midiOn();
+  } catch (err) {
+    discardAudio();
+    toolsReady();
+    go.disabled = false;
+    go.textContent = "Switch on";
+    say("Could not start: " + (err && err.message || err) + ". A current Chrome, Edge, Firefox or Safari should work.");
+  }
+}
+document.getElementById("go").addEventListener("click", switchOn);
+document.addEventListener("visibilitychange", () => {
+  send({ type: "visible", on: !document.hidden });
+  if (!document.hidden) audioRecoveryState();
+});
+addEventListener("pageshow", () => audioRecoveryState());
+</script>
+</body>
+</html>
