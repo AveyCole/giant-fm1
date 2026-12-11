@@ -3,13 +3,14 @@
 A VR synthesizer for Meta Quest (OpenXR, native C, OpenGL ES 3): a room-sized FM-1 synthesizer you play with two
 mallets. Firmware cartridges stand on a shelf beside it; slot one into the dock and it boots on the FM-1's screen
 and big monitor. All 38 firmware on the shelf, Niagara Drift among them, are built into the APK. In each environment the shelf finds open floor
-near the FM-1, clear of the walls and furniture.
+near the FM-1, clear of the walls and furniture. Each cartridge's label shows the firmware's own logo or screen.
 
 ## Playing
 | | |
 |---|---|
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip) |
 | Grip near the shelf | take a cartridge; put it in the dock to boot it |
+| Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
 | B / Y | recentre |
@@ -24,8 +25,9 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 ```
 
 ## Layout
-- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, hands), `room.c` (environments),
+- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, mallets), `room.c` (environments),
   `firmware.c` / `fw_open.c` (the firmware interface), `gfx.c`, `canvas.c`.
+- `tools/cart_art/` the cartridges' box art (`make_art.py` -> `src/cart_art.bin`).
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
 - `third_party/` OpenXR loader and the FM-1 firmware sources each cartridge wraps, under their own licences
   (see each folder's LICENSE).

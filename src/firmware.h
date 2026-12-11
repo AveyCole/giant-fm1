@@ -36,6 +36,7 @@ typedef struct Firmware {
 	const char *name;         // on the cartridge
 	const char *tagline;      // under it
 	const char *credit;       // who made it, and its licence (shown on the cartridge's back)
+	const char *art;          // its library's name: its box art in cart_art.bin (NULL: none)
 	uint32_t    shell;        // the cartridge's colour, 0xRRGGBB
 	uint32_t    accent;       // its label stripe
 	int         rate;         // its sample rate (Hz)

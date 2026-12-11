@@ -86,6 +86,28 @@ static void shelf_slot_pose(int i, V3 *p, Q4 *q) {
 	*p = vadd(shelfPos, qrot(shelfRot, vmul(v3(bx, by, 0.0f), shelfScale)));
 	*q = shelfRot;
 }
+// ---------------------------------------------------------------- chord mallets: heads on a crossbar, white keys apart
+// (heads 2 white keys apart land on a third: 0 2 4 is a triad on any white key, 0 2 4 6 a seventh chord)
+typedef struct { const char *name, *desc; int n; int8_t step[4]; } MalletKind;
+static const MalletKind MALLETS[] = {
+	{ "SINGLE", "ONE HEAD", 1, { 0 } },
+	{ "THIRDS", "2 HEADS, A THIRD", 2, { 0, 2 } },
+	{ "FIFTHS", "2 HEADS, A FIFTH", 2, { 0, 4 } },
+	{ "OCTAVES", "2 HEADS, AN OCTAVE", 2, { 0, 7 } },
+	{ "TRIADS", "3 HEADS: A CHORD", 3, { 0, 2, 4 } },
+	{ "SEVENTHS", "4 HEADS: 7TH CHORD", 4, { 0, 2, 4, 6 } },
+};
+#define NMALLETS ((int)(sizeof MALLETS / sizeof MALLETS[0]))
+#define MAX_HEADS 4
+static float head_x(int kind, int i) {   // a head's place along the crossbar, centred on the shaft
+	const MalletKind *m = &MALLETS[kind];
+	return (m->step[i] - m->step[m->n - 1] * 0.5f) * WSTEP;
+}
+// the rack: to the right of the FM-1, the mallets standing in a row front to back, heads up
+#define RACK_X (BODY_W / 2 + 0.30f)
+#define RACK_Y 0.95f                     // the handles' tops
+static V3 rack_slot(int i) { return v3(RACK_X, RACK_Y, DEV.z - 0.42f + i * 0.17f); }
+
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
 typedef struct {
@@ -118,6 +140,8 @@ static struct {
 	bool squeezeWas[2], upperWas[2], lowerWas[2];
 	bool snapWas;
 	V3 tip[2], prevTip[2]; bool tipValid[2];
+	int mallet[2];                                   // which kind each hand holds (MALLETS)
+	V3 head[2][MAX_HEADS], prevHead[2][MAX_HEADS];   // its heads, now and a frame ago
 	PanelLights lights;
 	HandIn hands[2];               // in the world
 	// textures
@@ -136,7 +160,7 @@ static int shelf_hits(V3 p, float yaw, V3 stand, int stop, float sc)   // what t
 {
 	Q4 q = qaxis(v3(0, 1, 0), yaw);
 	// clear of the FM-1 and its dock: its footprint outside the box around them
-	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.25f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
+	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.75f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
 	float sx0 = 1e9f, sx1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
 	for (int k = 0; k < 4; k++) {
 		V3 c = vadd(p, qrot(q, v3(k & 1 ? 1.17f * sc : -1.17f * sc, 0, k & 2 ? 0.20f * sc : -0.20f * sc)));
@@ -203,6 +227,7 @@ static const char *const ENC_DESC[ENC_COUNT] = {
 };
    // the head in the world, for the floating labels to face
 static int lblBtn[BTN_COUNT], lblEnc[ENC_COUNT], lblSlot, lblShelf, lblShelfHint, lblEmpty;
+static int lblMallet[8], lblFloatRack, lblDescRack;
 static int label_add_sc(const char *s, uint32_t hex, int force);
 static int label_add(const char *s, uint32_t hex) { return label_add_sc(s, hex, 0); }
 static int label_add_sc(const char *s, uint32_t hex, int force) {
@@ -232,10 +257,42 @@ static void draw_label_at(int i, V3 p, Q4 q, float h, Col c) {
 }
 
 // ---------------------------------------------------------------- generated pictures
+// the box art (tools/cart_art/make_art.py): each firmware's logo, or its own screen
+__asm__(".section .rodata\n.balign 16\n.global g_cart_art\ng_cart_art:\n.incbin \"cart_art.bin\"\n.previous\n");
+extern const uint8_t g_cart_art[];
+static const uint8_t *cart_art(const char *lib, int *w, int *h) {
+	if (!lib || memcmp(g_cart_art, "CART", 4)) return NULL;
+	uint32_t n; memcpy(&n, g_cart_art + 4, 4);
+	const uint8_t *p = g_cart_art + 8;
+	for (uint32_t i = 0; i < n; i++) {
+		uint16_t aw, ah; memcpy(&aw, p + 32, 2); memcpy(&ah, p + 34, 2);
+		if (!strncmp((const char *)p, lib, 32)) { *w = aw; *h = ah; return p + 36; }
+		p += 36 + (size_t)aw * ah * 2;
+	}
+	return NULL;
+}
 static unsigned make_cart_label(const Firmware *f) {
 	enum { LW = 220, LH = 240 };
 	static uint32_t px[LW * LH];
 	Canvas c = { px, LW, LH };
+	int aw, ah;
+	const uint8_t *art = cart_art(f->art, &aw, &ah);
+	if (art && aw == LW && ah <= 184 - 22) {   // its own picture under a thin FM-1 band, its name below
+		cv_clear(&c, rgb(f->shell));
+		cv_rect(&c, 0, 0, LW, 22, rgb(f->accent));
+		cv_text(&c, "FM-1", 8, 3, 1, rgb(0x0a1319), 0);
+		cv_text(&c, "FIRMWARE", LW - 8, 3, 1, rgb(0x0a1319), 2);
+		for (int y = 0; y < ah; y++)
+			for (int x = 0; x < aw; x++) {
+				const uint8_t *q = art + ((size_t)y * aw + x) * 2;
+				uint16_t v = (uint16_t)(q[0] | q[1] << 8);
+				uint32_t r = v >> 11 & 31, g = v >> 5 & 63, b = v & 31;
+				px[(22 + y) * LW + x] = 0xff000000u | (b << 3 | b >> 2) << 16 | (g << 2 | g >> 4) << 8 | (r << 3 | r >> 2);
+			}
+		cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
+		cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
+		return gfx_tex_create(LW, LH, px, false);
+	}
 	cv_clear(&c, rgb(0xe9dfc6));
 	cv_rect(&c, 0, 0, LW, 64, rgb(f->accent));
 	for (int i = 0; i < 5; i++) cv_rect(&c, 0, 70 + i * 7, LW, 3, rgb(f->accent));
@@ -334,6 +391,8 @@ void world_init(const char *dataDir) {
 		lblFloatEnc[e] = label_add(ENC_SHORT[e], 0xf4ecd8); lblDescEnc[e] = label_add_sc(ENC_DESC[e], 0xa9bcc0, 1);
 	}
 	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PUT A CARTRIDGE IN", 0xa9bcc0, 1);
+	for (int i = 0; i < NMALLETS; i++) lblMallet[i] = label_add(MALLETS[i].name, 0xe9dfc6);
+	lblFloatRack = label_add("CHORD MALLETS", 0xf4ecd8); lblDescRack = label_add_sc("GRIP ONE TO TAKE IT", 0xa9bcc0, 1);
 	W.atlasTex = gfx_tex_create(ATLAS_W, ATLAS_H, atlasPx, false);
 	W.screenTex = gfx_tex_create(SCREEN_W, SCREEN_H, W.screenPx, true);
 	room_init();
@@ -355,20 +414,27 @@ static void recentre(V3 headStage, Q4 headRotStage) {
 // ---------------------------------------------------------------- the hands on the controls
 static void buzz(Haptic *h, float amp, float sec) { if (amp > h->amp) { h->amp = amp; h->sec = sec; } }
 
-static void press_keys(int hand, V3 tipW, V3 prevW, float dt, Haptic *hap) {
-	V3 t = to_dev(tipW), p = to_dev(prevW);
-	int hitKey = -1;
-	for (int k = 0; k < FM1_KEYS && hitKey < 0; k++) {
-		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
-		if (t.x < x0 - 0.012f || t.x > x1 + 0.012f || t.z < z0 - 0.012f || t.z > z1 + 0.012f) continue;
-		if (t.y - TIP_R > top + 0.005f) continue;
-		if (t.y + TIP_R < top - 0.08f) continue;
-		hitKey = k;
+static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the hand's mallet
+	int nh = MALLETS[W.mallet[hand]].n;
+	int hitHead[FM1_KEYS];
+	for (int k = 0; k < FM1_KEYS; k++) hitHead[k] = -1;
+	for (int i = 0; i < nh; i++) {
+		V3 t = to_dev(W.head[hand][i]);
+		for (int k = 0; k < FM1_KEYS; k++) {
+			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+			if (t.x < x0 - 0.012f || t.x > x1 + 0.012f || t.z < z0 - 0.012f || t.z > z1 + 0.012f) continue;
+			if (t.y - TIP_R > top + 0.005f) continue;
+			if (t.y + TIP_R < top - 0.08f) continue;
+			if (hitHead[k] < 0) hitHead[k] = i;
+			break;
+		}
 	}
+	float strongest = 0;
 	for (int k = 0; k < FM1_KEYS; k++) {
 		uint8_t bit = (uint8_t)(1 << hand);
 		bool was = W.keyBy[k] & bit;
-		if (k == hitKey && !was) {
+		if (hitHead[k] >= 0 && !was) {
+			V3 t = to_dev(W.head[hand][hitHead[k]]), p = to_dev(W.prevHead[hand][hitHead[k]]);
 			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
 			if (p.y - TIP_R < top - 0.002f) continue;   // it has to come down onto the key from above
 			float speed = (p.y - t.y) / (dt > 0.001f ? dt : 0.001f);
@@ -376,12 +442,23 @@ static void press_keys(int hand, V3 tipW, V3 prevW, float dt, Haptic *hap) {
 			bool first = W.keyBy[k] == 0;
 			W.keyBy[k] |= bit;
 			if (first && W.fw) W.fw->key(k, true, vel);
-			buzz(hap, 0.25f + 0.6f * vel / 127.0f, 0.03f);
-		} else if (k != hitKey && was) {
+			if (vel > strongest) strongest = (float)vel;
+		} else if (hitHead[k] < 0 && was) {
 			W.keyBy[k] &= (uint8_t)~bit;
 			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
 		}
 	}
+	if (strongest > 0) buzz(hap, 0.25f + 0.6f * strongest / 127.0f + 0.08f * (nh - 1), 0.03f);
+}
+// a rack mallet within reach of the hand's grip, or -1
+static int rack_near(V3 grip) {
+	int best = -1; float bd = 0.16f * 0.16f;
+	for (int i = 0; i < NMALLETS; i++) {
+		V3 d = vsub(grip, vadd(rack_slot(i), v3(0, 0.05f, 0)));
+		float dd = vdot(d, d);
+		if (dd < bd) { bd = dd; best = i; }
+	}
+	return best;
 }
 static void press_buttons(int hand, V3 tipW, V3 prevW, Haptic *hap) {
 	V3 t = to_dev(tipW), p = to_dev(prevW);
@@ -569,6 +646,11 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		if (!W.tipValid[h]) { W.prevTip[h] = tip; W.tip[h] = tip; W.tipValid[h] = true; }
 		W.prevTip[h] = W.tip[h];
 		W.tip[h] = tip;
+		for (int i = 0; i < MALLETS[W.mallet[h]].n; i++) {
+			V3 hp = vadd(tip, qrot(H->aimRot, v3(head_x(W.mallet[h], i), 0, 0)));
+			W.prevHead[h][i] = W.tipValid[h] && W.head[h][i].y != 0 ? W.head[h][i] : hp;
+			W.head[h][i] = hp;
+		}
 		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
@@ -580,7 +662,13 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			W.rayEnc[h] = W.hoverEnc[h] < 0 ? ray_enc(H) : -1;
 			if (sqEdge) {
 				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
-				if (!try_grab_cart(h) && e >= 0) {
+				int rm = rack_near(H->gripPos);
+				if (rm >= 0 && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
+					for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+					W.mallet[h] = rm;
+					for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
+					buzz(hap, 0.5f, 0.05f);
+				} else if (!try_grab_cart(h) && e >= 0) {
 					W.grabEnc[h] = e;
 					W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
 					W.twistAcc[h] = 0;
@@ -603,7 +691,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				W.stickRepeat[h] -= dt;
 				if (W.stickRepeat[h] <= 0) { turn(e, H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
 			} else W.stickRepeat[h] = 0;
-			press_keys(h, tip, W.prevTip[h], dt, hap);
+			press_keys(h, dt, hap);
 			press_buttons(h, tip, W.prevTip[h], hap);
 		}
 	}
@@ -695,6 +783,7 @@ V3 world_target(int kind, int idx) {
 	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
 	return W.carts[idx].pos;
 }
+void world_debug_mallet(int hand, int kind) { if (hand >= 0 && hand < 2 && kind >= 0 && kind < NMALLETS) W.mallet[hand] = kind; }
 void world_debug_insert(int cart) {
 	if (cart < W.ncart && W.carts[cart].state == CART_SHELF && !W.fw) cart_fly(&W.carts[cart], true);
 }
@@ -879,6 +968,41 @@ static void draw_shelf(void) {
 	#undef SP
 }
 
+// a mallet: the shaft from grip to head along q's -z, the crossbar along its x, a head for each
+static void draw_mallet(int kind, V3 grip, Q4 q, Col tint, float glow) {
+	Q4 along = qmul(q, qaxis(v3(1, 0, 0), -(float)M_PI / 2));   // the cylinder's y onto -z
+	V3 mid = vadd(grip, qrot(q, v3(0, 0, -MALLET_LEN * 0.45f))), tip = vadd(grip, qrot(q, v3(0, 0, -MALLET_LEN)));
+	gfx_draw(MESH_CYL, mtrs(mid, along, v3(0.022f, MALLET_LEN * 0.9f, 0.022f)), hexcol(0xc8b89a, 1), 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(vadd(grip, qrot(q, v3(0, 0, 0.02f))), along, v3(0.04f, 0.11f, 0.04f)), hexcol(0x22262b, 1), 0, NULL, 0);
+	const MalletKind *m = &MALLETS[kind];
+	if (m->n > 1) {
+		float x0 = head_x(kind, 0), x1 = head_x(kind, m->n - 1);
+		Q4 across = qmul(q, qaxis(v3(0, 0, 1), (float)M_PI / 2));   // the cylinder's y onto x
+		gfx_draw(MESH_CYL, mtrs(vadd(tip, qrot(q, v3((x0 + x1) / 2, 0, 0.012f))), across, v3(0.016f, x1 - x0, 0.016f)), hexcol(0xc8b89a, 1), 0, NULL, 0);
+	}
+	for (int i = 0; i < m->n; i++)
+		gfx_draw(MESH_SPHERE, mtrs(vadd(tip, qrot(q, v3(head_x(kind, i), 0, 0))), q, v3(TIP_R * 2, TIP_R * 2, TIP_R * 2)), tint, 0, NULL, glow);
+}
+static void draw_rack(void) {
+	Col metal = hexcol(0x3a4047, 1), wood = hexcol(0x2a2420, 1);
+	float z0 = rack_slot(0).z - 0.12f, z1 = rack_slot(NMALLETS - 1).z + 0.12f, zc = (z0 + z1) / 2;
+	boxq(v3(RACK_X, 0.02f, zc), qident(), v3(0.30f, 0.04f, z1 - z0), wood, 0);
+	boxq(v3(RACK_X, RACK_Y / 2, z0 + 0.03f), qident(), v3(0.04f, RACK_Y, 0.04f), metal, 0);
+	boxq(v3(RACK_X, RACK_Y / 2, z1 - 0.03f), qident(), v3(0.04f, RACK_Y, 0.04f), metal, 0);
+	boxq(v3(RACK_X, RACK_Y - 0.10f, zc), qident(), v3(0.10f, 0.03f, z1 - z0), wood, 0);
+	Q4 up = qaxis(v3(1, 0, 0), (float)M_PI / 2);   // the mallet's -z up
+	Q4 face = qaxis(v3(0, 1, 0), -(float)M_PI / 2);   // the names, toward the FM-1's side
+	for (int i = 0; i < NMALLETS; i++) {
+		bool inHand = W.mallet[0] == i || W.mallet[1] == i;
+		bool near = false;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && rack_near(W.hands[h].gripPos) == i) near = true;
+		V3 g = vadd(rack_slot(i), v3(0, 0.05f, 0));
+		draw_mallet(i, g, up, inHand ? hexcol(0x6b7378, 1) : hexcol(0xe9dfc6, 1), near ? 0.9f : 0.15f);
+		draw_label_at(lblMallet[i], vadd(rack_slot(i), v3(-0.06f, -0.16f, 0)), face, 0.045f, col(1, 1, 1, inHand ? 0.45f : 1));
+	}
+	V3 top = vadd(rack_slot(NMALLETS / 2), v3(0, MALLET_LEN + 0.10f, -0.085f));
+	draw_float_tag(lblFloatRack, "CHORD MALLETS", lblDescRack, "GRIP ONE TO TAKE IT", to_dev(top), 0.0f, 0x5cc9b5);
+}
 static void draw_hands(void) {
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
@@ -888,11 +1012,7 @@ static void draw_hands(void) {
 			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
 			continue;
 		}
-		Q4 along = qmul(H->aimRot, qaxis(v3(1, 0, 0), -(float)M_PI / 2));   // the cylinder's y onto the aim's -z
-		V3 mid = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN * 0.45f)));
-		gfx_draw(MESH_CYL, mtrs(mid, along, v3(0.022f, MALLET_LEN * 0.9f, 0.022f)), hexcol(0xc8b89a, 1), 0, NULL, 0);
-		gfx_draw(MESH_CYL, mtrs(vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, 0.02f))), along, v3(0.04f, 0.11f, 0.04f)), hexcol(0x22262b, 1), 0, NULL, 0);
-		gfx_draw(MESH_SPHERE, mtrs(W.tip[h], H->aimRot, v3(TIP_R * 2, TIP_R * 2, TIP_R * 2)), tint, 0, NULL, 0.25f);
+		draw_mallet(W.mallet[h], H->aimPos, H->aimRot, tint, 0.25f);
 		// pointing at a far knob: a thin beam from the head to it (grip to take it)
 		int e = W.grabEnc[h] >= 0 && W.hoverEnc[h] < 0 ? W.grabEnc[h] : W.rayEnc[h];
 		if (e >= 0 && W.hoverEnc[h] < 0) {
@@ -914,6 +1034,7 @@ void world_render(void) {
 	draw_monitor();
 	draw_float_tags();
 	draw_shelf();
+	draw_rack();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_hands();
 }

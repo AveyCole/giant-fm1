@@ -150,6 +150,10 @@ void android_main(struct android_app *app) {
 				camSet = true;
 			}
 		}
+		{   // adb shell setprop debug.gfm.mallet "L R": the kinds of mallet in each hand (0 single .. 5 sevenths)
+			char pv[PROP_VALUE_MAX] = ""; int ml, mr;
+			if (started && __system_property_get("debug.gfm.mallet", pv) > 0 && sscanf(pv, "%d %d", &ml, &mr) == 2) { world_debug_mallet(0, ml); world_debug_mallet(1, mr); }
+		}
 		{   // adb shell setprop debug.gfm.fw N: put cartridge N in at once (instead of the hand carrying the first one)
 			static int fwDone;
 			char pv[PROP_VALUE_MAX] = "";

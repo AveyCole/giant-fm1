@@ -125,7 +125,7 @@ static void o_suspend(Open *o) { if (o->ok) o->savef(o->savePath); }
 	static void ID##_lights(PanelLights *L) { o_lights(&ID##_o, L); }                                      \
 	static void ID##_audio(int16_t *out, int n) { o_audio(&ID##_o, out, n); }                              \
 	static void ID##_suspend(void) { o_suspend(&ID##_o); }                                                 \
-	const Firmware FW_##ID = { .name = NAME, .tagline = TAG, .credit = CREDIT, .shell = SHELL, .accent = ACCENT, \
+	const Firmware FW_##ID = { .name = NAME, .tagline = TAG, .credit = CREDIT, .art = LIB, .shell = SHELL, .accent = ACCENT, \
 		.rate = RATE, .ownsMaster = true, .boot = ID##_boot, .halt = ID##_halt, .update = ID##_update,       \
 		.key = ID##_key, .button = ID##_button, .encoder = ID##_encoder, .draw = ID##_draw,                 \
 		.lights = ID##_lights, .audio = ID##_audio, .suspend = ID##_suspend };
