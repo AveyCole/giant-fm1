@@ -108,6 +108,7 @@ static float head_x(int kind, int i) {   // a head's place along the crossbar, c
 #define RACK_Y 0.95f                     // the handles' tops
 static V3 rack_slot(int i) { return v3(RACK_X, RACK_Y, DEV.z - 0.42f + i * 0.17f); }
 static int rack_near(V3 grip);
+static void draw_beam(V3 from, V3 to, Col c, float r, float glow);
 
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
@@ -119,7 +120,22 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE };
+// bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
+// held in by the keyboard's edges, until a hand takes them out
+#define NBALLS 6
+#define BALL_R 0.032f
+#define BALL_KEYBIT 4                  // (keyBy: bits 0 and 1 are the hands, this one the balls)
+enum { BALL_BOWL, BALL_HELD, BALL_FLY, BALL_BOUNCE };
+typedef struct {
+	int state, hand;
+	V3 p, prevP;                   // in the world
+	V3 v;                          // bouncing: its velocity on the FM-1 (device space)
+	V3 from, to; float t;          // flying, or being pulled into the hand
+	float apex;                    // bouncing: how high above the keys each bounce takes it
+	bool toZone;                   // flying to the keyboard (else home to the bowl)
+} Ball;
+static const uint32_t BALL_COL[NBALLS] = { 0xf2545b, 0xf6c445, 0x5cc9b5, 0x6c8cf5, 0xc77dff, 0xf08a5d };
 
 static struct {
 	char dataDir[256];
@@ -147,6 +163,8 @@ static struct {
 	int mallet[2];                                   // which kind each hand holds (MALLETS)
 	V3 head[2][MAX_HEADS], prevHead[2][MAX_HEADS];   // its heads, now and a frame ago
 	int laserKind[2], laserIdx[2]; V3 laserFrom[2], laserHit[2];   // the laser: what it points at, from where to where
+	Ball balls[NBALLS];
+	float ballKeyT[FM1_KEYS];      // how much longer a ball's strike holds the key down
 	PanelLights lights;
 	HandIn hands[2];               // in the world
 	// textures
@@ -232,7 +250,7 @@ static const char *const ENC_DESC[ENC_COUNT] = {
 };
    // the head in the world, for the floating labels to face
 static int lblBtn[BTN_COUNT], lblEnc[ENC_COUNT], lblSlot, lblShelf, lblShelfHint, lblEmpty;
-static int lblMallet[8], lblFloatRack, lblDescRack;
+static int lblMallet[8], lblFloatRack, lblDescRack, lblFloatBalls, lblDescBalls;
 static int label_add_sc(const char *s, uint32_t hex, int force);
 static int label_add(const char *s, uint32_t hex) { return label_add_sc(s, hex, 0); }
 static int label_add_sc(const char *s, uint32_t hex, int force) {
@@ -364,6 +382,7 @@ static void fw_eject(void) {
 
 void world_init(const char *dataDir) {
 	memset(&W, 0, sizeof W);
+	for (int i = 0; i < NBALLS; i++) { W.balls[i].state = BALL_BOWL; W.balls[i].hand = -1; }
 	snprintf(W.dataDir, sizeof W.dataDir, "%s", dataDir ? dataDir : ".");
 	pthread_mutex_init(&W.audioLock, NULL);
 	DQ = qaxis(v3(1, 0, 0), TILT);
@@ -397,6 +416,7 @@ void world_init(const char *dataDir) {
 	}
 	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PUT A CARTRIDGE IN", 0xa9bcc0, 1);
 	for (int i = 0; i < NMALLETS; i++) lblMallet[i] = label_add(MALLETS[i].name, 0xe9dfc6);
+	lblFloatBalls = label_add("BALLS", 0xf4ecd8); lblDescBalls = label_add_sc("DROP ONE ON THE KEYS", 0xa9bcc0, 1);
 	lblFloatRack = label_add("CHORD MALLETS", 0xf4ecd8); lblDescRack = label_add_sc("GRIP ONE TO TAKE IT", 0xa9bcc0, 1);
 	W.atlasTex = gfx_tex_create(ATLAS_W, ATLAS_H, atlasPx, false);
 	W.screenTex = gfx_tex_create(SCREEN_W, SCREEN_H, W.screenPx, true);
@@ -596,6 +616,45 @@ static bool holding(int hand) {
 	return false;
 }
 
+// ---------------------------------------------------------------- the balls' places
+#define BOWL v3(RACK_X, 0.93f, DEV.z + 0.66f)
+static V3 ball_home(int i) {
+	float a = (i % 3) * 2.0944f + (i >= 3 ? 1.0472f : 0);
+	return vadd(BOWL, v3(cosf(a) * 0.05f, 0.035f + (i >= 3 ? 0.04f : 0), sinf(a) * 0.05f));
+}
+// the zone the balls stay in: over the keys (device space)
+static void ball_zone(float *x0, float *x1, float *z0, float *z1) {
+	*x0 = *z0 = 1e9f; *x1 = *z1 = -1e9f;
+	for (int k = 0; k < FM1_KEYS; k++) {
+		float a, b, c, d, top; key_rect(k, &a, &b, &c, &d, &top);
+		*x0 = fminf(*x0, a); *x1 = fmaxf(*x1, b); *z0 = fminf(*z0, c); *z1 = fmaxf(*z1, d);
+	}
+	*x0 -= 0.01f; *x1 += 0.01f; *z0 -= 0.01f; *z1 += 0.01f;
+}
+static int key_at(float x, float z) {
+	for (int k = 0; k < FM1_KEYS; k++) {
+		float a, b, c, d, top; key_rect(k, &a, &b, &c, &d, &top);
+		if (x >= a && x <= b && z >= c && z <= d) return k;
+	}
+	return -1;
+}
+static int ball_in(int hand) {   // the ball that hand holds, or -1
+	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_HELD && W.balls[i].hand == hand) return i;
+	return -1;
+}
+static int ball_near(V3 grip) {
+	int best = -1; float bd = BALL_R + 0.07f;
+	for (int i = 0; i < NBALLS; i++) {
+		if (W.balls[i].state == BALL_HELD) continue;
+		float d = vlen(vsub(grip, W.balls[i].p));
+		if (d < bd) { bd = d; best = i; }
+	}
+	return best;
+}
+static void hand_keys_up(int h) {
+	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+}
+
 // ---------------------------------------------------------------- the laser: point, grip to pull a thing in; point and let go to send it
 #define LASER_MAX 8.0f
 // the ray o + t d into a box (centre c, turn q, half sizes h): the distance in, or -1
@@ -631,12 +690,24 @@ static void laser_update(int h, Haptic *hap) {
 	int kind = LZ_NONE, idx = -1; float best = LASER_MAX;
 	V3 o = H->aimPos, d = qrot(H->aimRot, v3(0, 0, -1));
 	bool held = holding(h);
-	if (held) {   // carrying a cartridge: point at the dock or the shelf to send it there
+	if (ball_in(h) >= 0) {   // carrying a ball: point at the keyboard to drop it there
+		V3 od = to_dev(o), dd = qrot(qconj(DQ), d);
+		if (dd.y < -0.05f) {
+			float t = (KEY_TOP - od.y) / dd.y, x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+			V3 q = vadd(od, vmul(dd, t));
+			if (t > 0.05f && t < best && q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1) { best = t; kind = LZ_ZONE; }
+		}
+	} else if (held) {   // carrying a cartridge: point at the dock or the shelf to send it there
 		float t = ray_box(o, d, dock_mouth(), DQ, v3(0.20f, 0.20f, 0.14f));
 		if (t >= 0 && t < best) { best = t; kind = LZ_DOCK; }
 		t = ray_box(o, d, vadd(shelfPos, qrot(shelfRot, v3(0, 1.09f * shelfScale, 0))), shelfRot, vmul(v3(1.17f, 1.09f, 0.22f), shelfScale));
 		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }
-	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0) {   // (within reach, the hand wins)
+	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0) {   // (within reach, the hand wins)
+		for (int i = 0; i < NBALLS; i++) {
+			if (W.balls[i].state == BALL_HELD) continue;
+			float miss, t = ray_seg(o, d, W.balls[i].p, W.balls[i].p, &miss);
+			if (miss < BALL_R + 0.03f && t > 0.05f && t < best) { best = t; kind = LZ_BALL; idx = i; }
+		}
 		for (int i = 0; i < W.ncart; i++) {
 			const Cart *c = &W.carts[i];
 			if (c->state != CART_SHELF && c->state != CART_INSERTED) continue;
@@ -682,6 +753,115 @@ static bool laser_drop_cart(int hand) {
 		} else cart_fly(c, false);
 	}
 	return true;
+}
+
+// ---------------------------------------------------------------- the balls
+static void ball_grab(int h, int i) {
+	Ball *b = &W.balls[i];
+	hand_keys_up(h);
+	b->state = BALL_HELD; b->hand = h; b->from = b->p; b->t = 0; b->prevP = b->p;
+}
+static void ball_fly(Ball *b, V3 to, bool toZone) { b->state = BALL_FLY; b->from = b->p; b->to = to; b->t = 0; b->toZone = toZone; b->hand = -1; }
+static void ball_bounce(Ball *b, V3 vDev) {
+	V3 q = to_dev(b->p);
+	b->state = BALL_BOUNCE; b->hand = -1; b->v = vDev;
+	b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(vDev.y, 0) * fmaxf(vDev.y, 0) / 19.6f, 0.03f, 0.8f);
+}
+// let go: over the keyboard it bounces; pointing the laser at the keys, it flies over that spot and drops; elsewhere it goes home
+static void ball_release(int h, float dt) {
+	int i = ball_in(h);
+	if (i < 0) return;
+	Ball *b = &W.balls[i];
+	if (W.laserKind[h] == LZ_ZONE) {
+		V3 hit = to_dev(W.laserHit[h]);
+		ball_fly(b, dev(v3(hit.x, KEY_TOP + 0.32f, hit.z)), true);
+		return;
+	}
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	V3 q = to_dev(b->p);
+	if (q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1 && q.y > KEY_TOP && q.y < KEY_TOP + 1.2f) {
+		V3 v = vmul(qrot(qconj(DQ), vsub(b->p, b->prevP)), 1 / (dt > 0.001f ? dt : 0.001f));   // thrown: the hand's speed
+		float hs = sqrtf(v.x * v.x + v.z * v.z);
+		if (hs > 1.5f) { v.x *= 1.5f / hs; v.z *= 1.5f / hs; }
+		v.y = clampf(v.y, -3, 2);
+		ball_bounce(b, v);
+	} else ball_fly(b, ball_home(i), false);
+}
+static void ball_key(int k, float impact) {
+	int vel = (int)clampf(22 + impact * 38, 1, 127);
+	if (W.keyBy[k] == BALL_KEYBIT && W.fw) W.fw->key(k, false, 0);   // a ball's note again: strike it anew
+	bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
+	W.keyBy[k] |= BALL_KEYBIT;
+	if (first && W.fw) W.fw->key(k, true, vel);
+	W.ballKeyT[k] = 0.14f;
+}
+static void balls_update(float dt) {
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	V3 g = qrot(qconj(DQ), v3(0, -9.8f, 0));   // gravity, on the tilted FM-1
+	for (int i = 0; i < NBALLS; i++) {
+		Ball *b = &W.balls[i];
+		if (b->state == BALL_BOWL) b->p = ball_home(i);
+		else if (b->state == BALL_HELD) {
+			const HandIn *H = &W.hands[b->hand];
+			V3 tp = vadd(H->gripPos, qrot(H->gripRot, v3(0, 0, -0.07f)));
+			b->prevP = b->p;
+			if (b->t < 1) {   // pulled into the hand
+				b->t = fminf(1, b->t + dt / 0.25f);
+				float e = 1 - (1 - b->t) * (1 - b->t) * (1 - b->t);
+				b->p = vlerp(b->from, tp, e);
+			} else b->p = tp;
+		} else if (b->state == BALL_FLY) {
+			b->t = fminf(1, b->t + dt / 0.4f);
+			float e = 1 - (1 - b->t) * (1 - b->t) * (1 - b->t);
+			b->p = vlerp(b->from, b->to, e);
+			b->p.y += sinf(e * (float)M_PI) * 0.12f;
+			if (b->t >= 1) { b->p = b->to; if (b->toZone) ball_bounce(b, v3(0, 0, 0)); else b->state = BALL_BOWL; }
+		} else if (b->state == BALL_BOUNCE) {
+			V3 q = to_dev(b->p);
+			for (int s = 0; s < 4; s++) {
+				float h = dt / 4;
+				b->v = vadd(b->v, vmul(g, h));
+				q = vadd(q, vmul(b->v, h));
+				// the keyboard's edges hold it in
+				if (q.x < x0 + BALL_R) { q.x = x0 + BALL_R; b->v.x = fabsf(b->v.x) * 0.9f; }
+				if (q.x > x1 - BALL_R) { q.x = x1 - BALL_R; b->v.x = -fabsf(b->v.x) * 0.9f; }
+				if (q.z < z0 + BALL_R) { q.z = z0 + BALL_R; b->v.z = fabsf(b->v.z) * 0.9f; }
+				if (q.z > z1 - BALL_R) { q.z = z1 - BALL_R; b->v.z = -fabsf(b->v.z) * 0.9f; }
+				if (q.y > KEY_TOP + 1.2f) { q.y = KEY_TOP + 1.2f; b->v.y = -fabsf(b->v.y); }
+				if (q.y - BALL_R < KEY_TOP && b->v.y < 0) {   // a bounce: back up as high as it was dropped from, and the key under it sounds
+					float impact = -b->v.y;
+					q.y = KEY_TOP + BALL_R;
+					b->v.y = sqrtf(19.6f * b->apex);
+					b->v.x *= 0.85f; b->v.z *= 0.85f;
+					int k = key_at(q.x, q.z);
+					if (k >= 0) ball_key(k, impact);
+				}
+			}
+			b->p = dev(q);
+		}
+	}
+	// balls knock each other aside
+	for (int i = 0; i < NBALLS; i++)
+		for (int j = i + 1; j < NBALLS; j++) {
+			Ball *a = &W.balls[i], *c = &W.balls[j];
+			if (a->state != BALL_BOUNCE || c->state != BALL_BOUNCE) continue;
+			V3 qa = to_dev(a->p), qc = to_dev(c->p), d = vsub(qc, qa);
+			float l = vlen(d);
+			if (l < 1e-4f || l >= 2 * BALL_R) continue;
+			V3 n = vmul(d, 1 / l);
+			float push = (2 * BALL_R - l) / 2;
+			qa = vsub(qa, vmul(n, push)); qc = vadd(qc, vmul(n, push));
+			float va = vdot(a->v, n), vc = vdot(c->v, n);
+			if (va - vc > 0) { a->v = vadd(a->v, vmul(n, vc - va)); c->v = vadd(c->v, vmul(n, va - vc)); }
+			a->v.y = fmaxf(a->v.y, -3); c->v.y = fmaxf(c->v.y, -3);
+			a->p = dev(qa); c->p = dev(qc);
+		}
+	// a ball's strike lets go of its key a moment later
+	for (int k = 0; k < FM1_KEYS; k++)
+		if (W.keyBy[k] & BALL_KEYBIT) {
+			W.ballKeyT[k] -= dt;
+			if (W.ballKeyT[k] <= 0) { W.keyBy[k] &= (uint8_t)~BALL_KEYBIT; if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+		}
 }
 
 // ---------------------------------------------------------------- each frame
@@ -738,6 +918,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
 			for (int b = 0; b < BTN_COUNT; b++) if (W.btnBy[b] & (1 << h)) { W.btnBy[b] &= (uint8_t)~(1 << h); if (!W.btnBy[b] && W.fw) W.fw->button(b, false); }
 			if (holding(h)) release_cart(h);
+			{ int bi = ball_in(h); if (bi >= 0) ball_fly(&W.balls[bi], ball_home(bi), false); }
 			W.grabEnc[h] = W.hoverEnc[h] = W.rayEnc[h] = -1;
 			W.laserKind[h] = LZ_NONE;
 			continue;
@@ -754,7 +935,11 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
-		if (held) {
+		if (ball_in(h) >= 0) {   // carrying a ball
+			W.rayEnc[h] = W.hoverEnc[h] = W.grabEnc[h] = -1;
+			laser_update(h, hap);
+			if (sqUp) ball_release(h, dt);
+		} else if (held) {
 			W.rayEnc[h] = -1;
 			laser_update(h, hap);
 			if (sqUp && !laser_drop_cart(h)) release_cart(h);
@@ -767,7 +952,13 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				int rm = rack_near(H->gripPos);
 				if (rm < 0 && W.laserKind[h] == LZ_MALLET) rm = W.laserIdx[h];
 				if (rm >= 0 && rm == W.mallet[h]) rm = 0;   // its own place on the rack: put it back, take the single one
-				if (W.laserKind[h] == LZ_CART && rm < 0 && W.hoverEnc[h] < 0) {
+				int bn = ball_near(H->gripPos);
+				if (bn < 0 && W.laserKind[h] == LZ_BALL) bn = W.laserIdx[h];
+				if (bn >= 0 && W.hoverEnc[h] < 0) {   // take a ball
+					ball_grab(h, bn);
+					W.laserKind[h] = LZ_NONE;
+					buzz(hap, 0.35f, 0.03f);
+				} else if (W.laserKind[h] == LZ_CART && rm < 0 && W.hoverEnc[h] < 0) {
 					laser_grab_cart(h, W.laserIdx[h]);
 					W.laserKind[h] = LZ_NONE;
 					buzz(hap, 0.4f, 0.04f);
@@ -804,6 +995,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		}
 	}
 	carts_update(dt);
+	balls_update(dt);
 	// the firmware's frame, its screen and its lights
 	for (int k = 0; k < FM1_KEYS; k++) W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * fminf(1, dt * 30);
 	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += ((W.btnBy[b] ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
@@ -890,6 +1082,14 @@ V3 world_target(int kind, int idx) {
 	if (kind == TGT_ENCODER) return dev(v3(ENC_POS[idx].x, 0.09f, ENC_POS[idx].z));
 	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
 	return W.carts[idx].pos;
+}
+void world_debug_balls(int n) {   // drop n balls over the keys at once
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	for (int i = 0; i < n && i < NBALLS; i++) {
+		Ball *b = &W.balls[i];
+		b->p = dev(v3(x0 + (x1 - x0) * (0.12f + 0.15f * i), KEY_TOP + 0.12f + 0.07f * i, (z0 + z1) / 2 + (i & 1 ? 0.03f : -0.03f)));
+		ball_bounce(b, v3(0.15f * (i & 1 ? 1 : -1), 0, 0.05f));
+	}
 }
 int world_debug_laser(int hand) { return W.laserKind[hand] * 100 + W.laserIdx[hand]; }
 void world_debug_mallet(int hand, int kind) { if (hand >= 0 && hand < 2 && kind >= 0 && kind < NMALLETS) W.mallet[hand] = kind; }
@@ -1092,6 +1292,26 @@ static void draw_mallet(int kind, V3 grip, Q4 q, Col tint, float glow) {
 	for (int i = 0; i < m->n; i++)
 		gfx_draw(MESH_SPHERE, mtrs(vadd(tip, qrot(q, v3(head_x(kind, i), 0, 0))), q, v3(TIP_R * 2, TIP_R * 2, TIP_R * 2)), tint, 0, NULL, glow);
 }
+static void draw_balls(void) {
+	V3 bw = BOWL;
+	boxq(v3(bw.x, bw.y / 2 - 0.02f, bw.z), qident(), v3(0.09f, bw.y - 0.04f, 0.09f), hexcol(0x3a4047, 1), 0);
+	gfx_draw(MESH_CYL, mtrs(v3(bw.x, bw.y, bw.z), qident(), v3(0.19f, 0.05f, 0.19f)), hexcol(0x2a2420, 1), 0, NULL, 0);
+	bool any = false;
+	for (int i = 0; i < NBALLS; i++) {
+		const Ball *b = &W.balls[i];
+		bool lit = false;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_BALL && W.laserIdx[h] == i) || (ball_in(h) < 0 && !holding(h) && ball_near(W.hands[h].gripPos) == i))) lit = true;
+		gfx_draw(MESH_SPHERE, mtrs(b->p, qident(), v3(BALL_R * 2, BALL_R * 2, BALL_R * 2)), hexcol(BALL_COL[i], 1), 0, NULL, lit ? 0.85f : 0.3f);
+		if (b->state == BALL_BOUNCE) any = true;
+	}
+	if (any) {   // the zone's edge, faintly, while balls bounce in it
+		float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+		float y = KEY_TOP + 0.004f;
+		V3 c[4] = { dev(v3(x0, y, z0)), dev(v3(x1, y, z0)), dev(v3(x1, y, z1)), dev(v3(x0, y, z1)) };
+		for (int e = 0; e < 4; e++) draw_beam(c[e], c[(e + 1) % 4], hexcol(0x5cc9b5, 1), 0.004f, 0.6f);
+	}
+	draw_float_tag(lblFloatBalls, "BALLS", lblDescBalls, "DROP ONE ON THE KEYS", to_dev(vadd(bw, v3(0, 0.12f, 0))), 0.18f, 0xf6c445);
+}
 static void draw_rack(void) {
 	Col metal = hexcol(0x3a4047, 1), wood = hexcol(0x2a2420, 1);
 	float z0 = rack_slot(0).z - 0.12f, z1 = rack_slot(NMALLETS - 1).z + 0.12f, zc = (z0 + z1) / 2;
@@ -1143,7 +1363,7 @@ static void draw_hands(void) {
 		const HandIn *H = &W.hands[h];
 		if (!H->valid) continue;
 		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
-		if (holding(h)) {   // a small grip puck while carrying a cartridge
+		if (holding(h) || ball_in(h) >= 0) {   // a small grip puck while carrying a cartridge or a ball
 			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
 			continue;
 		}
@@ -1170,6 +1390,7 @@ void world_render(void) {
 	draw_float_tags();
 	draw_shelf();
 	draw_rack();
+	draw_balls();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_hands();
 	draw_lasers();

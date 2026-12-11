@@ -190,6 +190,11 @@ void android_main(struct android_app *app) {
 		} else {
 			pose_mallet(&hands[1], tip_at(rh, R_HITS, t, v3(0.55f, 1.2f, -0.15f), 3.8f), rig, -0.95f);
 		}
+		{   // adb shell setprop debug.gfm.balls N: drop N balls over the keys
+			static int ballsDone;
+			char pv[PROP_VALUE_MAX] = "";
+			if (!ballsDone && started && t > 0.6f && __system_property_get("debug.gfm.balls", pv) > 0 && atoi(pv) > 0) { world_debug_balls(atoi(pv)); ballsDone = 1; }
+		}
 		{   // adb shell setprop debug.gfm.laser N: the right hand stands back and lasers shelf cartridge N into the dock
 			static int lzCart = -2;
 			char pv[PROP_VALUE_MAX] = "";
