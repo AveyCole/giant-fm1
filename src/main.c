@@ -400,4 +400,7 @@ void android_main(struct android_app *app) {
 	if (sess) xrDestroySession(sess);
 	if (inst) xrDestroyInstance(inst);
 	(*app->activity->vm)->DetachCurrentThread(app->activity->vm);
+	// the whole process goes: the web browser's window would keep it alive, and the next launch, landing in it, would
+	// find this one's state (OpenXR, the world, the browser) used up and close at once
+	exit(0);
 }

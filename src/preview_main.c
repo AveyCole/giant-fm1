@@ -195,7 +195,7 @@ void android_main(struct android_app *app) {
 		{   // adb shell setprop debug.gfm.toys "walkers sync panel": walkers on the keys, the balls' SYNC, the settings panel open
 			static int toysDone;
 			char pv[PROP_VALUE_MAX] = ""; int nw, sy, op;
-			{ static int pcDone; if (!pcDone && started && t > 6.0f && __system_property_get("debug.gfm.pc", pv) > 0) { char ty[64] = ""; int ok = 0; sscanf(pv, "%d %63s", &ok, ty); world_debug_pc(ok, ty); pcDone = 1; } }
+			{ static int pcDone; if (!pcDone && started && t > 12.0f && __system_property_get("debug.gfm.pc", pv) > 0) { char ty[64] = ""; int ok = 0; sscanf(pv, "%d %63s", &ok, ty); world_debug_pc(ok, ty); pcDone = 1; } }
 			if (!toysDone && started && t > 0.6f && __system_property_get("debug.gfm.toys", pv) > 0 && sscanf(pv, "%d %d %d", &nw, &sy, &op) == 3) { world_debug_toys(nw, sy, op); toysDone = 1; }
 		}
 		{   // adb shell setprop debug.gfm.balls N: drop N balls over the keys

@@ -16,8 +16,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
-import android.view.KeyCharacterMap;
-import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.View;
@@ -27,6 +25,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import org.json.JSONObject;
 
 public class WebPanel {
     static final String TAG = "GiantFM1";
@@ -130,21 +129,23 @@ public class WebPanel {
         ui.post(() -> { if (web != null && custom == null) web.evaluateJavascript("window.scrollBy(0," + dy + ")", null); });
     }
 
-    // typing: text as it is, or a key: 1 backspace, 2 enter
+    // typing: text as it is, or a key: 1 backspace, 2 enter. Straight into the page's focused box, by script: the
+    // browser's window never has the input focus (the headset's app does), so key events would be dropped
     public void type(String text, int key) {
-        ui.post(() -> {
-            if (web == null) return;
-            if (!web.hasFocus()) web.requestFocus(View.FOCUS_DOWN);
-            if (key == 1 || key == 2) {
-                int code = key == 1 ? KeyEvent.KEYCODE_DEL : KeyEvent.KEYCODE_ENTER;
-                long now = SystemClock.uptimeMillis();
-                web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0));
-                web.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0));
-                return;
-            }
-            KeyEvent[] ev = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD).getEvents(text.toCharArray());
-            if (ev != null) for (KeyEvent e : ev) web.dispatchKeyEvent(e);
-        });
+        final String js;
+        if (key == 1)
+            js = "(function(){var e=document.activeElement;if(!e)return;"
+               + "if(!document.execCommand('delete')&&'value' in e){e.value=e.value.slice(0,-1);e.dispatchEvent(new Event('input',{bubbles:true}));}})()";
+        else if (key == 2)
+            js = "(function(){var e=document.activeElement;if(!e)return;"
+               + "var o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true};"
+               + "var go=e.dispatchEvent(new KeyboardEvent('keydown',o));e.dispatchEvent(new KeyboardEvent('keypress',o));e.dispatchEvent(new KeyboardEvent('keyup',o));"
+               + "if(go&&e.form){if(e.form.requestSubmit)e.form.requestSubmit();else e.form.submit();}})()";
+        else
+            js = "(function(s){var e=document.activeElement;if(!e)return;"
+               + "if(!document.execCommand('insertText',false,s)&&'value' in e){e.value+=s;e.dispatchEvent(new Event('input',{bubbles:true}));}})("
+               + JSONObject.quote(text) + ")";
+        ui.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
 
     public void back() {
