@@ -100,6 +100,10 @@ static const MalletKind MALLETS[] = {
 };
 #define NMALLETS ((int)(sizeof MALLETS / sizeof MALLETS[0]))
 #define MAX_HEADS 4
+#define KEY_TRAVEL 0.02f               // how far a key goes down (drawn so, and where a mallet head stops on it)
+#define DROP_KEYBIT 8                  // (keyBy: a mallet left lying on the keys)
+#define MAX_DROPS 8
+typedef struct { int kind; V3 tip0, tip1; Q4 q0, q1; float t; uint32_t keys; } Drop;   // device space, settling 0..1
 static float head_x(int kind, int i) {   // a head's place along the crossbar, centred on the shaft
 	const MalletKind *m = &MALLETS[kind];
 	return (m->step[i] - m->step[m->n - 1] * 0.5f) * WSTEP;
@@ -191,6 +195,11 @@ static struct {
 	V3 tip[2], prevTip[2]; bool tipValid[2];
 	int mallet[2];                                   // which kind each hand holds (MALLETS)
 	V3 head[2][MAX_HEADS], prevHead[2][MAX_HEADS];   // its heads, now and a frame ago
+	V3 rawHead[2][MAX_HEADS], prevRawHead[2][MAX_HEADS];   // where the hand puts them (before the FM-1 stops them)
+	V3 lift[2]; bool lifting[2];   // how far the FM-1 holds the mallet up off where the hand has it
+	bool empty[2];                 // the hand left its mallet lying on the keys
+	uint8_t keyVel[FM1_KEYS];      // each key's last strike
+	Drop drops[MAX_DROPS]; int ndrop;
 	int laserKind[2], laserIdx[2]; V3 laserFrom[2], laserHit[2];   // the laser: what it points at, from where to where
 	Ball balls[NBALLS];
 	float ballKeyT[FM1_KEYS];      // how much longer a toy's strike holds the key down
@@ -549,6 +558,7 @@ static void recentre(V3 headStage, Q4 headRotStage) {
 }
 
 // ---------------------------------------------------------------- the hands on the controls
+static bool gLogVel;   // (the preview: log strikes and lying mallets)
 static void buzz(Haptic *h, float amp, float sec) { if (amp > h->amp) { h->amp = amp; h->sec = sec; } }
 
 static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the hand's mallet
@@ -574,8 +584,11 @@ static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the
 			V3 t = to_dev(W.head[hand][hitHead[k]]), p = to_dev(W.prevHead[hand][hitHead[k]]);
 			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
 			if (p.y - TIP_R < top - 0.002f) continue;   // it has to come down onto the key from above
-			float speed = (p.y - t.y) / (dt > 0.001f ? dt : 0.001f);
+			V3 rt = to_dev(W.rawHead[hand][hitHead[k]]), rp = to_dev(W.prevRawHead[hand][hitHead[k]]);
+			float speed = (rp.y - rt.y) / (dt > 0.001f ? dt : 0.001f);   // (the hand's swing, not where the key stopped it)
 			int vel = (int)clampf(18 + speed * 55, 1, 127);
+			W.keyVel[k] = (uint8_t)vel;
+			if (gLogVel) LOGI("strike: key %d vel %d (hand %d, dt %.3f)", k, vel, hand, dt);
 			bool first = W.keyBy[k] == 0;
 			W.keyBy[k] |= bit;
 			if (first && W.fw) W.fw->key(k, true, vel);
@@ -587,6 +600,105 @@ static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the
 	}
 	if (strongest > 0) buzz(hap, 0.25f + 0.6f * strongest / 127.0f + 0.08f * (nh - 1), 0.03f);
 }
+// what a mallet head rests on at (x, z), device space: a key pressed all the way, a button pressed, a knob's top, the
+// body; off the FM-1, nothing (-1e9)
+static float floor_at(float x, float z) {
+	if (fabsf(x) > BODY_W / 2 || fabsf(z) > BODY_D / 2) return -1e9f;
+	for (int k = 0; k < FM1_KEYS; k++) {
+		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+		if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return top - KEY_TRAVEL;
+	}
+	float f = 0;
+	for (int b = 0; b < BTN_COUNT; b++) {
+		float bx, bz, bw, bd; btn_rect(b, &bx, &bz, &bw, &bd);
+		if (fabsf(x - bx) < bw / 2 && fabsf(z - bz) < bd / 2) f = fmaxf(f, BTN_TOP - 0.016f);
+	}
+	for (int e = 0; e < ENC_COUNT; e++) {
+		float dx = x - ENC_POS[e].x, dz = z - ENC_POS[e].z;
+		if (dx * dx + dz * dz < ENC_POS[e].r * ENC_POS[e].r) f = fmaxf(f, 0.08f);
+	}
+	return f;
+}
+// the keys under a mallet's heads (tip and turn in device space)
+static uint32_t keys_under(int kind, V3 tip, Q4 q) {
+	uint32_t m = 0;
+	for (int i = 0; i < MALLETS[kind].n; i++) {
+		V3 t = vadd(tip, qrot(q, v3(head_x(kind, i), 0, 0)));
+		for (int k = 0; k < FM1_KEYS; k++) {
+			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
+			if (t.x >= x0 - 0.012f && t.x <= x1 + 0.012f && t.z >= z0 - 0.012f && t.z <= z1 + 0.012f) { m |= 1u << k; break; }
+		}
+	}
+	return m;
+}
+// the mallets left lying on the keys hold them down: keyBy's DROP_KEYBIT follows them (a held key sounds once)
+static void drops_sync(void) {
+	uint32_t want = 0;
+	for (int i = 0; i < W.ndrop; i++) want |= W.drops[i].keys;
+	for (int k = 0; k < FM1_KEYS; k++) {
+		bool has = W.keyBy[k] & DROP_KEYBIT, w = (want >> k) & 1;
+		if (w && !has) {
+			bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
+			W.keyBy[k] |= DROP_KEYBIT;
+			if (first && W.fw) W.fw->key(k, true, W.keyVel[k] ? W.keyVel[k] : 90);
+		} else if (!w && has) {
+			W.keyBy[k] &= (uint8_t)~DROP_KEYBIT;
+			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
+		}
+	}
+}
+static void hand_keys_up(int h) {
+	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+}
+static bool hand_on_keys(int h) { for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) return true; return false; }
+// let go of the mallet resting on the keys: it lies down where it is, its heads on the keys, holding them
+static bool drop_mallet(int h) {
+	if (W.empty[h] || !hand_on_keys(h) || W.ndrop >= MAX_DROPS) return false;
+	Drop *d = &W.drops[W.ndrop++];
+	d->kind = W.mallet[h];
+	d->tip0 = to_dev(W.tip[h]); d->q0 = qmul(qconj(DQ), W.hands[h].aimRot);
+	V3 f = qrot(d->q0, v3(0, 0, -1));
+	d->q1 = qaxis(v3(0, 1, 0), f.x * f.x + f.z * f.z > 1e-4f ? atan2f(-f.x, -f.z) : 0);   // flat, the crossbar level
+	float y = -1e9f;
+	for (int i = 0; i < MALLETS[d->kind].n; i++) {
+		V3 hp = vadd(d->tip0, qrot(d->q1, v3(head_x(d->kind, i), 0, 0)));
+		y = fmaxf(y, floor_at(hp.x, hp.z) + TIP_R);
+	}
+	d->tip1 = v3(d->tip0.x, y > -1e8f ? y : d->tip0.y, d->tip0.z);
+	d->t = 0;
+	d->keys = keys_under(d->kind, d->tip1, d->q1);
+	if (gLogVel) LOGI("drop: mallet %d on keys %07x", d->kind, d->keys);
+	drops_sync();   // (its keys are down already: no new note)
+	hand_keys_up(h);
+	W.empty[h] = true;
+	for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
+	return true;
+}
+static void drop_pose(const Drop *d, V3 *tip, Q4 *q) {
+	float s = d->t * d->t * (3 - 2 * d->t);
+	*tip = vlerp(d->tip0, d->tip1, s); *q = qslerp(d->q0, d->q1, s);
+}
+// a lying mallet whose shaft is within reach of the hand's grip, or -1
+static int drop_near(V3 gripW) {
+	int best = -1; float bd = 0.07f;
+	for (int i = 0; i < W.ndrop; i++) {
+		V3 tip; Q4 q; drop_pose(&W.drops[i], &tip, &q);
+		V3 a = dev(tip), b = dev(vadd(tip, qrot(q, v3(0, 0, MALLET_LEN)))), ab = vsub(b, a);
+		float t = clampf(vdot(vsub(gripW, a), ab) / vdot(ab, ab), 0, 1);
+		float dd = vlen(vsub(gripW, vadd(a, vmul(ab, t))));
+		if (dd < bd) { bd = dd; best = i; }
+	}
+	return best;
+}
+static void take_drop(int h, int i) {
+	if (gLogVel) LOGI("take: hand %d takes the mallet lying on keys %07x", h, W.drops[i].keys);
+	hand_keys_up(h);
+	W.mallet[h] = W.drops[i].kind; W.empty[h] = false;
+	W.drops[i] = W.drops[--W.ndrop];
+	drops_sync();
+	for (int j = 0; j < MAX_HEADS; j++) W.head[h][j] = v3(0, 0, 0);
+}
+static void drops_clear(void) { W.ndrop = 0; drops_sync(); }
 // a rack mallet within reach of the hand's grip, or -1
 static int rack_near(V3 grip) {
 	int best = -1; float bd = 0.16f * 0.16f;
@@ -762,9 +874,6 @@ static int ball_near(V3 grip) {
 		if (d < bd) { bd = d; best = i; }
 	}
 	return best;
-}
-static void hand_keys_up(int h) {
-	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
 }
 
 // ---------------------------------------------------------------- the toys' settings
@@ -1161,6 +1270,7 @@ static void shake_update(int h, float dt, Haptic *hap) {
 	balls_shake(dv);
 	buzz(hap, fminf(1.0f, 0.15f + m * 0.25f), 0.03f);
 }
+void world_debug_logvel(void) { gLogVel = true; }
 void world_debug_shake(float t) {   // (the preview: a shake from side to side, t seconds in)
 	V3 dv = v3(cosf(t * 25) * 0.9f, 0, sinf(t * 17) * 0.3f);
 	balls_shake(dv);
@@ -1308,14 +1418,36 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			continue;
 		}
 		V3 tip = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN)));
+		if (W.empty[h]) tip = vadd(H->aimPos, v3(0, -50, 0));   // (no mallet: nothing of it touches anything)
+		// the FM-1 is solid: the heads stop on it (keys pressed all the way), holding the mallet up off the hand's line.
+		// (Only from above: a head that came in from the side or below goes on through, as it did.)
+		float lift = 0;
+		bool fromAbove = W.lifting[h];
+		if (!W.empty[h]) for (int i = 0; i < MALLETS[W.mallet[h]].n; i++) {
+			V3 d = to_dev(vadd(tip, qrot(H->aimRot, v3(head_x(W.mallet[h], i), 0, 0))));
+			float f = floor_at(d.x, d.z);
+			if (f > -1e8f) lift = fmaxf(lift, f + TIP_R - d.y);
+			if (W.tipValid[h] && W.head[h][i].y != 0) {   // where the hand had it a frame ago: above the surface (off the FM-1: its top)
+				V3 dp = to_dev(W.rawHead[h][i]);
+				float fp = floor_at(dp.x, dp.z);
+				if (dp.y + 0.005f >= (fp > -1e8f ? fp : 0.0f) + TIP_R) fromAbove = true;
+			}
+		}
+		if (!fromAbove) lift = 0;
+		W.lifting[h] = lift > 0;
+		W.lift[h] = qrot(DQ, v3(0, lift, 0));
 		if (!W.tipValid[h]) { W.prevTip[h] = tip; W.tip[h] = tip; W.tipValid[h] = true; }
 		W.prevTip[h] = W.tip[h];
-		W.tip[h] = tip;
+		W.tip[h] = vadd(tip, W.lift[h]);
 		for (int i = 0; i < MALLETS[W.mallet[h]].n; i++) {
 			V3 hp = vadd(tip, qrot(H->aimRot, v3(head_x(W.mallet[h], i), 0, 0)));
+			W.prevRawHead[h][i] = W.tipValid[h] && W.head[h][i].y != 0 ? W.rawHead[h][i] : hp;
+			W.rawHead[h][i] = hp;
+			hp = vadd(hp, W.lift[h]);
 			W.prevHead[h][i] = W.tipValid[h] && W.head[h][i].y != 0 ? W.head[h][i] : hp;
 			W.head[h][i] = hp;
 		}
+		if (W.empty[h]) for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
 		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
@@ -1356,17 +1488,23 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
 				int rm = rack_near(H->gripPos);
 				if (rm < 0 && W.laserKind[h] == LZ_MALLET) rm = W.laserIdx[h];
-				if (rm >= 0 && rm == W.mallet[h]) rm = 0;   // its own place on the rack: put it back, take the single one
+				if (rm >= 0 && rm == W.mallet[h] && !W.empty[h]) rm = 0;   // its own place on the rack: put it back, take the single one
 				int bn = ball_near(H->gripPos);
 				if (bn < 0 && W.laserKind[h] == LZ_BALL) bn = W.laserIdx[h];
 				int wn = walker_near(H->gripPos);
 				if (wn < 0 && W.laserKind[h] == LZ_WALKER) wn = W.laserIdx[h];
 				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
-				if (vlen(vsub(H->gripPos, panel_btn())) < 0.07f || W.laserKind[h] == LZ_PANELBTN) {   // the settings button
+				int dr = drop_near(H->gripPos);
+				if (drop_mallet(h)) {   // resting on the keys: let go of the mallet, it stays lying there holding them
+					buzz(hap, 0.45f, 0.04f);
+				} else if (dr >= 0) {   // a mallet lying on the keys: take it up (the keys go up)
+					take_drop(h, dr);
+					buzz(hap, 0.5f, 0.05f);
+				} else if (vlen(vsub(H->gripPos, panel_btn())) < 0.07f || W.laserKind[h] == LZ_PANELBTN) {   // the settings button
 					W.panelOpen = !W.panelOpen;
 					buzz(hap, 0.4f, 0.03f);
 				} else if (dn >= 0) {   // a dial: hold and twist (CLEAR: sends every ball and walker home)
-					if (dn == SET_CLEAR) { toys_home(); buzz(hap, 0.5f, 0.05f); }
+					if (dn == SET_CLEAR) { toys_home(); drops_clear(); buzz(hap, 0.5f, 0.05f); }
 					else { W.grabDial[h] = dn; W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0)); W.twistAcc[h] = 0; buzz(hap, 0.3f, 0.02f); }
 				} else if (wn >= 0 && W.hoverEnc[h] < 0) {   // take a walker
 					walker_grab(h, wn);
@@ -1380,9 +1518,9 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					laser_grab_cart(h, W.laserIdx[h]);
 					W.laserKind[h] = LZ_NONE;
 					buzz(hap, 0.4f, 0.04f);
-				} else if (rm >= 0 && rm != W.mallet[h] && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
+				} else if (rm >= 0 && (rm != W.mallet[h] || W.empty[h]) && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
 					for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
-					W.mallet[h] = rm;
+					W.mallet[h] = rm; W.empty[h] = false;
 					for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
 					buzz(hap, 0.5f, 0.05f);
 				} else if (!try_grab_cart(h) && e >= 0) {
@@ -1433,6 +1571,8 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			press_buttons(h, tip, W.prevTip[h], hap);
 		}
 	}
+	for (int i = 0; i < W.ndrop; i++) W.drops[i].t = fminf(1, W.drops[i].t + dt / 0.25f);
+	drops_sync();
 	W.clock += dt;
 	carts_update(dt);
 	balls_update(dt);
@@ -1644,7 +1784,7 @@ static void draw_fm1(void) {
 	for (int k = 0; k < FM1_KEYS; k++) {
 		bool white = is_white(k);
 		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
-		float press = W.keyAnim[k] * 0.02f, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+		float press = W.keyAnim[k] * KEY_TRAVEL, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
 		Col c = white ? hexcol(0x4c4648, 1) : hexcol(0x332e30, 1);
 		dpill(x, z, x1 - x0, z1 - z0, -0.01f, top + 0.01f - press, c, 0);
 		Col led = hexcol(0x1d1a1b, 1); float emit = 0;
@@ -1876,7 +2016,7 @@ static void draw_rack(void) {
 	Q4 up = qaxis(v3(1, 0, 0), (float)M_PI / 2);   // the mallet's -z up
 	Q4 face = qaxis(v3(0, 1, 0), -(float)M_PI / 2);   // the names, toward the FM-1's side
 	for (int i = 0; i < NMALLETS; i++) {
-		bool inHand = W.mallet[0] == i || W.mallet[1] == i;
+		bool inHand = (!W.empty[0] && W.mallet[0] == i) || (!W.empty[1] && W.mallet[1] == i);
 		bool near = false;
 		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && (rack_near(W.hands[h].gripPos) == i || (W.laserKind[h] == LZ_MALLET && W.laserIdx[h] == i))) near = true;
 		V3 g = vadd(rack_slot(i), v3(0, 0.05f, 0));
@@ -1913,6 +2053,12 @@ static void draw_lasers(void) {
 	}
 }
 static void draw_hands(void) {
+	for (int i = 0; i < W.ndrop; i++) {   // the mallets left lying on the keys (glowing when a hand can take one)
+		V3 tip; Q4 q; drop_pose(&W.drops[i], &tip, &q);
+		bool near = false;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && drop_near(W.hands[h].gripPos) == i) near = true;
+		draw_mallet(W.drops[i].kind, dev(vadd(tip, qrot(q, v3(0, 0, MALLET_LEN)))), dq(q), hexcol(0xe9dfc6, 1), near ? 0.9f : 0.15f);
+	}
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
 		if (!H->valid) continue;
@@ -1921,7 +2067,7 @@ static void draw_hands(void) {
 			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
 			continue;
 		}
-		draw_mallet(W.mallet[h], H->aimPos, H->aimRot, tint, 0.25f);
+		if (!W.empty[h]) draw_mallet(W.mallet[h], vadd(H->aimPos, W.lift[h]), H->aimRot, tint, 0.25f);
 		// pointing at a far knob: a thin beam from the head to it (grip to take it)
 		int e = W.grabEnc[h] >= 0 && W.hoverEnc[h] < 0 ? W.grabEnc[h] : W.rayEnc[h];
 		if (e >= 0 && W.hoverEnc[h] < 0) {

@@ -2,6 +2,7 @@
 // from the firmware's sources and its simulated FM-1), loaded when its cartridge goes in. The firmware runs on the
 // audio thread, as on the device its audio drives its clock: the panel's changes are handed over there.
 #include <dlfcn.h>
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,11 +20,14 @@ typedef struct {
 	void (*buttons)(uint32_t), (*keys)(uint32_t), (*enc)(int, int), (*master)(uint32_t);
 	const uint16_t *(*screen)(void);
 	uint32_t (*litB)(void), (*litK)(void), (*dimB)(void), (*dimK)(void);
+	void (*keyVel)(int, int);   // (optional: a firmware that reads velocity)
 	char savePath[300];
 	bool ok;
 	// the panel, from the main thread
 	atomic_uint btnState, keyState, masterVal;
 	atomic_int encAcc[7];
+	atomic_int vel[FM1_KEYS], lastVel;   // each key's strike, and the latest (the volume follows it where keyVel is missing)
+	float gain;                          // (the audio thread's, gliding to the latest strike's)
 	// what the audio thread last gave the firmware
 	uint32_t btnSent, keySent, masterSent;
 } Open;
@@ -48,6 +52,8 @@ static bool o_boot(Open *o, const char *dataDir) {
 		SYM(buttons, "cart_buttons"); SYM(keys, "cart_keys"); SYM(enc, "cart_enc"); SYM(master, "cart_master");
 		SYM(screen, "cart_screen"); SYM(litB, "cart_lit_buttons"); SYM(litK, "cart_lit_keys");
 		SYM(dimB, "cart_dim_buttons"); SYM(dimK, "cart_dim_keys");
+		*(void **)&o->keyVel = dlsym(o->h, "cart_key_vel");
+		atomic_store(&o->lastVel, 90); o->gain = 1;
 		snprintf(o->savePath, sizeof o->savePath, "%s/%s", dataDir, o->save);
 		atomic_store(&o->masterVal, 760);
 		o->boot(o->savePath);     // (once: a firmware stays powered while the app runs, pulled out or not)
@@ -65,8 +71,9 @@ static void o_halt(Open *o) {
 	o->buttons(0); o->keys(0); o->btnSent = o->keySent = 0;   // (the audio thread no longer runs it)
 	o->savef(o->savePath);
 }
-static void o_key(Open *o, int k, bool down) {
+static void o_key(Open *o, int k, bool down, int v) {
 	if (k < 0 || k >= FM1_KEYS) return;
+	if (down) { v = v < 1 ? 1 : v > 127 ? 127 : v; atomic_store(&o->vel[k], v); atomic_store(&o->lastVel, v); }
 	if (down) atomic_fetch_or(&o->keyState, 1u << k); else atomic_fetch_and(&o->keyState, ~(1u << k));
 }
 static void o_button(Open *o, int b, bool down) {
@@ -105,10 +112,25 @@ static void o_audio(Open *o, int16_t *out, int frames) {
 	if (!o->ok) { memset(out, 0, (size_t)frames * 4); return; }
 	uint32_t b = atomic_load(&o->btnState), k = atomic_load(&o->keyState), m = atomic_load(&o->masterVal);
 	if (b != o->btnSent) { o->buttons(b); o->btnSent = b; }
-	if (k != o->keySent) { o->keys(k); o->keySent = k; }
+	if (k != o->keySent) {
+		if (o->keyVel) for (int i = 0; i < FM1_KEYS; i++) if ((k & ~o->keySent) >> i & 1) o->keyVel(i, atomic_load(&o->vel[i]));
+		o->keys(k); o->keySent = k;
+	}
 	if (m != o->masterSent) { o->master(m); o->masterSent = m; }
 	for (int r = 0; r < 7; r++) { int d = atomic_exchange(&o->encAcc[r], 0); if (d) o->enc(r, d); }
 	o->render(out, frames);
+	if (!o->keyVel) {   // keys that are only up or down: the strike's force sets the volume (90 is as before)
+		float target = (float)atomic_load(&o->lastVel) / 90.0f;
+		target = target < 0.22f ? 0.22f : target > 1.3f ? 1.3f : target;
+		float step = 1.0f / (0.012f * 44100.0f);
+		for (int i = 0; i < frames; i++) {
+			o->gain += o->gain < target ? fminf(step, target - o->gain) : -fminf(step, o->gain - target);
+			for (int c = 0; c < 2; c++) {
+				float v = out[2 * i + c] * o->gain;
+				out[2 * i + c] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+			}
+		}
+	}
 }
 static void o_update(Open *o, float dt) { (void)o; (void)dt; }
 static void o_suspend(Open *o) { if (o->ok) o->savef(o->savePath); }
@@ -118,7 +140,7 @@ static void o_suspend(Open *o) { if (o->ok) o->savef(o->savePath); }
 	static bool ID##_boot(const char *d) { return o_boot(&ID##_o, d); }                                    \
 	static void ID##_halt(void) { o_halt(&ID##_o); }                                                       \
 	static void ID##_update(float dt) { o_update(&ID##_o, dt); }                                           \
-	static void ID##_key(int k, bool d, int v) { (void)v; o_key(&ID##_o, k, d); }                          \
+	static void ID##_key(int k, bool d, int v) { o_key(&ID##_o, k, d, v); }                                 \
 	static void ID##_button(int b, bool d) { o_button(&ID##_o, b, d); }                                    \
 	static void ID##_encoder(int e, int d) { o_encoder(&ID##_o, e, d); }                                   \
 	static void ID##_draw(uint32_t *px) { o_draw(&ID##_o, px); }                                           \

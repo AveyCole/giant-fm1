@@ -169,6 +169,7 @@ static void push(uint32_t ev, int32_t arg) {
 	atomic_store(&qw, w + 1);
 }
 static uint32_t btnWas, keyWas;
+static uint8_t keyVel[27];
 static int ready, drawn, sinceDraw;
 static void main_loop(void) {   /* fm1-dock's main loop pass: the events, a draw, the screen out */
 	unsigned r = atomic_load(&qr);
@@ -236,9 +237,10 @@ void cart_buttons(uint32_t labels) {
 }
 void cart_keys(uint32_t mask) {
 	uint32_t ch = mask ^ keyWas;
-	for (int k = 0; k < 27; k++) if (ch >> k & 1) push((mask >> k & 1 ? HB_EV_KEY_DOWN : HB_EV_KEY_UP) | (uint32_t)k, mask >> k & 1 ? 100 : 0);
+	for (int k = 0; k < 27; k++) if (ch >> k & 1) push((mask >> k & 1 ? HB_EV_KEY_DOWN : HB_EV_KEY_UP) | (uint32_t)k, mask >> k & 1 ? (keyVel[k] ? keyVel[k] : 100) : 0);
 	keyWas = mask;
 }
+void cart_key_vel(int key, int vel) { if (key >= 0 && key < 27) keyVel[key] = (uint8_t)(vel < 1 ? 1 : vel > 127 ? 127 : vel); }
 void cart_enc(int role, int n) {
 	static const uint32_t ID[7] = { HB_ENC_SELECT, HB_ENC_ALGORITHM, HB_ENC_PRESETS, HB_ENC_KNOB1, HB_ENC_KNOB2, HB_ENC_KNOB3, HB_ENC_KNOB4 };
 	if (role >= 0 && role < 7 && n) push(HB_EV_ENC | ID[role], n);

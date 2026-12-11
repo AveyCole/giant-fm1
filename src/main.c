@@ -301,7 +301,8 @@ static void frame(void) {
 	if (XR_FAILED(xrBeginFrame(sess, &fb))) return;
 
 	float dt = lastTime ? (float)((fs.predictedDisplayTime - lastTime) * 1e-9) : 1.0f / 72;
-	if (dt <= 0 || dt > 0.1f) dt = 1.0f / 72;
+	if (dt <= 0) dt = 1.0f / 72;
+	if (dt > 0.1f) dt = 0.1f;   // (a stall: as long as it may be, not a frame, or a mallet moving through it looks fast)
 	lastTime = fs.predictedDisplayTime;
 
 	HandIn hands[2]; V3 headP = v3(0, 1.6f, 0); Q4 headQ = qident();

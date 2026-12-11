@@ -8,7 +8,8 @@ near the FM-1, clear of the walls and furniture. Each cartridge's label shows th
 ## Playing
 | | |
 |---|---|
-| Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip) |
+| Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip). Harder strikes play louder (velocity, where the firmware reads it; on the others the volume follows your strikes). The FM-1 is solid: a mallet stops on the keys and holds them down while it rests there |
+| Grip while a mallet rests on keys | let go of it: it lies there holding them down until you grip it again (or CLEAR in SETTINGS) |
 | Grip near the shelf | take a cartridge; put it in the dock to boot it |
 | Point and grip (the laser) | pull a cartridge or rack mallet to you from afar; point at the dock or shelf and let go to send a cartridge there |
 | Grip a ball from the bowl (by the rack) | drop or throw it over the keys: it keeps bouncing and playing until you take it out |

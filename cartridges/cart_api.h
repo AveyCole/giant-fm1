@@ -18,3 +18,6 @@ CART_API uint32_t cart_lit_buttons(void);              /* bit 14: PLAY green */
 CART_API uint32_t cart_lit_keys(void);
 CART_API uint32_t cart_dim_buttons(void);
 CART_API uint32_t cart_dim_keys(void);
+/* optional: a firmware that reads velocity says so by having this; called just before the key's bit goes down
+ * in cart_keys (vel 1..127). Without it, the game makes the volume follow the strikes instead. */
+CART_API void cart_key_vel(int key, int vel);

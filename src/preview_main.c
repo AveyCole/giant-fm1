@@ -101,6 +101,14 @@ static void pose_mallet(HandIn *h, V3 tipW, V3 rig, float pitch) {
 	h->gripPos = vsub(vadd(aim, qrot(q, v3(0, -0.02f, 0.05f))), rig);
 }
 
+static void pose_head(HandIn *h, V3 headW, V3 rig, float pitch) {   // the mallet's head itself at headW
+	Q4 q = qaxis(v3(1, 0, 0), pitch);
+	V3 aim = vsub(headW, qrot(q, v3(0, 0, -0.40f)));
+	h->valid = true;
+	h->aimRot = h->gripRot = q;
+	h->aimPos = vsub(aim, rig);
+	h->gripPos = vsub(vadd(aim, qrot(q, v3(0, -0.02f, 0.05f))), rig);
+}
 static bool camSet; static V3 camP; static Q4 camQ;
 void android_main(struct android_app *app) {
 	const char *dir = app->activity->internalDataPath;
@@ -135,7 +143,8 @@ void android_main(struct android_app *app) {
 		float t = (float)(now.tv_sec - t0.tv_sec) + (now.tv_nsec - t0.tv_nsec) * 1e-9f - 0.5f;
 		float dt = (float)(now.tv_sec - last.tv_sec) + (now.tv_nsec - last.tv_nsec) * 1e-9f;
 		last = now;
-		if (dt <= 0 || dt > 0.1f) dt = 1.0f / 60;
+		if (dt <= 0) dt = 1.0f / 60;
+		if (dt > 0.1f) dt = 0.1f;   // (a stall: as long as it may be, not a sixtieth, or a mallet moving through it looks fast)
 
 		// the head: first toward the shelf, then round to the FM-1
 		float yaw = t < 0 ? 0 : -1.15f * (1 - smooth((t - 1.6f) / 1.6f)) * smooth(t / 0.8f);
@@ -191,6 +200,43 @@ void android_main(struct android_app *app) {
 			hands[1].squeeze = t > 14.45f && t < 16.7f ? 1.0f : 0.0f;
 		} else {
 			pose_mallet(&hands[1], tip_at(rh, R_HITS, t, v3(0.55f, 1.2f, -0.15f), 3.8f), rig, -0.95f);
+		}
+		{   // adb shell setprop debug.gfm.drop 1: slow and sure, for the solid mallets (any frame rate). The right hand pushes
+			// 8 cm into a key (6-8 s: the mallet stops on it), lets go of it there (7.6 s), leaves, and takes it back (16.5 s);
+			// the left strikes three keys slow, medium and fast (10, 12, 14 s)
+			char dv[PROP_VALUE_MAX] = "";
+			if (t > 4.5f && __system_property_get("debug.gfm.drop", dv) > 0 && atoi(dv) > 0) {
+				static bool logOn; if (!logOn) { world_debug_logvel(); logOn = true; }
+				V3 ka = world_target(TGT_KEY, wkey(5)), rest = v3(0.55f, 1.2f, -0.15f), up = vadd(ka, v3(0, 0.20f, 0)), deep = vadd(ka, v3(0, -0.08f, 0));
+				V3 grip = vadd(ka, v3(0, 0.03f, 0.26f)), head;
+				if (t < 6.0f) head = vlerp(rest, up, smooth(t - 5.0f));
+				else if (t < 6.5f) head = vlerp(up, deep, smooth((t - 6.0f) / 0.5f));
+				else if (t < 8.0f) head = deep;
+				else if (t < 9.0f) head = vlerp(deep, rest, smooth(t - 8.0f));
+				else head = rest;
+				pose_head(&hands[1], head, rig, -0.95f);
+				if (t > 15.0f && t < 17.5f) {   // the grip to the lying mallet's handle
+					V3 g = t < 16.2f ? vlerp(vadd(rest, v3(0, 0, 0)), grip, smooth((t - 15.0f) / 1.2f)) : t < 16.9f ? grip : vlerp(grip, rest, smooth((t - 16.9f) / 0.6f));
+					Q4 q = qaxis(v3(1, 0, 0), -0.6f);
+					hands[1].gripRot = hands[1].aimRot = q;
+					hands[1].gripPos = vsub(g, rig);
+					hands[1].aimPos = vsub(vadd(g, v3(0, 0.15f, 0.10f)), rig);   // (its own mallet held up, clear)
+				} else if (t >= 17.5f) pose_head(&hands[1], vadd(rest, v3(0, 0.1f, 0)), rig, -0.95f);
+				hands[1].squeeze = (t > 7.6f && t < 7.8f) || (t > 16.5f && t < 16.7f) ? 1.0f : 0.0f;
+				// the left: strikes from 15 cm up, coming down in 0.6, 0.25 and 0.08 s
+				const float at[3] = { 10, 12, 14 }, down[3] = { 0.6f, 0.25f, 0.08f }; const int kk[3] = { 9, 10, 11 };
+				V3 lrest = v3(-0.45f, 1.18f, -0.2f), lh2 = lrest;
+				for (int i = 0; i < 3; i++) {
+					V3 k = world_target(TGT_KEY, wkey(kk[i])), hi = vadd(k, v3(0, 0.15f + 0.035f, 0)), lo = vadd(k, v3(0, -0.03f, 0));
+					float s0 = at[i] - down[i] - 0.9f;   // (to above the key, a pause, then down)
+					if (t >= s0 && t < s0 + 0.8f) lh2 = vlerp(lrest, hi, smooth((t - s0) / 0.8f));
+					else if (t >= s0 + 0.8f && t < at[i] - down[i]) lh2 = hi;
+					else if (t >= at[i] - down[i] && t < at[i]) lh2 = vlerp(hi, lo, (t - (at[i] - down[i])) / down[i]);
+					else if (t >= at[i] && t < at[i] + 0.4f) lh2 = lo;
+					else if (t >= at[i] + 0.4f && t < at[i] + 0.9f) lh2 = vlerp(lo, lrest, smooth((t - at[i] - 0.4f) / 0.5f));
+				}
+				pose_head(&hands[0], lh2, rig, -0.95f);
+			}
 		}
 		{   // adb shell setprop debug.gfm.toys "walkers sync panel": walkers on the keys, the balls' SYNC, the settings panel open
 			static int toysDone;
