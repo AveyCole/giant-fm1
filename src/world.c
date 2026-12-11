@@ -109,6 +109,8 @@ static float head_x(int kind, int i) {   // a head's place along the crossbar, c
 static V3 rack_slot(int i) { return v3(RACK_X, RACK_Y, DEV.z - 0.42f + i * 0.17f); }
 static int rack_near(V3 grip);
 static void draw_beam(V3 from, V3 to, Col c, float r, float glow);
+static void set_defaults(void);
+static void robot_load(void);
 
 // ---------------------------------------------------------------- state
 enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
@@ -120,7 +122,7 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN };
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
@@ -136,6 +138,29 @@ typedef struct {
 	bool toZone;                   // flying to the keyboard (else home to the bowl)
 } Ball;
 static const uint32_t BALL_COL[NBALLS] = { 0xf2545b, 0xf6c445, 0x5cc9b5, 0x6c8cf5, 0xc77dff, 0xf08a5d };
+// wind-up walkers: from a tray by the bowl; twist the wrist while holding one to wind it, set it on the keys and it
+// marches along them in time, a white key a step, playing each key it lands on, turning round at the ends
+#define NWALKERS 3
+enum { WK_TRAY, WK_HELD, WK_FLY, WK_KEYS };
+typedef struct {
+	int state, hand;
+	V3 p, from, to; float t; bool toZone;   // (in the world)
+	int dir;                       // on the keys: +1 to the right, -1 to the left (device x)
+	float cur, next, lane;         // on the keys: the step it's on, the one it's going to (device x), its row (device z)
+	int wind;                      // steps left in its spring
+	long stepIdx;                  // the beat grid's step it last stepped on
+	float keyAng;                  // the winding key's turn (drawn)
+} Walker;
+static const uint32_t WALKER_COL[NWALKERS] = { 0xe94f37, 0x3f88c5, 0xf6c445 };
+// the toys' settings: a panel that pops up over the bowl
+enum { SET_TEMPO, SET_SYNC, SET_SCALE, SET_BOUNCE, SET_GRAVITY, SET_GATE, SET_WALK, SET_CLEAR, NSET };
+static const char *const SET_NAME[NSET] = { "TEMPO", "SYNC", "SCALE", "BOUNCE", "GRAVITY", "GATE", "WALK", "CLEAR" };
+static const char *const SYNC_NAME[] = { "OFF", "1/1", "1/2", "1/4", "1/8", "1/16" };
+static const float SYNC_DIV[] = { 0, 1.0f, 0.5f, 0.25f, 0.125f, 0.0625f };   // of a bar
+static const char *const SCALE_NAME[] = { "ALL", "MAJOR", "MINOR", "PENTA", "BLUES" };
+static const uint16_t SCALE_MASK[] = { 0xfff, 0xab5, 0x5ad, 0x295, 0x4e9 };    // bit n: pitch class n from C is in it
+static const char *const WALK_NAME[] = { "1/2", "1/4", "1/8", "1/16" };
+static const float WALK_DIV[] = { 0.5f, 0.25f, 0.125f, 0.0625f };
 
 static struct {
 	char dataDir[256];
@@ -164,7 +189,13 @@ static struct {
 	V3 head[2][MAX_HEADS], prevHead[2][MAX_HEADS];   // its heads, now and a frame ago
 	int laserKind[2], laserIdx[2]; V3 laserFrom[2], laserHit[2];   // the laser: what it points at, from where to where
 	Ball balls[NBALLS];
-	float ballKeyT[FM1_KEYS];      // how much longer a ball's strike holds the key down
+	float ballKeyT[FM1_KEYS];      // how much longer a toy's strike holds the key down
+	Walker walkers[NWALKERS];
+	int set[NSET];                 // the settings (see set_* below)
+	bool panelOpen; float panelAnim; bool panelDirty; unsigned panelTex;
+	int hoverDial[2], grabDial[2];
+	bool btnNear[2];               // the hand is at the settings button
+	double clock;                  // seconds, for the beat grid
 	PanelLights lights;
 	HandIn hands[2];               // in the world
 	// textures
@@ -250,7 +281,7 @@ static const char *const ENC_DESC[ENC_COUNT] = {
 };
    // the head in the world, for the floating labels to face
 static int lblBtn[BTN_COUNT], lblEnc[ENC_COUNT], lblSlot, lblShelf, lblShelfHint, lblEmpty;
-static int lblMallet[8], lblFloatRack, lblDescRack, lblFloatBalls, lblDescBalls;
+static int lblMallet[8], lblFloatRack, lblDescRack, lblFloatBalls, lblDescBalls, lblFloatWalk, lblDescWalk, lblSettings;
 static int label_add_sc(const char *s, uint32_t hex, int force);
 static int label_add(const char *s, uint32_t hex) { return label_add_sc(s, hex, 0); }
 static int label_add_sc(const char *s, uint32_t hex, int force) {
@@ -383,6 +414,9 @@ static void fw_eject(void) {
 void world_init(const char *dataDir) {
 	memset(&W, 0, sizeof W);
 	for (int i = 0; i < NBALLS; i++) { W.balls[i].state = BALL_BOWL; W.balls[i].hand = -1; }
+	for (int i = 0; i < NWALKERS; i++) { W.walkers[i].state = WK_TRAY; W.walkers[i].hand = -1; W.walkers[i].dir = 1; }
+	for (int h = 0; h < 2; h++) W.hoverDial[h] = W.grabDial[h] = -1;
+	set_defaults();
 	snprintf(W.dataDir, sizeof W.dataDir, "%s", dataDir ? dataDir : ".");
 	pthread_mutex_init(&W.audioLock, NULL);
 	DQ = qaxis(v3(1, 0, 0), TILT);
@@ -416,12 +450,15 @@ void world_init(const char *dataDir) {
 	}
 	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PUT A CARTRIDGE IN", 0xa9bcc0, 1);
 	for (int i = 0; i < NMALLETS; i++) lblMallet[i] = label_add(MALLETS[i].name, 0xe9dfc6);
+	lblFloatWalk = label_add("WALKERS", 0xf4ecd8); lblDescWalk = label_add_sc("TWIST TO WIND, SET ON KEYS", 0xa9bcc0, 1);
+	lblSettings = label_add("SETTINGS", 0x0a1319);
 	lblFloatBalls = label_add("BALLS", 0xf4ecd8); lblDescBalls = label_add_sc("DROP ONE ON THE KEYS", 0xa9bcc0, 1);
 	lblFloatRack = label_add("CHORD MALLETS", 0xf4ecd8); lblDescRack = label_add_sc("GRIP ONE TO TAKE IT", 0xa9bcc0, 1);
 	W.atlasTex = gfx_tex_create(ATLAS_W, ATLAS_H, atlasPx, false);
 	W.screenTex = gfx_tex_create(SCREEN_W, SCREEN_H, W.screenPx, true);
 	room_init();
 	W.logoTex = make_logo();
+	robot_load();
 }
 
 void world_rig(V3 *pos, Q4 *rot) { *pos = W.rigPos; *rot = qaxis(v3(0, 1, 0), W.rigYaw); }
@@ -655,6 +692,125 @@ static void hand_keys_up(int h) {
 	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
 }
 
+// ---------------------------------------------------------------- the toys' settings
+static float set_tempo(void) { return (float)W.set[SET_TEMPO]; }                    // BPM
+static float set_bar(void) { return 240.0f / set_tempo(); }                          // seconds a bar
+static float set_bounce(void) { return W.set[SET_BOUNCE] / 100.0f; }
+static float set_gravity(void) { return 9.8f * W.set[SET_GRAVITY] / 100.0f; }
+static float set_gate(void) { return W.set[SET_GATE] / 100.0f; }
+static void set_defaults(void) {
+	W.set[SET_TEMPO] = 120; W.set[SET_SYNC] = 0; W.set[SET_SCALE] = 0; W.set[SET_BOUNCE] = 100;
+	W.set[SET_GRAVITY] = 100; W.set[SET_GATE] = 15; W.set[SET_WALK] = 2;
+	W.panelDirty = true;
+}
+static void set_text(int i, char *out, int n) {
+	switch (i) {
+	case SET_TEMPO: snprintf(out, n, "%d", W.set[i]); break;
+	case SET_SYNC: snprintf(out, n, "%s", SYNC_NAME[W.set[i]]); break;
+	case SET_SCALE: snprintf(out, n, "%s", SCALE_NAME[W.set[i]]); break;
+	case SET_BOUNCE: case SET_GRAVITY: snprintf(out, n, "%d%%", W.set[i]); break;
+	case SET_GATE: snprintf(out, n, "%d.%02ds", W.set[i] / 100, W.set[i] % 100); break;
+	case SET_WALK: snprintf(out, n, "%s", WALK_NAME[W.set[i]]); break;
+	default: snprintf(out, n, "ALL HOME"); break;
+	}
+}
+static float set_frac(int i) {   // where the dial's pointer stands, 0..1
+	switch (i) {
+	case SET_TEMPO: return (W.set[i] - 40) / 200.0f;
+	case SET_SYNC: return W.set[i] / 5.0f;
+	case SET_SCALE: return W.set[i] / 4.0f;
+	case SET_BOUNCE: return (W.set[i] - 50) / 50.0f;
+	case SET_GRAVITY: return (W.set[i] - 25) / 175.0f;
+	case SET_GATE: return (W.set[i] - 5) / 95.0f;
+	case SET_WALK: return W.set[i] / 3.0f;
+	default: return 0;
+	}
+}
+static void toys_home(void);
+static void dial_turn(int i, int d, Haptic *hap) {
+	int *v = &W.set[i];
+	switch (i) {
+	case SET_TEMPO: *v = (int)clampf(*v + d * 2, 40, 240); break;
+	case SET_SYNC: *v = (int)clampf(*v + d, 0, 5); break;
+	case SET_SCALE: *v = (int)clampf(*v + d, 0, 4); break;
+	case SET_BOUNCE: *v = (int)clampf(*v + d * 5, 50, 100); break;
+	case SET_GRAVITY: *v = (int)clampf(*v + d * 5, 25, 200); break;
+	case SET_GATE: *v = (int)clampf(*v + d * 5, 5, 100); break;
+	case SET_WALK: *v = (int)clampf(*v + d, 0, 3); break;
+	default: return;
+	}
+	W.panelDirty = true;
+	buzz(hap, 0.18f, 0.012f);
+}
+// a key moved onto the scale (the nearest key in it, down first)
+static int scale_key(int k) {
+	uint16_t m = SCALE_MASK[W.set[SET_SCALE]];
+	for (int d = 0; d < 12; d++) {
+		int a = k - d, b = k + d;
+		if (a >= 0 && (m >> ((a + 5) % 12) & 1)) return a;
+		if (b < FM1_KEYS && (m >> ((b + 5) % 12) & 1)) return b;
+	}
+	return k;
+}
+// the panel: where it is, and where its dials are on it
+#define PANEL_W 0.50f
+#define PANEL_H 0.3125f
+static void panel_pose(V3 *c, Q4 *q) {
+	V3 b = BOWL;
+	*c = vadd(b, v3(-0.12f, 0.48f, 0.10f));
+	float yaw = atan2f(0.0f - c->x, 0.30f - c->z);   // toward where you stand
+	*q = qmul(qaxis(v3(0, 1, 0), yaw), qaxis(v3(1, 0, 0), -0.25f));
+}
+static V3 dial_local(int i) {
+	int c = i % 4, r = i / 4;
+	return v3((64 + 128 * c) / 512.0f * PANEL_W - PANEL_W / 2, PANEL_H / 2 - (r ? 216 : 66) / 320.0f * PANEL_H, 0);
+}
+static V3 dial_world(int i) {
+	V3 c; Q4 q; panel_pose(&c, &q);
+	return vadd(c, qrot(q, vadd(dial_local(i), v3(0, 0, 0.02f))));
+}
+static int dial_near(V3 p) {
+	if (!W.panelOpen || W.panelAnim < 0.9f) return -1;
+	int best = -1; float bd = 0.065f;
+	for (int i = 0; i < NSET; i++) { float d = vlen(vsub(p, dial_world(i))); if (d < bd) { bd = d; best = i; } }
+	return best;
+}
+// the settings button, on the front of the bowl's stand
+static V3 panel_btn(void) { V3 b = BOWL; return v3(b.x - 0.055f, b.y - 0.12f, b.z + 0.03f); }
+static void panel_redraw(void) {
+	enum { PW = 512, PH = 320 };
+	static uint32_t px[PW * PH];
+	Canvas c = { px, PW, PH };
+	cv_clear(&c, rgb(0x1b2328));
+	cv_frame(&c, 2, 2, PW - 4, PH - 4, rgb(0x5cc9b5));
+	for (int i = 0; i < NSET; i++) {
+		int x = 64 + 128 * (i % 4), y = i < 4 ? 0 : 150;
+		char v[24]; set_text(i, v, sizeof v);
+		cv_text(&c, SET_NAME[i], x, y + 8, 2, rgb(i == SET_CLEAR ? 0xf08a5d : 0xe9dfc6), 1);
+		cv_text(&c, v, x, y + 104, cv_text_w(v, 2) <= 120 ? 2 : 1, rgb(0xf6c445), 1);
+	}
+	cv_line(&c, 16, 152, PW - 16, 152, rgb(0x2f3b42));
+	if (!W.panelTex) W.panelTex = gfx_tex_create(PW, PH, px, false);
+	else gfx_tex_update(W.panelTex, PW, PH, px);
+	W.panelDirty = false;
+}
+// walkers
+#define TRAY v3(RACK_X, 0.93f, DEV.z + 0.92f)
+static V3 walker_home(int i) { V3 t = TRAY; return vadd(t, v3(0, 0.02f, (i - 1) * 0.075f)); }
+static int walker_in(int hand) {
+	for (int i = 0; i < NWALKERS; i++) if (W.walkers[i].state == WK_HELD && W.walkers[i].hand == hand) return i;
+	return -1;
+}
+static int walker_near(V3 grip) {
+	int best = -1; float bd = 0.10f;
+	for (int i = 0; i < NWALKERS; i++) {
+		if (W.walkers[i].state == WK_HELD) continue;
+		float d = vlen(vsub(grip, W.walkers[i].p));
+		if (d < bd) { bd = d; best = i; }
+	}
+	return best;
+}
+
 // ---------------------------------------------------------------- the laser: point, grip to pull a thing in; point and let go to send it
 #define LASER_MAX 8.0f
 // the ray o + t d into a box (centre c, turn q, half sizes h): the distance in, or -1
@@ -690,7 +846,7 @@ static void laser_update(int h, Haptic *hap) {
 	int kind = LZ_NONE, idx = -1; float best = LASER_MAX;
 	V3 o = H->aimPos, d = qrot(H->aimRot, v3(0, 0, -1));
 	bool held = holding(h);
-	if (ball_in(h) >= 0) {   // carrying a ball: point at the keyboard to drop it there
+	if (ball_in(h) >= 0 || walker_in(h) >= 0) {   // carrying a ball or a walker: point at the keyboard to drop it there
 		V3 od = to_dev(o), dd = qrot(qconj(DQ), d);
 		if (dd.y < -0.05f) {
 			float t = (KEY_TOP - od.y) / dd.y, x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
@@ -702,7 +858,27 @@ static void laser_update(int h, Haptic *hap) {
 		if (t >= 0 && t < best) { best = t; kind = LZ_DOCK; }
 		t = ray_box(o, d, vadd(shelfPos, qrot(shelfRot, v3(0, 1.09f * shelfScale, 0))), shelfRot, vmul(v3(1.17f, 1.09f, 0.22f), shelfScale));
 		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }
-	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0) {   // (within reach, the hand wins)
+	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0
+	           && walker_near(H->gripPos) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
+		for (int i = 0; i < NWALKERS; i++) {
+			if (W.walkers[i].state == WK_HELD) continue;
+			float miss, t = ray_seg(o, d, W.walkers[i].p, W.walkers[i].p, &miss);
+			if (miss < 0.06f && t > 0.05f && t < best) { best = t; kind = LZ_WALKER; idx = i; }
+		}
+		{   // the settings button, and the panel's dials
+			float miss, t = ray_seg(o, d, panel_btn(), panel_btn(), &miss);
+			if (miss < 0.045f && t > 0.05f && t < best) { best = t; kind = LZ_PANELBTN; idx = -1; }
+			if (W.panelOpen && W.panelAnim > 0.9f) {
+				V3 pc; Q4 pq; panel_pose(&pc, &pq);
+				float tp = ray_box(o, d, pc, pq, v3(PANEL_W / 2, PANEL_H / 2, 0.04f));
+				if (tp >= 0 && tp < best) {
+					V3 hit = vadd(o, vmul(d, tp));
+					int di = -1; float dd = 0.06f;
+					for (int i = 0; i < NSET; i++) { float q = vlen(vsub(hit, dial_world(i))); if (q < dd) { dd = q; di = i; } }
+					if (di >= 0) { best = tp; kind = LZ_DIAL; idx = di; }
+				}
+			}
+		}
 		for (int i = 0; i < NBALLS; i++) {
 			if (W.balls[i].state == BALL_HELD) continue;
 			float miss, t = ray_seg(o, d, W.balls[i].p, W.balls[i].p, &miss);
@@ -765,7 +941,7 @@ static void ball_fly(Ball *b, V3 to, bool toZone) { b->state = BALL_FLY; b->from
 static void ball_bounce(Ball *b, V3 vDev) {
 	V3 q = to_dev(b->p);
 	b->state = BALL_BOUNCE; b->hand = -1; b->v = vDev;
-	b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(vDev.y, 0) * fmaxf(vDev.y, 0) / 19.6f, 0.03f, 0.8f);
+	b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(vDev.y, 0) * fmaxf(vDev.y, 0) / (2 * set_gravity()), 0.03f, 0.8f);
 }
 // let go: over the keyboard it bounces; pointing the laser at the keys, it flies over that spot and drops; elsewhere it goes home
 static void ball_release(int h, float dt) {
@@ -787,17 +963,20 @@ static void ball_release(int h, float dt) {
 		ball_bounce(b, v);
 	} else ball_fly(b, ball_home(i), false);
 }
-static void ball_key(int k, float impact) {
-	int vel = (int)clampf(22 + impact * 38, 1, 127);
-	if (W.keyBy[k] == BALL_KEYBIT && W.fw) W.fw->key(k, false, 0);   // a ball's note again: strike it anew
+static void toy_key(int k, int vel) {   // a ball or a walker strikes a key (moved onto the scale)
+	k = scale_key(k);
+	vel = vel < 1 ? 1 : vel > 127 ? 127 : vel;
+	if (W.keyBy[k] == BALL_KEYBIT && W.fw) W.fw->key(k, false, 0);   // a toy's note again: strike it anew
 	bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
 	W.keyBy[k] |= BALL_KEYBIT;
 	if (first && W.fw) W.fw->key(k, true, vel);
-	W.ballKeyT[k] = 0.14f;
+	W.ballKeyT[k] = set_gate();
 }
+static void ball_key(int k, float impact) { toy_key(k, (int)(22 + impact * 38)); }
 static void balls_update(float dt) {
 	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
-	V3 g = qrot(qconj(DQ), v3(0, -9.8f, 0));   // gravity, on the tilted FM-1
+	V3 g = qrot(qconj(DQ), v3(0, -set_gravity(), 0));   // gravity, on the tilted FM-1
+	float gy = fabsf(g.y);
 	for (int i = 0; i < NBALLS; i++) {
 		Ball *b = &W.balls[i];
 		if (b->state == BALL_BOWL) b->p = ball_home(i);
@@ -828,13 +1007,26 @@ static void balls_update(float dt) {
 				if (q.z < z0 + BALL_R) { q.z = z0 + BALL_R; b->v.z = fabsf(b->v.z) * 0.9f; }
 				if (q.z > z1 - BALL_R) { q.z = z1 - BALL_R; b->v.z = -fabsf(b->v.z) * 0.9f; }
 				if (q.y > KEY_TOP + 1.2f) { q.y = KEY_TOP + 1.2f; b->v.y = -fabsf(b->v.y); }
-				if (q.y - BALL_R < KEY_TOP && b->v.y < 0) {   // a bounce: back up as high as it was dropped from, and the key under it sounds
+				if (q.y - BALL_R < KEY_TOP && b->v.y < 0) {   // a bounce: the key under it sounds, and up it goes again
 					float impact = -b->v.y;
 					q.y = KEY_TOP + BALL_R;
-					b->v.y = sqrtf(19.6f * b->apex);
 					b->v.x *= 0.85f; b->v.z *= 0.85f;
+					if (b->apex < 0.004f) { b->v = v3(0, 0, 0); continue; }   // (bounced out: it rests on the key)
 					int k = key_at(q.x, q.z);
 					if (k >= 0) ball_key(k, impact);
+					b->apex *= set_bounce() * set_bounce();   // BOUNCE: how much of its height each bounce keeps
+					float T = 2 * sqrtf(2 * b->apex / gy);    // the time to its next landing
+					int sy = W.set[SET_SYNC];
+					if (sy) {   // SYNC: land on the beat grid, the nearest whole number of steps away
+						float div = SYNC_DIV[sy] * set_bar();
+						double now = W.clock - (double)h * (3 - s);
+						float n = fmaxf(1, roundf(T / div));
+						double land = ceil((now + n * div - div * 0.5) / div) * div;
+						T = (float)(land - now);
+						while (gy * T * T / 8 > 1.0f && T > div * 1.5f) T -= div;   // (not up through the ceiling)
+						b->apex = fmaxf(b->apex, 0.004f);
+					}
+					b->v.y = gy * T / 2;
 				}
 			}
 			b->p = dev(q);
@@ -862,6 +1054,85 @@ static void balls_update(float dt) {
 			W.ballKeyT[k] -= dt;
 			if (W.ballKeyT[k] <= 0) { W.keyBy[k] &= (uint8_t)~BALL_KEYBIT; if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
 		}
+}
+
+// ---------------------------------------------------------------- the walkers
+static void walker_grab(int h, int i) {
+	Walker *w = &W.walkers[i];
+	hand_keys_up(h);
+	w->state = WK_HELD; w->hand = h; w->from = w->p; w->t = 0;
+	W.prevUp[h] = qrot(W.hands[h].gripRot, v3(0, 1, 0)); W.twistAcc[h] = 0;
+}
+static void walker_fly(Walker *w, V3 to, bool toZone) { w->state = WK_FLY; w->from = w->p; w->to = to; w->t = 0; w->toZone = toZone; w->hand = -1; }
+static float walk_period(void) { return WALK_DIV[W.set[SET_WALK]] * set_bar(); }
+static void walker_place(Walker *w, V3 q, int dir) {   // set down on the keys (device space): onto a row, on a step
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	float zw = (WHITE_Z0 + WHITE_Z1) / 2, zb = (BLACK_Z0 + BLACK_Z1) / 2;
+	w->lane = fabsf(q.z - zw) < fabsf(q.z - zb) ? zw : zb;
+	float off = w->lane == zw ? 7.5f : 8.0f;   // (white keys sit on half steps, black ones on whole)
+	w->cur = clampf((roundf(q.x / WSTEP + off) - off) * WSTEP, x0 + 0.02f, x1 - 0.02f);
+	w->dir = dir >= 0 ? 1 : -1;
+	w->state = WK_KEYS; w->hand = -1;
+	if (w->wind <= 0) w->wind = 12;   // (unwound, it has a little go anyway)
+	w->next = w->cur + w->dir * WSTEP;
+	w->stepIdx = (long)floor(W.clock / walk_period());
+}
+static void walker_release(int h) {
+	int i = walker_in(h);
+	if (i < 0) return;
+	Walker *w = &W.walkers[i];
+	const HandIn *H = &W.hands[h];
+	V3 f = qrot(qconj(DQ), qrot(H->aimRot, v3(0, 0, -1)));
+	w->dir = f.x >= 0 ? 1 : -1;
+	if (W.laserKind[h] == LZ_ZONE) { V3 hit = to_dev(W.laserHit[h]); walker_fly(w, dev(v3(hit.x, KEY_TOP + 0.03f, hit.z)), true); return; }
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	V3 q = to_dev(w->p);
+	if (q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1 && q.y > KEY_TOP - 0.02f && q.y < KEY_TOP + 0.6f) walker_place(w, q, w->dir);
+	else walker_fly(w, walker_home(i), false);
+}
+static void walkers_update(float dt) {
+	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
+	float P = walk_period();
+	for (int i = 0; i < NWALKERS; i++) {
+		Walker *w = &W.walkers[i];
+		if (w->state == WK_TRAY) w->p = walker_home(i);
+		else if (w->state == WK_HELD) {
+			const HandIn *H = &W.hands[w->hand];
+			V3 tp = vadd(H->gripPos, qrot(H->gripRot, v3(0, -0.01f, -0.07f)));
+			if (w->t < 1) { w->t = fminf(1, w->t + dt / 0.25f); float e = 1 - (1 - w->t) * (1 - w->t) * (1 - w->t); w->p = vlerp(w->from, tp, e); }
+			else w->p = tp;
+		} else if (w->state == WK_FLY) {
+			w->t = fminf(1, w->t + dt / 0.4f);
+			float e = 1 - (1 - w->t) * (1 - w->t) * (1 - w->t);
+			w->p = vlerp(w->from, w->to, e);
+			w->p.y += sinf(e * (float)M_PI) * 0.12f;
+			if (w->t >= 1) { w->p = w->to; if (w->toZone) walker_place(w, to_dev(w->p), w->dir); else w->state = WK_TRAY; }
+		} else if (w->state == WK_KEYS) {
+			long idx = (long)floor(W.clock / P);
+			if (idx != w->stepIdx) {   // a step lands: its key sounds, and it picks the next
+				w->stepIdx = idx;
+				if (w->wind > 0) {
+					w->cur = w->next;
+					int k = key_at(w->cur, w->lane);
+					if (k >= 0) toy_key(k, 78 + (int)(idx % 3) * 8);
+					w->wind--;
+					float nx = w->cur + w->dir * WSTEP;
+					if (nx < x0 + 0.01f || nx > x1 - 0.01f) { w->dir = -w->dir; nx = w->cur + w->dir * WSTEP; }   // the end: turn round
+					w->next = w->wind > 0 ? nx : w->cur;
+				}
+			}
+			float fr = (float)(W.clock / P - floor(W.clock / P));
+			bool going = w->wind > 0;
+			float x = going ? w->cur + (w->next - w->cur) * fr : w->cur;
+			float hop = going ? sinf(fr * (float)M_PI) * 0.018f : 0;
+			w->p = dev(v3(x, KEY_TOP + hop, w->lane));
+			if (going) w->keyAng -= dt * 6;
+		}
+	}
+}
+static void toys_home(void) {
+	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_BOUNCE || W.balls[i].state == BALL_FLY) ball_fly(&W.balls[i], ball_home(i), false);
+	for (int i = 0; i < NWALKERS; i++) if (W.walkers[i].state == WK_KEYS || W.walkers[i].state == WK_FLY) walker_fly(&W.walkers[i], walker_home(i), false);
 }
 
 // ---------------------------------------------------------------- each frame
@@ -919,6 +1190,8 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			for (int b = 0; b < BTN_COUNT; b++) if (W.btnBy[b] & (1 << h)) { W.btnBy[b] &= (uint8_t)~(1 << h); if (!W.btnBy[b] && W.fw) W.fw->button(b, false); }
 			if (holding(h)) release_cart(h);
 			{ int bi = ball_in(h); if (bi >= 0) ball_fly(&W.balls[bi], ball_home(bi), false); }
+			{ int wi = walker_in(h); if (wi >= 0) walker_fly(&W.walkers[wi], walker_home(wi), false); }
+			W.grabDial[h] = W.hoverDial[h] = -1;
 			W.grabEnc[h] = W.hoverEnc[h] = W.rayEnc[h] = -1;
 			W.laserKind[h] = LZ_NONE;
 			continue;
@@ -935,16 +1208,36 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
-		if (ball_in(h) >= 0) {   // carrying a ball
-			W.rayEnc[h] = W.hoverEnc[h] = W.grabEnc[h] = -1;
+		int wk = walker_in(h);
+		if (ball_in(h) >= 0 || wk >= 0) {   // carrying a ball or a walker
+			W.rayEnc[h] = W.hoverEnc[h] = W.grabEnc[h] = W.hoverDial[h] = W.grabDial[h] = -1;
+			W.btnNear[h] = false;
 			laser_update(h, hap);
-			if (sqUp) ball_release(h, dt);
+			if (wk >= 0) {   // twist the wrist (or push the stick) to wind it
+				Walker *w = &W.walkers[wk];
+				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
+				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
+				W.prevUp[h] = up;
+				W.twistAcc[h] += fabsf(a);
+				int clicks = 0;
+				while (W.twistAcc[h] >= (float)M_PI / 10) { W.twistAcc[h] -= (float)M_PI / 10; clicks++; }
+				if (fabsf(H->stickX) > 0.55f) { W.stickRepeat[h] -= dt; if (W.stickRepeat[h] <= 0) { clicks++; W.stickRepeat[h] = 0.1f; } }
+				for (; clicks > 0; clicks--) if (w->wind < 64) { w->wind = w->wind < 12 ? 16 : w->wind + 4; w->keyAng += 0.6f; buzz(hap, 0.22f, 0.01f); }
+			}
+			if (sqUp) { if (wk >= 0) walker_release(h); else ball_release(h, dt); }
 		} else if (held) {
 			W.rayEnc[h] = -1;
 			laser_update(h, hap);
 			if (sqUp && !laser_drop_cart(h)) release_cart(h);
 		} else {
 			W.hoverEnc[h] = W.grabEnc[h] >= 0 ? W.grabEnc[h] : near_enc(H, tip);
+			W.hoverDial[h] = W.grabDial[h] >= 0 ? W.grabDial[h] : dial_near(H->gripPos) >= 0 ? dial_near(H->gripPos) : dial_near(tip);
+			if (W.hoverDial[h] >= 0) W.hoverEnc[h] = -1;
+			{   // the settings button: a grip at it, or the mallet's head tapping it, opens or shuts the panel
+				bool nearG = vlen(vsub(H->gripPos, panel_btn())) < 0.07f, nearT = vlen(vsub(tip, panel_btn())) < 0.04f;
+				if (nearT && !W.btnNear[h]) { W.panelOpen = !W.panelOpen; buzz(hap, 0.4f, 0.03f); }
+				W.btnNear[h] = nearT || nearG;
+			}
 			laser_update(h, hap);
 			W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
 			if (sqEdge) {
@@ -954,7 +1247,20 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				if (rm >= 0 && rm == W.mallet[h]) rm = 0;   // its own place on the rack: put it back, take the single one
 				int bn = ball_near(H->gripPos);
 				if (bn < 0 && W.laserKind[h] == LZ_BALL) bn = W.laserIdx[h];
-				if (bn >= 0 && W.hoverEnc[h] < 0) {   // take a ball
+				int wn = walker_near(H->gripPos);
+				if (wn < 0 && W.laserKind[h] == LZ_WALKER) wn = W.laserIdx[h];
+				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
+				if (vlen(vsub(H->gripPos, panel_btn())) < 0.07f || W.laserKind[h] == LZ_PANELBTN) {   // the settings button
+					W.panelOpen = !W.panelOpen;
+					buzz(hap, 0.4f, 0.03f);
+				} else if (dn >= 0) {   // a dial: hold and twist (CLEAR: sends every ball and walker home)
+					if (dn == SET_CLEAR) { toys_home(); buzz(hap, 0.5f, 0.05f); }
+					else { W.grabDial[h] = dn; W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0)); W.twistAcc[h] = 0; buzz(hap, 0.3f, 0.02f); }
+				} else if (wn >= 0 && W.hoverEnc[h] < 0) {   // take a walker
+					walker_grab(h, wn);
+					W.laserKind[h] = LZ_NONE;
+					buzz(hap, 0.35f, 0.03f);
+				} else if (bn >= 0 && W.hoverEnc[h] < 0) {   // take a ball
 					ball_grab(h, bn);
 					W.laserKind[h] = LZ_NONE;
 					buzz(hap, 0.35f, 0.03f);
@@ -974,7 +1280,23 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					buzz(hap, 0.3f, 0.02f);
 				}
 			}
-			if (sqUp) W.grabEnc[h] = -1;
+			if (sqUp) { W.grabEnc[h] = -1; W.grabDial[h] = -1; }
+			if (W.grabDial[h] >= 0 && sq) {   // a settings dial held: the wrist turns it
+				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
+				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
+				W.prevUp[h] = up;
+				W.twistAcc[h] += a;
+				const float det = (float)M_PI / 10;
+				while (W.twistAcc[h] >= det) { W.twistAcc[h] -= det; dial_turn(W.grabDial[h], 1, hap); }
+				while (W.twistAcc[h] <= -det) { W.twistAcc[h] += det; dial_turn(W.grabDial[h], -1, hap); }
+			}
+			{   // the stick turns a dial you're at (or pointing at)
+				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
+				if (dn >= 0 && W.hoverEnc[h] < 0 && fabsf(H->stickX) > 0.55f) {
+					W.stickRepeat[h] -= dt;
+					if (W.stickRepeat[h] <= 0) { dial_turn(dn, H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
+				}
+			}
 			if (W.grabEnc[h] >= 0) {   // twist the wrist: the roll about the controller's own forward axis
 				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
 				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
@@ -994,8 +1316,11 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			press_buttons(h, tip, W.prevTip[h], hap);
 		}
 	}
+	W.clock += dt;
 	carts_update(dt);
 	balls_update(dt);
+	walkers_update(dt);
+	W.panelAnim += ((W.panelOpen ? 1.0f : 0.0f) - W.panelAnim) * fminf(1, dt * 12);
 	// the firmware's frame, its screen and its lights
 	for (int k = 0; k < FM1_KEYS; k++) W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * fminf(1, dt * 30);
 	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += ((W.btnBy[b] ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
@@ -1082,6 +1407,15 @@ V3 world_target(int kind, int idx) {
 	if (kind == TGT_ENCODER) return dev(v3(ENC_POS[idx].x, 0.09f, ENC_POS[idx].z));
 	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
 	return W.carts[idx].pos;
+}
+void world_debug_toys(int walkers, int sync, int openPanel) {   // walkers on the keys, the balls synced, the panel open
+	if (sync >= 0) { W.set[SET_SYNC] = sync; W.panelDirty = true; }
+	W.panelOpen = openPanel != 0;
+	for (int i = 0; i < walkers && i < NWALKERS; i++) {
+		float zw = (WHITE_Z0 + WHITE_Z1) / 2, zb = (BLACK_Z0 + BLACK_Z1) / 2;
+		W.walkers[i].wind = 64;
+		walker_place(&W.walkers[i], v3((i - 1) * 6 * WSTEP, KEY_TOP, i == 1 ? zb : zw), i & 1 ? -1 : 1);
+	}
 }
 void world_debug_balls(int n) {   // drop n balls over the keys at once
 	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
@@ -1312,6 +1646,85 @@ static void draw_balls(void) {
 	}
 	draw_float_tag(lblFloatBalls, "BALLS", lblDescBalls, "DROP ONE ON THE KEYS", to_dev(vadd(bw, v3(0, 0.12f, 0))), 0.18f, 0xf6c445);
 }
+// the walkers' model (tools/robot/make_robot.py): "Vintage Toy Robot" by Tom Scudder, CC-BY-4.0
+__asm__(".section .rodata\n.balign 16\n.global g_robot\ng_robot:\n.incbin \"robot.bin\"\n.previous\n");
+extern const uint8_t g_robot[];
+static int robotMesh = -1; static unsigned robotTex;
+static void robot_load(void) {
+	if (memcmp(g_robot, "ROBO", 4)) return;
+	uint32_t h[4]; memcpy(h, g_robot + 4, 16);
+	const uint8_t *p = g_robot + 20;
+	const GfxVtx *v = (const GfxVtx *)p; p += (size_t)h[0] * sizeof(GfxVtx);
+	const uint32_t *ix = (const uint32_t *)p; p += (size_t)h[1] * 4;
+	robotMesh = gfx_mesh_create(v, (int)h[0], ix, (int)h[1]);
+	robotTex = gfx_tex_create((int)h[2], (int)h[3], (const uint32_t *)p, false);
+}
+static void draw_walker(const Walker *w, int i, bool lit) {
+	Q4 q;
+	if (w->state == WK_HELD) {   // upright in the hand, facing where it points
+		const HandIn *H = &W.hands[w->hand];
+		V3 f = qrot(H->aimRot, v3(0, 0, -1));
+		q = qaxis(v3(0, 1, 0), atan2f(f.x, f.z));
+	} else if (w->state == WK_KEYS) q = qmul(DQ, qaxis(v3(0, 1, 0), w->dir > 0 ? (float)M_PI / 2 : -(float)M_PI / 2));
+	else q = qaxis(v3(0, 1, 0), -(float)M_PI / 2);   // in the tray: facing the FM-1
+	float glow = lit ? 0.45f : 0.0f;
+	bool going = w->state == WK_KEYS && w->wind > 0;
+	float ph = going ? (float)(W.clock / walk_period()) * (float)M_PI : 0;
+	Q4 waddle = qmul(qaxis(v3(0, 0, 1), sinf(ph) * 0.18f), qaxis(v3(1, 0, 0), going ? -0.08f : 0));   // rocking foot to foot as it marches
+	Q4 qb = qmul(q, waddle);
+	uint32_t tc = WALKER_COL[i];   // each a little tinted, so you can tell them apart
+	Col tint = col(0.72f + 0.28f * ((tc >> 16) & 255) / 255.0f, 0.72f + 0.28f * ((tc >> 8) & 255) / 255.0f, 0.72f + 0.28f * (tc & 255) / 255.0f, 1);
+	if (robotMesh >= 0) {
+		gfx_set_cull(false);
+		gfx_draw(robotMesh, mtrs(w->p, qb, v3(1, 1, 1)), tint, robotTex, NULL, glow);
+		gfx_set_cull(true);
+	}
+	// the winding key on its back, turning
+	V3 base = w->p;
+	#define WP(x, y, z) vadd(base, qrot(qb, v3(x, y, z)))
+	Q4 kq = qmul(qb, qaxis(v3(0, 0, 1), w->keyAng));
+	gfx_draw(MESH_CYL, mtrs(WP(0, 0.06f, -0.024f), qmul(qb, qaxis(v3(1, 0, 0), (float)M_PI / 2)), v3(0.005f, 0.014f, 0.005f)), hexcol(0xc8b89a, 1), 0, NULL, 0);
+	boxq(WP(0, 0.06f, -0.032f), kq, v3(0.03f, 0.008f, 0.004f), hexcol(0xc8b89a, 1), 0);
+	#undef WP
+}
+static void draw_toys(void) {
+	V3 t = TRAY;
+	boxq(v3(t.x, t.y / 2 - 0.02f, t.z), qident(), v3(0.07f, t.y - 0.04f, 0.07f), hexcol(0x3a4047, 1), 0);
+	boxq(v3(t.x, t.y + 0.01f, t.z), qident(), v3(0.11f, 0.02f, 0.26f), hexcol(0x2a2420, 1), 0);
+	for (int i = 0; i < NWALKERS; i++) {
+		bool lit = false;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_WALKER && W.laserIdx[h] == i) || (walker_in(h) < 0 && ball_in(h) < 0 && !holding(h) && walker_near(W.hands[h].gripPos) == i))) lit = true;
+		draw_walker(&W.walkers[i], i, lit);
+	}
+	draw_float_tag(lblFloatWalk, "WALKERS", lblDescWalk, "TWIST TO WIND, SET ON KEYS", to_dev(vadd(t, v3(0, 0.12f, 0))), 0.12f, 0xe94f37);
+	// the settings button, and the panel over the bowl
+	bool btnLit = W.panelOpen;
+	for (int h = 0; h < 2; h++) if (W.hands[h].valid && (W.btnNear[h] || W.laserKind[h] == LZ_PANELBTN)) btnLit = true;
+	V3 bb = panel_btn();
+	Q4 face = qaxis(v3(0, 1, 0), atan2f(0.0f - bb.x, 0.30f - bb.z));
+	boxq(bb, face, v3(0.07f, 0.04f, 0.03f), hexcol(0x5cc9b5, 1), btnLit ? 0.8f : 0.2f);
+	draw_label_at(lblSettings, vadd(bb, qrot(face, v3(0, 0, 0.016f))), face, 0.02f, col(1, 1, 1, 1));
+	if (W.panelAnim > 0.02f) {
+		if (W.panelDirty || !W.panelTex) panel_redraw();
+		V3 pc; Q4 pq; panel_pose(&pc, &pq);
+		float a = W.panelAnim;
+		V3 c = vlerp(bb, pc, a);
+		boxq(vadd(c, qrot(pq, v3(0, 0, -0.012f))), pq, v3((PANEL_W + 0.02f) * a, (PANEL_H + 0.02f) * a, 0.02f), hexcol(0x2a3036, 1), 0);
+		gfx_draw(MESH_QUAD, mtrs(c, pq, v3(PANEL_W * a, PANEL_H * a, 1)), col(1, 1, 1, 1), W.panelTex, NULL, 0.6f);
+		if (a > 0.9f)
+			for (int i = 0; i < NSET; i++) {
+				bool lit = false;
+				for (int h = 0; h < 2; h++) if (W.hands[h].valid && (W.hoverDial[h] == i || W.grabDial[h] == i || (W.laserKind[h] == LZ_DIAL && W.laserIdx[h] == i))) lit = true;
+				V3 dp = vadd(pc, qrot(pq, dial_local(i)));
+				Q4 out = qmul(pq, qaxis(v3(1, 0, 0), (float)M_PI / 2));   // a cylinder's y onto the panel's +z
+				if (i == SET_CLEAR) { boxq(vadd(dp, qrot(pq, v3(0, 0, 0.012f))), pq, v3(0.08f, 0.05f, 0.024f), hexcol(0xf08a5d, 1), lit ? 0.8f : 0.25f); continue; }
+				gfx_draw(MESH_CYL, mtrs(vadd(dp, qrot(pq, v3(0, 0, 0.015f))), out, v3(0.06f, 0.03f, 0.06f)), hexcol(0xd9d4c7, 1), 0, NULL, lit ? 0.6f : 0.05f);
+				float ang = (float)M_PI * 0.75f - set_frac(i) * (float)M_PI * 1.5f;
+				Q4 pr = qmul(pq, qaxis(v3(0, 0, 1), ang));
+				boxq(vadd(dp, qrot(pq, vadd(v3(0, 0, 0.031f), qrot(qaxis(v3(0, 0, 1), ang), v3(0, 0.015f, 0))))), pr, v3(0.006f, 0.026f, 0.003f), hexcol(0x22262b, 1), 0);
+			}
+	}
+}
 static void draw_rack(void) {
 	Col metal = hexcol(0x3a4047, 1), wood = hexcol(0x2a2420, 1);
 	float z0 = rack_slot(0).z - 0.12f, z1 = rack_slot(NMALLETS - 1).z + 0.12f, zc = (z0 + z1) / 2;
@@ -1363,7 +1776,7 @@ static void draw_hands(void) {
 		const HandIn *H = &W.hands[h];
 		if (!H->valid) continue;
 		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
-		if (holding(h) || ball_in(h) >= 0) {   // a small grip puck while carrying a cartridge or a ball
+		if (holding(h) || ball_in(h) >= 0 || walker_in(h) >= 0) {   // a small grip puck while carrying a cartridge, a ball or a walker
 			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
 			continue;
 		}
@@ -1391,6 +1804,7 @@ void world_render(void) {
 	draw_shelf();
 	draw_rack();
 	draw_balls();
+	draw_toys();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_hands();
 	draw_lasers();

@@ -190,6 +190,11 @@ void android_main(struct android_app *app) {
 		} else {
 			pose_mallet(&hands[1], tip_at(rh, R_HITS, t, v3(0.55f, 1.2f, -0.15f), 3.8f), rig, -0.95f);
 		}
+		{   // adb shell setprop debug.gfm.toys "walkers sync panel": walkers on the keys, the balls' SYNC, the settings panel open
+			static int toysDone;
+			char pv[PROP_VALUE_MAX] = ""; int nw, sy, op;
+			if (!toysDone && started && t > 0.6f && __system_property_get("debug.gfm.toys", pv) > 0 && sscanf(pv, "%d %d %d", &nw, &sy, &op) == 3) { world_debug_toys(nw, sy, op); toysDone = 1; }
+		}
 		{   // adb shell setprop debug.gfm.balls N: drop N balls over the keys
 			static int ballsDone;
 			char pv[PROP_VALUE_MAX] = "";

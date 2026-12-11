@@ -12,6 +12,8 @@ near the FM-1, clear of the walls and furniture. Each cartridge's label shows th
 | Grip near the shelf | take a cartridge; put it in the dock to boot it |
 | Point and grip (the laser) | pull a cartridge or rack mallet to you from afar; point at the dock or shelf and let go to send a cartridge there |
 | Grip a ball from the bowl (by the rack) | drop or throw it over the keys: it keeps bouncing and playing until you take it out |
+| Grip a walker from the tray, twist to wind it | set it on the keys: it marches in time, playing each key it lands on, turning at the ends |
+| SETTINGS (on the bowl's stand) | opens a panel: tempo, sync (balls land on the beat), scale, bounce, gravity, gate, walk speed, clear |
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
@@ -33,3 +35,6 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
 - `third_party/` OpenXR loader and the FM-1 firmware sources each cartridge wraps, under their own licences
   (see each folder's LICENSE).
+
+## Credits
+- The wind-up walkers are "Vintage Toy Robot" by Tom Scudder (https://sketchfab.com/3d-models/vintage-toy-robot-7780d6de101b47e085fc5397f7e33701), CC-BY-4.0; `tools/robot/make_robot.py` turns it into `src/robot.bin`.
