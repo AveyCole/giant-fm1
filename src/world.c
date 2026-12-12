@@ -120,6 +120,7 @@ static void place_pc(void); static void pc_init(void); static void pc_update(flo
 static void place_board(void); static void pb_init(void); static bool pb_carrying(int h); static bool pb_grab(int h, Haptic *hap);
 static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW); static void pb_carry_update(int h); static void pb_put_down(int h);
 static void pb_hand_lost(int h); static void pb_update(float dt); static void draw_pedalboard(void); static void pb_save(void);
+static void pb_laser(V3 o, V3 d, float *best, int *kind, int *idx); static int pb_hover(int h);
 static void pc_laser(V3 o, V3 d, float *best, int *kind, int *idx, int h);
 static void pc_input(int h, float dt, Haptic *hap);
 
@@ -133,7 +134,7 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS, LZ_PEDAL };
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
@@ -1058,6 +1059,7 @@ static void laser_update(int h, Haptic *hap) {
 	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0
 	           && walker_near(H->gripPos) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
 		pc_laser(o, d, &best, &kind, &idx, h);
+		pb_laser(o, d, &best, &kind, &idx);
 		for (int i = 0; i < NWALKERS; i++) {
 			if (W.walkers[i].state == WK_HELD) continue;
 			float miss, t = ray_seg(o, d, W.walkers[i].p, W.walkers[i].p, &miss);
@@ -1388,13 +1390,13 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	{
 		const HandIn *L = &stageHands[0];
-		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB) {
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB && pb_hover(0) < 0) {
 			float yaw = yaw_of(qmul(rig, headRot));
 			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
 			W.rigPos = vadd(W.rigPos, vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * dt));
 		}
 		const HandIn *R = &stageHands[1];
-		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0;
+		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0 && pb_hover(1) < 0;
 		if (snap && !W.snapWas) {
 			float a = R->stickX > 0 ? -(float)M_PI / 6 : (float)M_PI / 6;
 			V3 headW = vadd(W.rigPos, qrot(rig, headPos));
@@ -2483,6 +2485,8 @@ void world_debug_pc(int openKb, const char *type) {
 #define DK_W 0.50f
 #define DK_D 0.34f
 #define DK_H 0.08f
+enum { DK_REW, DK_STOP, DK_PLAY, DK_REC, DK_SAVE, DK_ARM0 };
+#define DK_BTNS (DK_ARM0 + TAPE_TRACKS)
 #define PFACE_W 160
 #define PFACE_H 288
 typedef struct { int slot; V3 p; Q4 q; V3 from; Q4 fromQ; float t; int carry; float knob[FX_KNOBS]; bool on; } Pedal;
@@ -2491,14 +2495,14 @@ static struct {
 	int slot[FX_SLOTS];
 	Pedal ped[FX_PEDALS];
 	int carry[2], knobH[2], knobP[2], hoverP[2], hoverK[2], foot[2];   // per hand: what it carries / twists / is near / presses
-	float twist[2], repeat[2]; V3 prevUp[2], prevTip[2];
+	float twist[2], repeat[2]; V3 prevUp[2], prevTip[2]; bool trigWas[2], byTrig[2];
 	unsigned faceTex;
 	int lblFloat, lblDesc;
 	char path[300];
 } PB;
 static uint32_t pfacePx[1024 * PFACE_H];
 static V3 dk_world(V3 l); static V3 dk_knob_local(int t); static void dk_hand(int h, V3 tipW, V3 prevW, Haptic *hap);
-static int dk_btn_near(V3 gripW); static void dk_press(int b, Haptic *hap); static void dk_init(void); static void dk_update(float dt);
+static int dk_btn_near(V3 gripW); static void dk_press(int b, Haptic *hap); static V3 dk_btn_local(int b); static void dk_init(void); static void dk_update(float dt);
 static void draw_deck(void); static V3 dk_jack(bool out); static float dk_level_get(int t); static void dk_level_set(int t, float v);
 
 static void pb_frame(void) {
@@ -2510,7 +2514,7 @@ static void pb_slot_pose(int s, V3 *p, Q4 *q) {
 	*p = vadd(PB.topC, qrot(PB.tq, v3((s - (FX_SLOTS - 1) * 0.5f) * PB_PITCH, PED_H / 2, 0)));
 	*q = PB.tq;
 }
-static V3 pb_amp_pos(void) { return vadd(PB.pos, qrot(PB.yq, v3(PB_W / 2 - 0.30f, 0, -PB_D / 2 - 0.20f))); }   // (behind the board, at its far end)
+static V3 pb_amp_pos(void) { return vadd(PB.pos, qrot(PB.yq, v3(PB_W / 2 + 0.30f, 0, -0.02f))); }   // (beside the board's right end: behind it, only the cords)
 // a pedal's knob k, in the pedal's own frame (x across, z toward you, on its top)
 static V3 pb_knob_local(int p, int k) {
 	if (FX_INFO[p].nknob == 3) return v3((k - 1) * 0.045f, PED_H / 2, -0.08f);
@@ -2525,7 +2529,7 @@ static int pb_hits(V3 p, float yaw, V3 stand, int stop) {
 	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.75f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
 	float bx0 = 1e9f, bx1 = -1e9f, bz0 = 1e9f, bz1 = -1e9f, sx0 = 1e9f, sx1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f, cx0 = 1e9f, cx1 = -1e9f, cz0 = 1e9f, cz1 = -1e9f;
 	for (int k = 0; k < 4; k++) {   // the board and amp themselves; the shelf and the PC with room to stand at them
-		V3 c = vadd(p, qrot(q, v3(k & 1 ? PB_W / 2 + 0.03f : -PB_W / 2 - DK_W - 0.13f, 0, k & 2 ? PB_D / 2 + 0.03f : -PB_D / 2 - 0.36f)));
+		V3 c = vadd(p, qrot(q, v3(k & 1 ? PB_W / 2 + 0.58f : -PB_W / 2 - DK_W - 0.13f, 0, k & 2 ? PB_D / 2 + 0.03f : -PB_D / 2 - 0.50f)));
 		bx0 = fminf(bx0, c.x); bx1 = fmaxf(bx1, c.x); bz0 = fminf(bz0, c.z); bz1 = fmaxf(bz1, c.z);
 		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? 1.2f * shelfScale : -1.2f * shelfScale, 0, k & 2 ? 0.75f : -0.22f * shelfScale)));
 		sx0 = fminf(sx0, s.x); sx1 = fmaxf(sx1, s.x); sz0 = fminf(sz0, s.z); sz1 = fmaxf(sz1, s.z);
@@ -2535,21 +2539,23 @@ static int pb_hits(V3 p, float yaw, V3 stand, int stop) {
 	if (bx1 > ax0 && bx0 < ax1 && bz1 > az0 && bz0 < az1) return -1;
 	if (bx1 > sx0 && bx0 < sx1 && bz1 > sz0 && bz0 < sz1) return -1;
 	if (bx1 > cx0 && bx0 < cx1 && bz1 > cz0 && bz0 < cz1) return -1;
+	if (p.z < stand.z + 0.85f) return -1;   // (behind you: never round by the synth or in front of it)
 	{ V3 l = qrot(qconj(q), vsub(stand, p)); if (fabsf(l.x) < PB_W / 2 + 0.25f && l.z > -PB_D / 2 - 0.6f && l.z < PB_D / 2 + 0.25f) return -1; }   // (not where you stand)
-	int n = room_box_hits(vadd(p, qrot(q, v3(-(DK_W + 0.10f) / 2, 0.30f, -0.16f))), q, v3(PB_W / 2 + (DK_W + 0.10f) / 2 + 0.03f, 0.30f, PB_D / 2 + 0.20f), stop) * 4;
+	float bl = -PB_W / 2 - DK_W - 0.13f, br = PB_W / 2 + 0.58f;   // (the deck, the board, the amp; behind: the cords on the floor)
+	int n = room_box_hits(vadd(p, qrot(q, v3((bl + br) / 2, 0.30f, -0.21f))), q, v3((br - bl) / 2, 0.30f, PB_D / 2 + 0.24f), stop) * 4;
 	if (n < stop) n += room_box_hits(vadd(p, qrot(q, v3(0, 0.55f, PB_D / 2 + 0.25f))), q, v3(PB_W / 2, 0.45f, 0.22f), stop) * 2;   // (room to stand at it)
 	if (n < stop) n += sight_hits(stand, vadd(p, qrot(q, v3(0, 0.80f, PB_D / 2 + 0.10f))), stop);
 	return n;
 }
 static void place_board(void) {
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
-	V3 home = v3(stand.x - 1.05f, 0.0f, stand.z + 0.55f);
+	V3 home = v3(stand.x - 0.45f, 0.0f, stand.z + 1.35f);   // (behind you, a step back and a little to the left)
 	float best = 1e9f; int bestHits = 1 << 30; V3 bp = home; float by = atan2f(stand.x - home.x, stand.z - home.z);
 	static const float TURN[5] = { 0, 0.4f, -0.4f, 0.8f, -0.8f };
 	for (int r = 0; r < 22; r++)
 		for (int a = 0; a < 48; a++)
 		for (int ti = 0; ti < 5; ti++) {
-			float d = 0.85f + r * 0.15f, ang = a * (6.2831853f / 48);
+			float d = 1.0f + r * 0.15f, ang = a * (6.2831853f / 48);
 			V3 p = v3(stand.x + d * sinf(ang), 0.0f, stand.z + d * cosf(ang));
 			float yaw = atan2f(stand.x - p.x, stand.z - p.z) + TURN[ti];
 			V3 off = vsub(p, home);
@@ -2675,11 +2681,50 @@ static int pb_pedal_near(V3 gripW) {
 }
 static bool pb_carrying(int h) { return PB.carry[h] >= 0; }
 // squeeze: take a knob or a pedal (true if it did)
+// the laser at a pedal: a knob (pedal*8 + knob; the deck's FX_PEDALS*8 + track), a footswitch (100 + pedal), a deck button (200 + b)
+static int pb_laser_idx[2] = { -1, -1 };
+static void pb_laser(V3 o, V3 d, float *best, int *kind, int *idx) {
+	for (int p = 0; p <= FX_PEDALS; p++) {
+		if (p < FX_PEDALS && PB.ped[p].carry >= 0) continue;
+		int nk = p < FX_PEDALS ? FX_INFO[p].nknob : TAPE_TRACKS;
+		for (int k = 0; k < nk; k++) {
+			V3 kw = p < FX_PEDALS ? pb_world(p, vadd(pb_knob_local(p, k), v3(0, 0.012f, 0))) : dk_world(vadd(dk_knob_local(k), v3(0, 0.012f, 0)));
+			float miss, t = ray_seg(o, d, kw, kw, &miss);
+			if (miss < 0.028f && t > 0.05f && t < *best) { *best = t; *kind = LZ_PEDAL; *idx = p * 8 + k; }
+		}
+		if (p < FX_PEDALS) {
+			V3 fw = pb_world(p, v3(0, PED_H / 2 + 0.008f, PB_FOOT_Z));
+			float miss, t = ray_seg(o, d, fw, fw, &miss);
+			if (miss < 0.034f && t > 0.05f && t < *best) { *best = t; *kind = LZ_PEDAL; *idx = 100 + p; }
+		}
+	}
+	for (int b = 0; b < DK_BTNS; b++) {
+		V3 bw = dk_world(vadd(dk_btn_local(b), v3(0, 0.008f, 0)));
+		float miss, t = ray_seg(o, d, bw, bw, &miss);
+		if (miss < 0.024f && t > 0.05f && t < *best) { *best = t; *kind = LZ_PEDAL; *idx = 200 + b; }
+	}
+}
+// pull the trigger (or squeeze) with the laser on it: a footswitch or button presses; a knob is held: twist (or the stick)
+static bool pb_laser_act(int h, int i, Haptic *hap) {
+	if (i >= 200) { dk_press(i - 200, hap); return true; }
+	if (i >= 100) {
+		int p = i - 100;
+		PB.ped[p].on = !PB.ped[p].on; fx_on(p, PB.ped[p].on);
+		buzz(hap, 0.55f, 0.03f); pb_save();
+		return true;
+	}
+	if (i < 0) return false;
+	PB.knobH[h] = i; PB.twist[h] = 0; PB.prevUp[h] = qrot(W.hands[h].gripRot, v3(0, 1, 0));
+	buzz(hap, 0.3f, 0.02f);
+	return true;
+}
+static int pb_hover(int h) { return PB.hoverP[h]; }
 static bool pb_grab(int h, Haptic *hap) {
 	const HandIn *H = &W.hands[h];
+	if (W.laserKind[h] == LZ_PEDAL) return pb_laser_act(h, W.laserIdx[h], hap);
 	int db = dk_btn_near(H->gripPos);
 	if (db >= 0) { dk_press(db, hap); return true; }   // (a deck button, squeezed at)
-	int kn = pb_knob_near(H->gripPos, v3(0, -99, 0));
+	int kn = pb_knob_near(H->gripPos, W.empty[h] ? v3(0, -99, 0) : W.tip[h]);   // (at the hand, or at the mallet's head)
 	if (kn >= 0) {
 		PB.knobH[h] = kn; PB.twist[h] = 0; PB.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
 		buzz(hap, 0.3f, 0.02f);
@@ -2732,10 +2777,16 @@ static void pb_turn(int p, int k, float d, Haptic *hap) {
 // each frame, a hand that isn't carrying anything else: knobs, the stick, footswitches
 static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW) {
 	const HandIn *H = &W.hands[h];
-	if (sqUp && PB.knobH[h] >= 0) { PB.knobH[h] = -1; pb_save(); }
-	int hv = PB.knobH[h] >= 0 ? PB.knobH[h] : pb_knob_near(H->gripPos, tipW);
+	bool trig = H->trigger > 0.55f, trigEdge = trig && !PB.trigWas[h], trigUp = !trig && PB.trigWas[h];
+	PB.trigWas[h] = trig;
+	bool lz = W.laserKind[h] == LZ_PEDAL;
+	if (trigEdge && lz) { if (pb_laser_act(h, W.laserIdx[h], hap) && W.laserIdx[h] < 100) PB.byTrig[h] = true; }
+	bool holdingKnob = PB.byTrig[h] ? trig : sq;
+	if (PB.knobH[h] >= 0 && ((PB.byTrig[h] && trigUp) || (!PB.byTrig[h] && sqUp))) { PB.knobH[h] = -1; PB.byTrig[h] = false; pb_save(); }
+	int hv = PB.knobH[h] >= 0 ? PB.knobH[h] : pb_knob_near(H->gripPos, W.empty[h] ? v3(0, -99, 0) : tipW);
+	if (hv < 0 && lz && W.laserIdx[h] < 100) hv = W.laserIdx[h];
 	PB.hoverP[h] = hv;
-	if (PB.knobH[h] >= 0 && sq) {   // twist the wrist
+	if (PB.knobH[h] >= 0 && holdingKnob) {   // twist the wrist
 		V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
 		float a = atan2f(vdot(vcross(PB.prevUp[h], up), fwd), vdot(PB.prevUp[h], up));
 		PB.prevUp[h] = up;
@@ -2800,8 +2851,6 @@ static void pb_update(float dt) {
 #define DK_BTN_R 0.016f
 #define DKFACE_W 512
 #define DKFACE_H 348
-enum { DK_REW, DK_STOP, DK_PLAY, DK_REC, DK_SAVE, DK_ARM0 };
-#define DK_BTNS (DK_ARM0 + TAPE_TRACKS)
 static struct {
 	float level[TAPE_TRACKS], reel, flash[DK_BTNS], redraw, msgT;
 	int btn[2];   // per hand: the button it's pressing
@@ -2971,6 +3020,67 @@ static void pb_cord(V3 p0, V3 p1, V3 p2, V3 p3, int segs, Col c) {   // a cubic 
 		prev = q;
 	}
 }
+
+// a cord as a run of points: off a jack and down to the floor, along the floor (smoothed), in coils, up to a jack
+#define CORD_MAXP 400
+#define CORD_Y 0.0065f
+static V3 cordP[CORD_MAXP]; static int cordN;
+static void cord_begin(void) { cordN = 0; }
+static void cord_add(V3 p) { if (cordN < CORD_MAXP) cordP[cordN++] = p; }
+static void cord_draw(Col c) { for (int i = 1; i < cordN; i++) pb_seg(cordP[i - 1], cordP[i], 0.0055f, c); }
+static V3 cord_floor_at(V3 jack, V3 back) {   // where a cord off this jack's back reaches the floor
+	V3 f = v3(back.x, 0, back.z); float l = sqrtf(f.x * f.x + f.z * f.z);
+	f = l > 1e-4f ? vmul(f, 0.30f / l) : v3(0, 0, 0);
+	return v3(jack.x + f.x, CORD_Y, jack.z + f.z);
+}
+// straight back out of the jack (clearing whatever it's on), then curving down to the floor; up: the same, floor first
+static V3 cord_drape(V3 jack, V3 back, bool up) {
+	V3 f = cord_floor_at(jack, back);
+	V3 p1 = vadd(jack, vmul(back, 0.16f)), p2 = vadd(f, v3(0, fminf(0.30f, (jack.y - f.y) * 0.6f), 0));
+	for (int i = 0; i <= 14; i++) {
+		float t = (float)(up ? 14 - i : i) / 14, u = 1 - t;
+		cord_add(vadd(vadd(vmul(jack, u * u * u), vmul(p1, 3 * u * u * t)), vadd(vmul(p2, 3 * u * t * t), vmul(f, t * t * t))));
+	}
+	return f;
+}
+// along the floor through the waypoints (corners rounded off) to end, a little slack in it
+static void cord_floor(const V3 *w, int n, V3 end) {
+	V3 a[64], b[64]; int na = 0;
+	for (int i = 0; i < n && na < 63; i++) a[na++] = w[i];
+	a[na++] = end;
+	for (int it = 0; it < 3; it++) {   // (Chaikin: each corner cut in quarters)
+		int nb = 0;
+		b[nb++] = a[0];
+		for (int i = 0; i + 1 < na && nb < 62; i++) {
+			b[nb++] = vadd(vmul(a[i], 0.75f), vmul(a[i + 1], 0.25f));
+			b[nb++] = vadd(vmul(a[i], 0.25f), vmul(a[i + 1], 0.75f));
+		}
+		b[nb++] = a[na - 1];
+		memcpy(a, b, nb * sizeof(V3)); na = nb;
+	}
+	float run = 0;
+	for (int i = 1; i < na; i++) {   // (finer steps, swaying gently from side to side)
+		V3 d = vsub(a[i], a[i - 1]); float len = sqrtf(d.x * d.x + d.z * d.z);
+		int k = len > 0.06f ? (int)(len / 0.06f) : 1;
+		for (int j = 1; j <= k; j++) {
+			V3 q = vadd(a[i - 1], vmul(d, (float)j / k));
+			run += len / k;
+			float sway = len > 1e-4f ? 0.025f * sinf(run * 4.1f) * fminf(1, run * 3) : 0;
+			q.x += -d.z / fmaxf(len, 1e-4f) * sway; q.z += d.x / fmaxf(len, 1e-4f) * sway; q.y = CORD_Y;
+			cord_add(q);
+		}
+	}
+}
+// a few loose loops lying on the floor round c, then off toward next
+static void cord_coil(V3 c, V3 next) {
+	V3 from = cordN ? cordP[cordN - 1] : next;
+	float a0 = atan2f(from.z - c.z, from.x - c.x), turns = 2.3f;
+	for (int i = 0; i <= 56; i++) {
+		float t = (float)i / 56, a = a0 + t * turns * 6.2831853f, r = 0.11f + 0.025f * sinf(t * 9.0f) + 0.01f * t;
+		cord_add(v3(c.x + r * cosf(a), CORD_Y + 0.011f * sinf(t * (float)M_PI) * turns, c.z + r * sinf(a)));
+	}
+	cord_add(vadd(vmul(c, 0.5f), vmul(next, 0.5f)));
+}
 static V3 pb_jack(int p, bool out) { return pb_world(p, v3(out ? 0.045f : -0.045f, 0.004f, -PED_D / 2 - 0.012f)); }
 static void draw_pedalboard(void) {
 	Col frame = hexcol(0x1c1d20, 1), felt = hexcol(0x2b2a2e, 1);
@@ -3019,27 +3129,74 @@ static void draw_pedalboard(void) {
 	for (int i = 0; i < 4; i++) gfx_draw(MESH_CYL, mtrs(vadd(ap, qrot(PB.yq, v3(-0.12f + i * 0.06f, 0.345f, 0.142f))), qmul(PB.yq, qaxis(v3(1, 0, 0), (float)M_PI / 2)), v3(0.026f, 0.018f, 0.026f)), hexcol(0xd8d4c8, 1), 0, NULL, 0);
 	gfx_draw(MESH_SPHERE, mtrs(vadd(ap, qrot(PB.yq, v3(0.17f, 0.345f, 0.137f))), PB.yq, v3(0.012f, 0.012f, 0.008f)), hexcol(0xff4a2a, 1), 0, NULL, 1.0f);
 	gfx_draw(MESH_BOX, mtrs(vadd(ap, qrot(PB.yq, v3(0, 0.415f, 0))), PB.yq, v3(0.16f, 0.02f, 0.03f)), tolex, 0, NULL, 0);
-	V3 ampIn = vadd(ap, qrot(PB.yq, v3(-0.19f, 0.345f, 0.15f)));
+	V3 ampIn = vadd(ap, qrot(PB.yq, v3(-0.15f, 0.30f, -0.142f))), ampBack = qrot(PB.yq, v3(0, 0, -1));   // (its input round the back)
 	gfx_draw(MESH_BOX, mtrs(ampIn, PB.yq, v3(0.016f, 0.016f, 0.026f)), hexcol(0x9a9da2, 1), 0, NULL, 0);
-	// the cords: the FM-1's jack (on its side nearer the board) into the first pedal, pedal to pedal, the last into the amp
+	// the cords. The FM-1's jack is on its back: its cord drops behind the plinth, runs along the floor round the FM-1's
+	// corner (clear of the rack and the dock) and round the board's end to behind it, lies there in a loose coil, and
+	// rises over the board's back edge into the first pedal. Every other cord drops off the back to the floor too.
 	Col cord = hexcol(0x101012, 1);
 	float side = to_dev(PB.pos).x < 0 ? -1.0f : 1.0f;
-	V3 fmJack = dev(v3(side * (BODY_W / 2 + 0.012f), -0.08f, BODY_D / 2 - 0.10f));
-	gfx_draw(MESH_BOX, mtrs(fmJack, dq(qident()), v3(0.03f, 0.018f, 0.018f)), hexcol(0x9a9da2, 1), 0, NULL, 0);
-	V3 bx = qrot(PB.yq, v3(1, 0, 0)), back = qrot(PB.tq, v3(0, 0, -1)), down = v3(0, -1, 0);
-	V3 prev = fmJack; bool first = true;
-	for (int s = 0; s < FX_SLOTS; s++) {
-		int p = PB.slot[s];
-		if (p < 0 || PB.ped[p].carry >= 0) continue;
-		V3 in = pb_jack(p, false);
-		if (first) pb_cord(prev, vadd(prev, vadd(qrot(DQ, v3(side * 0.30f, 0, 0)), vmul(down, 0.7f))), vadd(in, vadd(vmul(back, 0.30f), vmul(down, 0.6f))), in, 22, cord);
-		else pb_cord(prev, vadd(prev, vadd(vmul(back, 0.08f), vmul(down, 0.05f))), vadd(in, vadd(vmul(back, 0.08f), vmul(down, 0.05f))), in, 8, cord);
-		prev = pb_jack(p, true); first = false;
+	V3 fmJack = dev(v3(side * (BODY_W / 2 - 0.25f), -0.10f, -BODY_D / 2 - 0.012f)), fmBack = qrot(DQ, v3(0, 0, -1));
+	gfx_draw(MESH_BOX, mtrs(fmJack, dq(qident()), v3(0.018f, 0.018f, 0.03f)), hexcol(0x9a9da2, 1), 0, NULL, 0);
+	V3 back = qrot(PB.tq, v3(0, 0, -1));
+	int firstP = -1, lastP = -1;
+	for (int s2 = 0; s2 < FX_SLOTS; s2++) { int p = PB.slot[s2]; if (p < 0 || PB.ped[p].carry >= 0) continue; if (firstP < 0) firstP = p; lastP = p; }
+	V3 firstIn = firstP >= 0 ? pb_jack(firstP, false) : dk_jack(false);
+	// FM-1 -> the first pedal
+	cord_begin();
+	V3 f0 = cord_drape(fmJack, fmBack, false);
+	V3 wp[8]; int nw = 0;
+	wp[nw++] = f0;
+	V3 rack0 = vadd(DEV, v3(side * (BODY_W / 2 + 0.62f), 0, 0));
+	wp[nw++] = v3(rack0.x, 0, f0.z);                                // (out past the FM-1's back corner)
+	wp[nw++] = v3(rack0.x, 0, DEV.z + 1.10f);                       // (along its side, past the rack's end)
+	{   // round the board's nearer end, to behind it
+		V3 l = qrot(qconj(PB.yq), vsub(wp[nw - 1], PB.pos));
+		float xe = l.x < 0 ? -PB_W / 2 - 0.05f - DK_W - 0.22f : PB_W / 2 + 0.75f, zb = -PB_D / 2 - 0.40f;
+		if (l.z > zb) {
+			wp[nw++] = vadd(PB.pos, qrot(PB.yq, v3(xe, 0, fmaxf(l.z, zb))));
+			wp[nw++] = vadd(PB.pos, qrot(PB.yq, v3(xe, 0, zb)));
+		}
 	}
+	V3 rise = cord_floor_at(firstIn, back);
+	V3 coilC = vadd(rise, qrot(PB.yq, v3(0.0f, 0, -0.17f)));
+	{   // (into the coil at its edge, from the side the cord comes from)
+		V3 d = vsub(wp[nw - 1], coilC); float l = sqrtf(d.x * d.x + d.z * d.z);
+		V3 entry = l > 1e-3f ? v3(coilC.x + d.x / l * 0.11f, CORD_Y, coilC.z + d.z / l * 0.11f) : coilC;
+		cord_floor(wp, nw, entry);
+	}
+	cord_coil(coilC, rise);
+	cord_drape(firstIn, back, true);
+	cord_draw(cord);
+	// pedal to pedal, over the board's back edge
+	int prevP = -1;
+	for (int s2 = 0; s2 < FX_SLOTS; s2++) {
+		int p = PB.slot[s2];
+		if (p < 0 || PB.ped[p].carry >= 0) continue;
+		if (prevP >= 0) {
+			V3 a = pb_jack(prevP, true), b = pb_jack(p, false);
+			pb_cord(a, vadd(a, vadd(vmul(back, 0.07f), v3(0, -0.012f, 0))), vadd(b, vadd(vmul(back, 0.07f), v3(0, -0.012f, 0))), b, 10, cord);
+		}
+		prevP = p;
+	}
+	// the last pedal -> the deck, and the deck -> the amp: down off the back, along the floor, up again
 	V3 dIn = dk_jack(false), dOut = dk_jack(true);
-	if (first) pb_cord(prev, vadd(prev, vmul(down, 0.7f)), vadd(dIn, vadd(vmul(back, 0.30f), vmul(down, 0.6f))), dIn, 22, cord);
-	else pb_cord(prev, vadd(prev, vadd(vmul(back, 0.12f), vmul(down, 0.20f))), vadd(dIn, vadd(vmul(back, 0.12f), vmul(down, 0.20f))), dIn, 18, cord);
-	pb_cord(dOut, vadd(dOut, vadd(vmul(back, 0.10f), vmul(down, 0.45f))), vadd(ampIn, vadd(vmul(bx, -0.10f), vmul(down, 0.30f))), ampIn, 26, cord);
+	if (lastP >= 0) {
+		cord_begin();
+		V3 a = cord_drape(pb_jack(lastP, true), back, false), b = cord_floor_at(dIn, back);
+		V3 w2[2] = { a, vadd(vmul(vadd(a, b), 0.5f), qrot(PB.yq, v3(0, 0, -0.06f))) };
+		cord_floor(w2, 2, b);
+		cord_drape(dIn, back, true);
+		cord_draw(cord);
+	}
+	cord_begin();
+	{
+		V3 a = cord_drape(dOut, back, false), b = cord_floor_at(ampIn, ampBack);
+		V3 w2[2] = { a, vadd(PB.pos, qrot(PB.yq, v3(0.10f, 0, -PB_D / 2 - 0.28f))) };
+		cord_floor(w2, 2, b);
+		cord_drape(ampIn, ampBack, true);
+		cord_draw(cord);
+	}
 	draw_deck();
 	// its tag
 	draw_float_tag(PB.lblFloat, "PEDALBOARD", PB.lblDesc, "GRIP A PEDAL TO MOVE IT", to_dev(vadd(PB.topC, qrot(PB.tq, v3(0, 0.02f, -PB_D / 2)))), 0.30f, 0xd8a12a);

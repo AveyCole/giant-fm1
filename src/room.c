@@ -49,7 +49,11 @@ typedef struct {
 
 static GlbEnv glbEnvs[ENV_COUNT - 1];   // index = env - 1 (0..4)
 // each model room made larger, about the FM-1 (the middle of the room): room for the shelf, the PC and the pedalboard
-static const float ENV_SCALE[ENV_COUNT - 1] = { 1.6f, 1.0f, 1.25f, 1.0f, 1.15f };
+// (the loft's model is half as big again as life: made smaller, its furniture life-size, the FM-1 still giant)
+static const float ENV_SCALE[ENV_COUNT - 1] = { 1.6f, 1.0f, 0.75f, 1.0f, 1.15f };
+// then moved: its floor to y 0 (under the FM-1), and the loft so the FM-1 and the rest stand in the open back right
+// of its sunken living area
+static const float ENV_OFF[ENV_COUNT - 1][3] = { { 0, -0.148f * 1.6f, 0 }, { 0, 0, 0 }, { -0.9f, -0.211f * 0.75f, -0.3f }, { 0, 0, 0 }, { 0, -0.02f * 1.15f, 0 } };
 // each environment's triangles (world space, 9 floats each), kept to find room for the shelf (room_box_clear)
 static struct { int n; float *t; } envTris[ENV_COUNT - 1];
 
@@ -128,7 +132,7 @@ static void ensure_glb_env(int idx)
 							for (int c = 0; c < 3; c++) {
 								const float *v = vf + (size_t)ix[i + c] * 8;
 								float *d = t + ((size_t)envTris[idx].n + i / 3) * 9 + c * 3;
-								d[0] = v[0] * ENV_SCALE[idx]; d[1] = v[1] * ENV_SCALE[idx]; d[2] = v[2] * ENV_SCALE[idx];
+								d[0] = v[0] * ENV_SCALE[idx] + ENV_OFF[idx][0]; d[1] = v[1] * ENV_SCALE[idx] + ENV_OFF[idx][1]; d[2] = v[2] * ENV_SCALE[idx] + ENV_OFF[idx][2];
 							}
 						envTris[idx].n += (int)(ni / 3);
 					}
@@ -465,13 +469,14 @@ static void draw_glb_env(int idx)
 	ensure_glb_env(idx);
 	GlbEnv *e = &glbEnvs[idx];
 	float sc = ENV_SCALE[idx];
-	M4 id = mtrs(v3(0, 0, 0), qident(), v3(sc, sc, sc));
+	V3 off = v3(ENV_OFF[idx][0], ENV_OFF[idx][1], ENV_OFF[idx][2]);
+	M4 id = mtrs(off, qident(), v3(sc, sc, sc));
 	gfx_set_cull(false);
 	for (int k = 0; k < e->nParts; k++) {
 		EnvPart *pt = &e->parts[k];
 		if (pt->mesh < 0) continue;
 		unsigned t = (pt->texIdx >= 0 && pt->texIdx < e->nTex) ? e->tex[pt->texIdx] : 0;
-		M4 m = (pt->flags & 1u) ? mtrs(v3(0, 0.008f * sinf(T * 1.4f), 0), qident(), v3(sc, sc, sc)) : id;
+		M4 m = (pt->flags & 1u) ? mtrs(vadd(off, v3(0, 0.008f * sinf(T * 1.4f), 0)), qident(), v3(sc, sc, sc)) : id;
 		gfx_set_spec(pt->spec);
 		gfx_draw(pt->mesh, m, pt->col, t, NULL, pt->emit);
 	}
