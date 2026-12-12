@@ -45,6 +45,21 @@ if (-not $Preview) {
     }
 }
 
+Write-Host '== the FM-1 emulator cartridge (fm1-emu, Rust): runs Firmware Hub packages (.fwsc) as they are'
+$Cargo = @("$env:USERPROFILE\scoop\persist\rustup\.cargo\bin\cargo.exe", "$env:USERPROFILE\.cargo\bin\cargo.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+$RustTarget = if ($Preview) { 'x86_64-linux-android' } else { 'aarch64-linux-android' }
+Push-Location "$Root\cartridges\fwsc"
+$env:CARGO_TARGET_DIR = "$env:TEMP\giantfm1-fwsc"
+$eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # (cargo reports its progress on stderr)
+& $Cargo build --release --quiet --target $RustTarget 2>&1 | ForEach-Object { "$_" } | Out-Host
+$code = $LASTEXITCODE
+$ErrorActionPreference = $eap
+Pop-Location
+if ($code) { throw 'fm1-emu cartridge build failed' }
+Copy-Item "$env:TEMP\giantfm1-fwsc\$RustTarget\release\libcart_fwsc.so" "$Out\apk\lib\$Abi\" -Force
+& "$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe" --strip-unneeded "$Out\apk\lib\$Abi\libcart_fwsc.so"
+if ($Libs -notcontains "lib/$Abi/libcart_fwsc.so") { $Libs += "lib/$Abi/libcart_fwsc.so" }
+
 Write-Host '== java (the web browser on the PC)'
 $env:JAVA_HOME = $Jdk
 $env:PATH = "$Jdk\bin;$env:PATH"

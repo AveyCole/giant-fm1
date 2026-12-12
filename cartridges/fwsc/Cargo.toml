@@ -1,0 +1,23 @@
+# Giant FM-1: the FM-1 emulator (third_party/fm1-emu, MIT) as a cartridge, libcart_fwsc.so: it runs a real FM-1
+# firmware package (.fwsc) unchanged, with the cart_* interface every other cartridge has (cartridges/cart_api.h).
+[package]
+name = "cart_fwsc"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+fm1-core = { path = "../../third_party/fm1-emu/crates/fm1-core" }
+fm1-soc = { path = "../../third_party/fm1-emu/crates/fm1-soc" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "unwind"
+
+[workspace]

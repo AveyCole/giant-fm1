@@ -17,12 +17,14 @@
 #include <openxr/openxr_platform.h>
 #include "gfx.h"
 #include "web.h"
+#include "hub.h"
 #include "world.h"
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
 #define CHK(x) do { XrResult r_ = (x); if (XR_FAILED(r_)) { LOG("%s failed: %d (line %d)", #x, r_, __LINE__); return false; } } while (0)
 
 // ---------------------------------------------------------------- EGL
+static bool perfExt;   // XR_EXT_performance_settings is there
 static EGLDisplay eglDpy; static EGLConfig eglCfg; static EGLContext eglCtx; static EGLSurface eglSurf;
 static bool egl_init(void) {
 	eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -148,7 +150,17 @@ static bool xr_init(struct android_app *app) {
 		li.applicationVM = app->activity->vm; li.applicationContext = app->activity->clazz;
 		initLoader((const XrLoaderInitInfoBaseHeaderKHR *)&li);
 	}
-	const char *ext[] = { XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME };
+	const char *ext[3] = { XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME };
+	uint32_t next = 2;
+	{   // the CPU's level asked for, where the runtime has it: the FM-1 emulator (hub firmwares) wants all it can get
+		uint32_t n = 0;
+		xrEnumerateInstanceExtensionProperties(NULL, 0, &n, NULL);
+		XrExtensionProperties *props = calloc(n ? n : 1, sizeof *props);
+		for (uint32_t i = 0; i < n; i++) props[i].type = XR_TYPE_EXTENSION_PROPERTIES;
+		if (n && XR_SUCCEEDED(xrEnumerateInstanceExtensionProperties(NULL, n, &n, props)))
+			for (uint32_t i = 0; i < n; i++) if (!strcmp(props[i].extensionName, XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME)) { ext[next++] = XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME; perfExt = true; }
+		free(props);
+	}
 	XrInstanceCreateInfoAndroidKHR ai = { XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR };
 	ai.applicationVM = app->activity->vm; ai.applicationActivity = app->activity->clazz;
 	XrInstanceCreateInfo ci = { XR_TYPE_INSTANCE_CREATE_INFO };
@@ -157,7 +169,7 @@ static bool xr_init(struct android_app *app) {
 	ci.applicationInfo.applicationVersion = 1;
 	strcpy(ci.applicationInfo.engineName, "none");
 	ci.applicationInfo.apiVersion = XR_API_VERSION_1_0;
-	ci.enabledExtensionCount = 2; ci.enabledExtensionNames = ext;
+	ci.enabledExtensionCount = next; ci.enabledExtensionNames = ext;
 	CHK(xrCreateInstance(&ci, &inst));
 	XrSystemGetInfo sg = { XR_TYPE_SYSTEM_GET_INFO };
 	sg.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
@@ -234,7 +246,14 @@ static void poll_xr_events(void) {
 			if (state == XR_SESSION_STATE_READY) {
 				XrSessionBeginInfo bi = { XR_TYPE_SESSION_BEGIN_INFO };
 				bi.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
-				if (XR_SUCCEEDED(xrBeginSession(sess, &bi))) running = true;
+				if (XR_SUCCEEDED(xrBeginSession(sess, &bi))) {
+					running = true;
+					PFN_xrPerfSettingsSetPerformanceLevelEXT setLevel = NULL;
+					if (perfExt && XR_SUCCEEDED(xrGetInstanceProcAddr(inst, "xrPerfSettingsSetPerformanceLevelEXT", (PFN_xrVoidFunction *)&setLevel)) && setLevel) {
+						XrResult r = setLevel(sess, XR_PERF_SETTINGS_DOMAIN_CPU_EXT, XR_PERF_SETTINGS_LEVEL_SUSTAINED_HIGH_EXT);
+						LOG("cpu level: sustained high (%d)", (int)r);
+					}
+				}
 			} else if (state == XR_SESSION_STATE_STOPPING) {
 				xrEndSession(sess); running = false;
 				world_pause();
@@ -380,6 +399,7 @@ void android_main(struct android_app *app) {
 	else {
 		if (!gfx_init()) LOG("gfx_init failed");
 		web_bind(app->activity->vm, app->activity->clazz);
+		hub_bind(app->activity->vm, app->activity->clazz);
 		world_init(dir);
 		audio_open();
 	}

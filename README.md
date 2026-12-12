@@ -1,17 +1,21 @@
 # Giant FM-1
 
 A VR synthesizer for Meta Quest (OpenXR, native C, OpenGL ES 3): a room-sized FM-1 synthesizer you play with two
-mallets. Firmware cartridges stand on a shelf beside it; slot one into the dock and it boots on the FM-1's screen
-and big monitor. All 38 firmware on the shelf, Niagara Drift among them, are built into the APK. In each environment the shelf finds open floor
-near the FM-1, clear of the walls and furniture. Each cartridge's label shows the firmware's own logo or screen.
+mallets. Beside it floats the Firmware Hub screen: it lists the FM-1 firmwares on The Firmware Hub
+(https://thefirmwarehub.com), about 450 of them, and the 39 built into the game. Choose one and its cartridge comes
+down a pneumatic tube into the dock and boots on the FM-1's screen and big monitor; send it back and the tube takes it
+up again. A hub firmware is the FM-1's own firmware file (`.fwsc`), fetched when chosen and run unchanged on an
+emulated FM-1 (fm1-emu); the built-in ones are native ports. In each environment the screen finds open floor near the
+FM-1, clear of the walls and furniture.
 
 ## Playing
 | | |
 |---|---|
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip). Harder strikes play louder (velocity, where the firmware reads it; on the others the volume follows your strikes). The FM-1 is solid: a mallet stops on the keys and holds them down while it rests there |
 | Grip while a mallet rests on keys | let go of it: it lies there holding them down until you grip it again (or CLEAR in SETTINGS) |
-| Grip near the shelf | take a cartridge; put it in the dock to boot it |
-| Point and grip (the laser) | pull a cartridge or rack mallet to you from afar; point at the dock or shelf and let go to send a cartridge there |
+| The Firmware Hub screen (your left) | point the laser and pull the trigger, or tap the glass with a mallet: ON THE HUB / BUILT IN, the kinds (SYNTH, GROOVE, DRUMS...), a card for its details, SEND TO FM-1 to have it delivered, RETURN to send the one in the dock back. The stick (pointing at it) or the arrows turn the pages. Hub firmwares fm1-emu has not played yet say so. The list is fetched once a day; firmwares are kept once fetched (`Android/data/com.aveycole.giantfm1/files/hub`), with what each saved to its flash |
+| Grip the cartridge in the dock | take it out; let go away from the dock and it goes back up the tube |
+| Point and grip (the laser) | pull the docked cartridge or a rack mallet to you from afar; point at the dock or the hub screen and let go to send a cartridge there |
 | Grip a ball from the bowl (by the rack) | drop or throw it over the keys: it keeps bouncing and playing until you take it out |
 | Grip a walker from the tray, twist to wind it | set it on the keys: it marches in time, playing each key it lands on, turning at the ends |
 | Grip the FM-1's body and shake it | the balls on the keys get flung about (settled ones pop up again) and bounce on to new notes |
@@ -35,8 +39,11 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 ```
 
 ## Layout
-- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, mallets), `room.c` (environments),
-  `firmware.c` / `fw_open.c` (the firmware interface), `fx.c` (the pedals' effects), `tape.c` (the tape deck), `gfx.c`, `canvas.c`.
+- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, hub screen and tube, dock, mallets), `room.c` (environments),
+  `firmware.c` / `fw_open.c` (the firmware interface), `hub.c` (the Firmware Hub screen: catalog, fetching) with
+  `java/.../HubNet.java`, `fw_hub.c` (the hub's cartridge), `json.c`, `fx.c` (the pedals' effects), `tape.c` (the tape deck), `gfx.c`, `canvas.c`.
+- `cartridges/fwsc/` the FM-1 emulator cartridge (Rust): fm1-emu's machine behind the cartridge interface, built into
+  `libcart_fwsc.so` by `build.ps1` (needs Rust with the `aarch64-linux-android` target, and `x86_64-linux-android` for the preview).
 - `java/` the PC's web browser (`WebPanel.java`: a WebView on a virtual display, its picture a texture `web.c` shows).
 - `tools/cart_art/` the cartridges' box art (`make_art.py` -> `src/cart_art.bin`).
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.
@@ -46,4 +53,7 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
   hosts it, with fm1-dock's module header (`third_party/fm1-8p/dock/hb_module.h`, GPL-3.0, joakimeriksson/fm1-dock).
 
 ## Credits
+- FM-1 emulation: fm1-emu by Joakim Eriksson (https://github.com/joakimeriksson/fm1-emu), MIT, in `third_party/fm1-emu`.
+- The firmware list: The Firmware Hub, https://thefirmwarehub.com (CC BY 4.0). Each firmware is its maker's, under its
+  own licence, named on its card with its repository.
 - The wind-up walkers are "Vintage Toy Robot" by Tom Scudder (https://sketchfab.com/3d-models/vintage-toy-robot-7780d6de101b47e085fc5397f7e33701), CC-BY-4.0; `tools/robot/make_robot.py` turns it into `src/robot.bin`.

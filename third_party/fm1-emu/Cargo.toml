@@ -1,0 +1,15 @@
+# fm1-emu (https://github.com/joakimeriksson/fm1-emu, MIT), commit 59842cab93571ad73a763165e5e730c0c946f928: only the three crates
+# the FM-1 cartridge (cartridges/fwsc) is built from. The rest of the project (its tools, web player, tests) is upstream.
+[workspace]
+resolver = "2"
+members = ["crates/fm1-isa", "crates/fm1-core", "crates/fm1-soc"]
+
+[workspace.package]
+# the release's version (a tag v<version> releases it; crates/fm1-plugin keeps the same)
+version = "0.6.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = true

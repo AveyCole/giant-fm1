@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include "gfx.h"
 #include "web.h"
+#include "hub.h"
 #include "world.h"
 #include "room.h"
 #include "firmware.h"
@@ -129,6 +130,7 @@ void android_main(struct android_app *app) {
 			if (!started) {
 				gfx_init(); gfx_set_encode(true);
 				web_bind(app->activity->vm, app->activity->clazz);
+				hub_bind(app->activity->vm, app->activity->clazz);
 				world_init(dir);
 				{   // adb shell setprop debug.gfm.env N: start in that environment (0 = the studio)
 					char pv[PROP_VALUE_MAX] = "";
@@ -168,9 +170,22 @@ void android_main(struct android_app *app) {
 		{   // adb shell setprop debug.gfm.fw N: put cartridge N in at once (instead of the hand carrying the first one)
 			static int fwDone;
 			char pv[PROP_VALUE_MAX] = "";
-			if (!fwDone && started && t > 4.0f && __system_property_get("debug.gfm.fw", pv) > 0 && pv[0] >= '0' && pv[0] <= '9') {
-				world_debug_insert(atoi(pv)); fwDone = 1;
+			if (!fwDone && started && t > 1.0f) {   // (no setting: the first one, down the tube)
+				world_debug_insert(__system_property_get("debug.gfm.fw", pv) > 0 && pv[0] >= '0' && pv[0] <= '9' ? atoi(pv) : 0); fwDone = 1;
 			}
+		}
+		{   // adb shell setprop debug.gfm.hub ID: that Firmware Hub firmware fetched and sent down the tube (once the catalog is in)
+			static int hubDone; static float hubTry;
+			char pv[PROP_VALUE_MAX] = "";
+			if (!hubDone && started && t > 6.0f && t > hubTry && __system_property_get("debug.gfm.hub", pv) > 0 && pv[0]) {
+				const char *why = world_debug_hub(pv);
+				if (!why[0]) hubDone = 1; else { hubTry = t + 1.0f; LOG("hub %s: %s", pv, why); }
+			}
+		}
+		{   // adb shell setprop debug.gfm.tap "U V SEQ": a tap on the hub screen (each new SEQ taps once)
+			static int lastSeq = -1;
+			char pv[PROP_VALUE_MAX] = ""; float u, v; int seq;
+			if (started && __system_property_get("debug.gfm.tap", pv) > 0 && sscanf(pv, "%f %f %d", &u, &v, &seq) == 3 && seq != lastSeq) { lastSeq = seq; world_debug_hubtap(u, v); }
 		}
 		V3 rig; Q4 rigQ; world_rig(&rig, &rigQ);
 		if (camSet && started) { headP = qrot(qconj(rigQ), vsub(camP, rig)); headQ = qmul(qconj(rigQ), camQ); }   // the debug camera is the head too

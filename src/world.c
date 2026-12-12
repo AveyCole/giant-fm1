@@ -81,12 +81,45 @@ static void key_rect(int k, float *x0, float *x1, float *z0, float *z1, float *t
 // ---------------------------------------------------------------- the shelf (5 rows x 8 columns = 40 cartridges)
 #define SHELF_SLOTS 40
 static V3 shelfPos; static Q4 shelfRot; static float shelfScale = 1.0f;   // (smaller where a room has no space for it)
-static void shelf_slot_pose(int i, V3 *p, Q4 *q) {
-	static const float BOARD[5] = { 1.72f, 1.35f, 0.98f, 0.61f, 0.24f };
-	float bx = -0.9625f + (i % 8) * 0.275f, by = BOARD[(i / 8) % 5] + 0.015f + CART_H / 2 + 0.002f;
-	*p = vadd(shelfPos, qrot(shelfRot, vmul(v3(bx, by, 0.0f), shelfScale)));
-	*q = shelfRot;
+// ---------------------------------------------------------------- the Firmware Hub screen (where the shelf stood: shelfPos, facing you)
+// a touch screen floating at standing height, in a thin frame; the pneumatic tube runs from its back to over the dock
+#define HUB_SW 1.12f            // the picture (16:10, as HUB_W x HUB_H)
+#define HUB_SH 0.70f
+#define HUB_HW 0.64f            // half its width, with the frame (for placing things clear of it)
+#define HUB_Y 1.28f             // its centre's height
+#define HUB_TILTA 0.16f         // leaning back, to face you
+static V3 hub_c(void) { return vadd(shelfPos, v3(0, HUB_Y, 0)); }
+static Q4 hub_q(void) { return qmul(shelfRot, qaxis(v3(1, 0, 0), -HUB_TILTA)); }
+// the tube comes into the back of the screen: a housing there (the cartridges' store), its port on the housing's back
+#define HUB_HOUSE v3(0.16f, 0.02f, -0.105f)   // the housing's centre, in the screen's frame
+static V3 hub_port(void) { V3 h = HUB_HOUSE; return vadd(hub_c(), qrot(hub_q(), v3(h.x * shelfScale, h.y * shelfScale, h.z - 0.06f))); }
+static V3 hub_back(void) { return qrot(hub_q(), v3(0, 0, -1)); }   // out of the screen's back
+#define TUBE_N 120
+#define TUBE_R 0.17f
+static V3 tubeP[TUBE_N];        // even steps: 0 the mouth over the dock .. TUBE_N-1 the hub screen's port
+static float tubeLen;
+static V3 tube_recv(void);
+static void tube_build(void);
+static V3 tube_at(float s, V3 *tan) {
+	float f = clampf(s, 0, 1) * (TUBE_N - 1);
+	int i = (int)f; if (i > TUBE_N - 2) i = TUBE_N - 2;
+	V3 d = vsub(tubeP[i + 1], tubeP[i]);
+	float l = vlen(d);
+	if (tan) *tan = l > 1e-5f ? vmul(d, 1 / l) : v3(0, 1, 0);
+	return vadd(tubeP[i], vmul(d, f - i));
 }
+static Q4 qarc(V3 a, V3 b) {   // the shortest turn from a to b (unit vectors)
+	V3 ax = vcross(a, b);
+	float c = vdot(a, b), sn = vlen(ax);
+	if (sn < 1e-5f) return c > 0 ? qident() : qaxis(v3(1, 0, 0), (float)M_PI);
+	return qaxis(vmul(ax, 1 / sn), atan2f(sn, c));
+}
+// the capsule: waiting at the top, coming down with a cartridge, going down empty for one, going back up
+enum { CAP_IDLE, CAP_DOWN, CAP_OPEN, CAP_UP_EMPTY, CAP_FETCH, CAP_UP };
+static struct { int state, cart; float s, wait; } CAP = { CAP_IDLE, -1, 1, 0 };
+static int wantFw = -1;                      // a cartridge asked for on the screen, waiting for the dock and the tube
+static bool pokeArm[2], hubTrigWas[2];
+static float hubStick[2];
 // ---------------------------------------------------------------- chord mallets: heads on a crossbar, white keys apart
 // (heads 2 white keys apart land on a third: 0 2 4 is a triad on any white key, 0 2 4 6 a seventh chord)
 typedef struct { const char *name, *desc; int n; int8_t step[4]; } MalletKind;
@@ -125,7 +158,7 @@ static void pc_laser(V3 o, V3 d, float *best, int *kind, int *idx, int h);
 static void pc_input(int h, float dt, Haptic *hap);
 
 // ---------------------------------------------------------------- state
-enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING };
+enum { CART_SHELF, CART_HELD, CART_INSERTED, CART_FLYING, CART_WAIT, CART_TUBE };   // (SHELF: kept in the hub screen's store, out of sight; WAIT: under the tube's mouth for the capsule)
 typedef struct {
 	int fw, state, hand, slot;
 	V3 pos, fromP, offP; Q4 rot, fromR, offR;
@@ -227,6 +260,8 @@ static bool shelfLeft = true;
 #include <android/log.h>
 #include "fx.h"
 #include "tape.h"
+#include "hub.h"
+#include "fw_hub.h"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GiantFM1", __VA_ARGS__)
 // put the shelf where the environment has room for it: as near as can be to its usual place on your left,
 // turned to face where you stand, clear of the walls and furniture, of the FM-1 and its dock, and in sight
@@ -247,26 +282,26 @@ static int shelf_hits(V3 p, float yaw, V3 stand, int stop, float sc)   // what t
 	float ax0 = -(BODY_W / 2 + 0.62f), ax1 = BODY_W / 2 + 0.75f, az0 = DEV.z - BODY_D / 2 - 0.35f, az1 = stand.z + 0.25f;
 	float sx0 = 1e9f, sx1 = -1e9f, sz0 = 1e9f, sz1 = -1e9f;
 	for (int k = 0; k < 4; k++) {
-		V3 c = vadd(p, qrot(q, v3(k & 1 ? 1.17f * sc : -1.17f * sc, 0, k & 2 ? 0.20f * sc : -0.20f * sc)));
+		V3 c = vadd(p, qrot(q, v3(k & 1 ? HUB_HW * sc : -HUB_HW * sc, 0, k & 2 ? 0.14f : -0.80f)));
 		sx0 = fminf(sx0, c.x); sx1 = fmaxf(sx1, c.x); sz0 = fminf(sz0, c.z); sz1 = fmaxf(sz1, c.z);
 	}
 	if (sx1 > ax0 && sx0 < ax1 && sz1 > az0 && sz0 < az1) return -1;
-	// the shelf itself (from 0.3 m up: a low step or rug under it is fine), then room to stand at it (knee height up), then a clear view of it from where you stand
-	int n = room_box_hits(vadd(p, v3(0, (0.30f + 2.18f * sc) / 2, 0)), q, v3(1.17f * sc, (2.18f * sc - 0.30f) / 2, 0.20f * sc), stop) * 4;
-	if (n < stop) n += room_box_hits(vadd(p, qrot(q, v3(0, 0.25f + 0.85f * sc, 0.20f * sc + 0.35f))), q, v3(1.10f * sc, 0.85f * sc, 0.33f), stop) * 2;
-	if (n < stop) n += sight_hits(stand, vadd(p, qrot(q, v3(0, 1.25f * sc, 0.20f * sc + 0.10f))), stop);
+	// the screen itself and the air round it (0.75 m up to over its top), then room to stand at it, then a clear view of it from where you stand
+	int n = room_box_hits(vadd(p, qrot(q, v3(0, 1.35f, -0.30f))), q, v3(HUB_HW * sc + 0.04f, 0.62f, 0.44f), stop) * 4;   // (and the tube's elbow behind it)
+	if (n < stop) n += room_box_hits(vadd(p, qrot(q, v3(0, 0.25f + 0.85f, 0.55f))), q, v3(HUB_HW * sc, 0.85f, 0.33f), stop) * 2;
+	if (n < stop) n += sight_hits(stand, vadd(p, qrot(q, v3(0, HUB_Y, 0.10f))), stop);
 	return n;
 }
 static void place_shelf(void)
 {
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
-	V3 home = v3(-2.10f, 0.0f, 0.22f);
+	V3 home = v3(-2.00f, 0.0f, -0.05f);   // (to the left, near the dock, the tube's way short)
 	float best = 1e9f; int bestHits = 1 << 30; V3 bp = home; float by = atan2f(1.85f, 0.28f), bs = 1.0f;
 	static const float SCALES[3] = { 1.0f, 0.85f, 0.72f };   // full size where it fits, else smaller
 	for (int si = 0; si < 3 && bestHits > 0; si++)
-		for (int r = 0; r < 14; r++)              // distance from where you stand: 1.45 .. 4.05 m
+		for (int r = 0; r < 15; r++)              // distance from where you stand: 1.35 .. 4.15 m
 			for (int a = 0; a < 48; a++) {         // all the way round
-				float d = 1.45f + r * 0.20f, ang = a * (6.2831853f / 48);
+				float d = 1.35f + r * 0.20f, ang = a * (6.2831853f / 48);
 				V3 p = v3(stand.x + d * sinf(ang), 0.0f, stand.z + d * cosf(ang));
 				float yaw = atan2f(stand.x - p.x, stand.z - p.z);
 				V3 off = vsub(p, home);
@@ -277,12 +312,13 @@ static void place_shelf(void)
 				best = cost; bestHits = n; bp = p; by = yaw; bs = SCALES[si];
 			}
 	shelfScale = bs;
-	LOGI("shelf: %s at (%.2f, %.2f) facing %.0f deg, size %.2f, %d in the way", room_env_name(room_get_env()), bp.x, bp.z, by * 57.29578f, bs, bestHits);
+	LOGI("hub screen: %s at (%.2f, %.2f) facing %.0f deg, size %.2f, %d in the way", room_env_name(room_get_env()), bp.x, bp.z, by * 57.29578f, bs, bestHits);
 	shelfPos = bp; shelfRot = qaxis(v3(0, 1, 0), by);
 	shelfLeft = bp.x < 0;
-	for (int i = 0; i < W.ncart; i++) {   // the cartridges on it go with it
+	tube_build();
+	for (int i = 0; i < W.ncart; i++) {   // the cartridges in its store go with it
 		Cart *c = &W.carts[i];
-		if (c->state == CART_SHELF) shelf_slot_pose(c->slot, &c->pos, &c->rot);
+		if (c->state == CART_SHELF) { c->pos = hub_port(); c->rot = shelfRot; }
 	}
 }
 
@@ -420,7 +456,7 @@ static const uint8_t *cart_art(const char *lib, int *w, int *h) {
 	}
 	return NULL;
 }
-static unsigned make_cart_label(const Firmware *f) {
+static unsigned make_cart_label(const Firmware *f, unsigned into) {
 	enum { LW = 220, LH = 240 };
 	static uint32_t px[LW * LH];
 	Canvas c = { px, LW, LH };
@@ -440,6 +476,7 @@ static unsigned make_cart_label(const Firmware *f) {
 			}
 		cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
 		cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
+		if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
 		return gfx_tex_create(LW, LH, px, false);
 	}
 	cv_clear(&c, rgb(0xe9dfc6));
@@ -453,10 +490,11 @@ static unsigned make_cart_label(const Firmware *f) {
 	cv_text(&c, "FIRMWARE", LW - 10, 14, 1, rgb(0x0a1319), 2);
 	cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
 	cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
+	if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
 	return gfx_tex_create(LW, LH, px, false);
 }
 // the cartridge's back: who made it and its licence ('|' starts a new line)
-static unsigned make_cart_back(const Firmware *f) {
+static unsigned make_cart_back(const Firmware *f, unsigned into) {
 	enum { LW = 220, LH = 240 };
 	static uint32_t px[LW * LH];
 	Canvas c = { px, LW, LH };
@@ -475,6 +513,7 @@ static unsigned make_cart_back(const Firmware *f) {
 	}
 	cv_rect(&c, 0, LH - 30, LW, 30, rgb(f->accent));
 	cv_text(&c, "INSERT INTO THE DOCK", LW / 2, LH - 23, 1, rgb(0x0a1319), 1);
+	if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
 	return gfx_tex_create(LW, LH, px, false);
 }
 static unsigned make_logo(void) {
@@ -495,6 +534,7 @@ static void fw_insert(int cartIdx) {
 	pthread_mutex_lock(&W.audioLock);
 	W.fw = f; W.insertedCart = cartIdx;
 	pthread_mutex_unlock(&W.audioLock);
+	hub_set_docked(W.carts[cartIdx].fw);
 }
 static void fw_eject(void) {
 	const Firmware *f = W.fw;
@@ -504,6 +544,7 @@ static void fw_eject(void) {
 	pthread_mutex_unlock(&W.audioLock);
 	f->halt();
 	memset(&W.lights, 0, sizeof W.lights);
+	hub_set_docked(-1);
 }
 
 void world_init(const char *dataDir) {
@@ -518,17 +559,18 @@ void world_init(const char *dataDir) {
 	W.insertedCart = -1;
 	W.master = 0.75f;
 	for (int h = 0; h < 2; h++) W.hoverEnc[h] = W.grabEnc[h] = W.rayEnc[h] = -1;
-	// the shelf: to the left, clear of the cartridge dock, turned to face where you stand
-	shelfPos = v3(-2.10f, 0.0f, 0.22f);
+	// the hub screen: to the left, clear of the cartridge dock, turned to face where you stand
+	shelfPos = v3(-2.00f, 0.0f, -0.05f);
 	shelfRot = qaxis(v3(0, 1, 0), atan2f(1.85f, 0.28f));
-	// cartridges: one for each firmware, on the shelf
+	hub_init(W.dataDir);   // (before the cartridges: the hub's own takes the firmware it held last)
+	// cartridges: one for each firmware (the last the hub's own), in the screen's store until asked for
 	W.ncart = g_firmware_count < SHELF_SLOTS ? g_firmware_count : SHELF_SLOTS;
 	for (int i = 0; i < W.ncart; i++) {
 		Cart *c = &W.carts[i];
 		c->fw = i; c->slot = i; c->state = CART_SHELF; c->hand = -1;
-		shelf_slot_pose(i, &c->pos, &c->rot);
-		c->labelTex = make_cart_label(g_firmwares[i]);
-		c->backTex = make_cart_back(g_firmwares[i]);
+		c->pos = hub_port(); c->rot = shelfRot;
+		c->labelTex = make_cart_label(g_firmwares[i], 0);
+		c->backTex = make_cart_back(g_firmwares[i], 0);
 	}
 	// labels
 	memset(atlasPx, 0, sizeof atlasPx);
@@ -543,7 +585,7 @@ void world_init(const char *dataDir) {
 	for (int e = 0; e < ENC_COUNT; e++) {
 		lblFloatEnc[e] = label_add(ENC_SHORT[e], 0xf4ecd8); lblDescEnc[e] = label_add_sc(ENC_DESC[e], 0xa9bcc0, 1);
 	}
-	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PUT A CARTRIDGE IN", 0xa9bcc0, 1);
+	lblFloatDock = label_add("FIRMWARE", 0xf4ecd8); lblDescDock = label_add_sc("PICK ONE ON THE HUB SCREEN", 0xa9bcc0, 1);
 	for (int i = 0; i < NMALLETS; i++) lblMallet[i] = label_add(MALLETS[i].name, 0xe9dfc6);
 	lblFloatWalk = label_add("WALKERS", 0xf4ecd8); lblDescWalk = label_add_sc("TWIST TO WIND, SET ON KEYS", 0xa9bcc0, 1);
 	lblSettings = label_add("SETTINGS", 0x0a1319);
@@ -787,7 +829,7 @@ static int cart_near(V3 p) {
 	int best = -1; float bd = 1e9f;
 	for (int i = 0; i < W.ncart; i++) {
 		Cart *c = &W.carts[i];
-		if (c->state == CART_HELD) continue;
+		if (c->state != CART_INSERTED && c->state != CART_WAIT) continue;
 		V3 l = qrot(qconj(c->rot), vsub(p, c->pos));
 		float ex = fmaxf(0, fabsf(l.x) - CART_W / 2), ey = fmaxf(0, fabsf(l.y) - CART_H / 2), ez = fmaxf(0, fabsf(l.z) - CART_D / 2);
 		float d = sqrtf(ex * ex + ey * ey + ez * ez);
@@ -815,16 +857,18 @@ static void carts_update(float dt) {
 			c->t += dt / (c->toSlot ? 0.28f : 0.55f);
 			V3 tp; Q4 tq;
 			if (c->toSlot) { tp = slot_pos(); tq = DQ; }
-			else shelf_slot_pose(c->slot, &tp, &tq);
+			else { tp = vsub(tube_recv(), v3(0, CART_H / 2 + 0.06f, 0)); tq = qident(); }   // back: up under the tube's mouth
 			float e = c->t >= 1 ? 1 : 1 - (1 - c->t) * (1 - c->t) * (1 - c->t);
 			c->pos = vlerp(c->fromP, tp, e);
-			if (!c->toSlot) c->pos.y += sinf(e * (float)M_PI) * 0.15f;   // a little arc back to the shelf
 			c->rot = qslerp(c->fromR, tq, e);
 			if (c->t >= 1) {
 				c->pos = tp; c->rot = tq;
 				if (c->toSlot) { c->state = CART_INSERTED; fw_insert(i); }
-				else c->state = CART_SHELF;
+				else c->state = CART_WAIT;
 			}
+		} else if (c->state == CART_WAIT) {   // hanging under the mouth, the tube's draw holding it
+			c->pos = vsub(tube_recv(), v3(0, CART_H / 2 + 0.06f - 0.01f * sinf(W.clock * 5.0f), 0));
+			c->rot = qaxis(v3(0, 1, 0), 0.15f * sinf(W.clock * 1.3f));
 		}
 	}
 }
@@ -1054,12 +1098,22 @@ static void laser_update(int h, Haptic *hap) {
 	} else if (held) {   // carrying a cartridge: point at the dock or the shelf to send it there
 		float t = ray_box(o, d, dock_mouth(), DQ, v3(0.20f, 0.20f, 0.14f));
 		if (t >= 0 && t < best) { best = t; kind = LZ_DOCK; }
-		t = ray_box(o, d, vadd(shelfPos, qrot(shelfRot, v3(0, 1.09f * shelfScale, 0))), shelfRot, vmul(v3(1.17f, 1.09f, 0.22f), shelfScale));
-		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }
+		t = ray_box(o, d, hub_c(), hub_q(), v3(HUB_HW * shelfScale, (HUB_SH / 2 + 0.06f) * shelfScale, 0.08f));
+		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }   // (let go: back up the tube)
 	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0
 	           && walker_near(H->gripPos) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
 		pc_laser(o, d, &best, &kind, &idx, h);
 		pb_laser(o, d, &best, &kind, &idx);
+		{   // the hub screen
+			V3 c = hub_c(); Q4 q = hub_q(); V3 n = qrot(q, v3(0, 0, 1));
+			float dn = vdot(d, n);
+			if (dn < -1e-4f) {
+				float t = vdot(vsub(c, o), n) / dn;
+				V3 l = qrot(qconj(q), vsub(vadd(o, vmul(d, t)), c));
+				float u = l.x / (HUB_SW * shelfScale) + 0.5f, v = 0.5f - l.y / (HUB_SH * shelfScale);
+				if (t > 0.05f && t < best && u >= 0 && u <= 1 && v >= 0 && v <= 1) { best = t; kind = LZ_SHELF; idx = (int)(u * 4096) << 12 | (int)(v * 4095); }
+			}
+		}
 		for (int i = 0; i < NWALKERS; i++) {
 			if (W.walkers[i].state == WK_HELD) continue;
 			float miss, t = ray_seg(o, d, W.walkers[i].p, W.walkers[i].p, &miss);
@@ -1086,8 +1140,8 @@ static void laser_update(int h, Haptic *hap) {
 		}
 		for (int i = 0; i < W.ncart; i++) {
 			const Cart *c = &W.carts[i];
-			if (c->state != CART_SHELF && c->state != CART_INSERTED) continue;
-			float k = c->state == CART_SHELF ? shelfScale : 1;
+			if (c->state != CART_INSERTED && c->state != CART_WAIT) continue;
+			float k = 1;
 			float t = ray_box(o, d, c->pos, c->rot, v3(CART_W / 2 * k + 0.01f, CART_H / 2 * k + 0.01f, CART_D / 2 * k + 0.03f));
 			if (t >= 0 && t < best) { best = t; kind = LZ_CART; idx = i; }
 		}
@@ -1370,6 +1424,159 @@ static void toys_home(void) {
 	for (int i = 0; i < NWALKERS; i++) if (W.walkers[i].state == WK_KEYS || W.walkers[i].state == WK_FLY) walker_fly(&W.walkers[i], walker_home(i), false);
 }
 
+// ---------------------------------------------------------------- the pneumatic tube: from the hub screen's back to over the dock
+#define HUB_CART (g_firmware_count - 1)   // (the hub's own cartridge: the last)
+static V3 tube_recv(void) { return vadd(dock_mouth(), v3(0, 0.66f, 0)); }
+// where the capsule is along the tube: home is 0.45 m short of the mouth in the screen's back, so all of it
+// (its round end too) stays behind the screen, inside the housing's pipe
+static float ease(float u);
+static float cap_u(void) { return ease(CAP.s) * (tubeLen > 0.9f ? 1 - 0.45f / tubeLen : 1); }
+static void tube_build(void) {
+	V3 a = tube_recv(), port = hub_port(), t = vadd(port, vmul(hub_back(), 0.55f));   // (t: the elbow behind the screen, then straight in)
+	// its run overhead: as high as the room lets it (under the ceiling, clear of what hangs there), but over the screen
+	float lo = fmaxf(a.y, t.y) + 0.40f, yc = lo; int bestN = 1 << 30;
+	float hi = room_get_env() == 0 ? 2.35f : 2.70f;   // (the studio's ceiling is 2.65 m, and not in its collision)
+	for (float y = hi; y >= lo - 1e-3f; y -= 0.10f) {
+		V3 m = v3((a.x + t.x) / 2, y, (a.z + t.z) / 2), run = vsub(v3(t.x, y, t.z), v3(a.x, y, a.z));
+		float len = vlen(run);
+		Q4 q = len > 1e-3f ? qaxis(v3(0, 1, 0), atan2f(run.x, run.z)) : qident();
+		int n = room_box_hits(m, q, v3(0.22f, 0.22f, len / 2 + 0.22f), bestN) +
+		        room_box_hits(v3(a.x, (a.y + y) / 2 + 0.1f, a.z), qident(), v3(0.2f, (y - a.y) / 2, 0.2f), bestN);
+		if (n < bestN) { bestN = n; yc = y; }
+		if (n == 0) break;
+	}
+	V3 P[5] = { a, v3(a.x, yc, a.z), v3(t.x, yc, t.z), t, port };
+	V3 raw[48]; int n = 0;
+	raw[n++] = P[0];
+	for (int i = 1; i < 4; i++) {   // the corners rounded
+		V3 in = vsub(P[i], P[i - 1]), out = vsub(P[i + 1], P[i]);
+		float li = vlen(in), lo2 = vlen(out), r = fminf(0.32f, fminf(li, lo2) * 0.45f);
+		if (li < 1e-3f || lo2 < 1e-3f) { raw[n++] = P[i]; continue; }
+		V3 p0 = vsub(P[i], vmul(in, r / li)), p2 = vadd(P[i], vmul(out, r / lo2));
+		for (int k = 0; k <= 10; k++) {
+			float u = k / 10.0f;
+			raw[n++] = vadd(vadd(vmul(p0, (1 - u) * (1 - u)), vmul(P[i], 2 * u * (1 - u))), vmul(p2, u * u));
+		}
+	}
+	raw[n++] = P[4];
+	float L[48]; L[0] = 0;
+	for (int i = 1; i < n; i++) L[i] = L[i - 1] + vlen(vsub(raw[i], raw[i - 1]));
+	tubeLen = L[n - 1];
+	for (int j = 0, i = 1; j < TUBE_N; j++) {   // even steps along it
+		float want = tubeLen * j / (TUBE_N - 1);
+		while (i < n - 1 && L[i] < want) i++;
+		float seg = L[i] - L[i - 1], u = seg > 1e-5f ? (want - L[i - 1]) / seg : 0;
+		tubeP[j] = vlerp(raw[i - 1], raw[i], clampf(u, 0, 1));
+	}
+	LOGI("tube: %.1f m, overhead at %.2f m (%d in the way)", tubeLen, yc, bestN);
+}
+static int docked_cart(void) {   // in the dock, or on its way in
+	for (int i = 0; i < W.ncart; i++) { const Cart *c = &W.carts[i]; if (c->state == CART_INSERTED || (c->state == CART_FLYING && c->toSlot)) return i; }
+	return -1;
+}
+static bool tube_busy(void) {
+	if (CAP.state != CAP_IDLE) return true;
+	for (int i = 0; i < W.ncart; i++) { const Cart *c = &W.carts[i]; if (c->state == CART_WAIT || c->state == CART_TUBE || (c->state == CART_FLYING && !c->toSlot)) return true; }
+	return false;
+}
+static void send_back(int i) {   // out of the dock, up under the tube's mouth for the capsule
+	Cart *c = &W.carts[i];
+	if (c->state == CART_INSERTED) fw_eject();
+	cart_fly(c, false);
+}
+static float ease(float u) { u = clampf(u, 0, 1); return u < 0.5f ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u); }
+static void tube_update(float dt) {
+	if (hub_take_return()) { int d = docked_cart(); if (d >= 0 && W.carts[d].state == CART_INSERTED) send_back(d); }
+	int w = hub_take();
+	if (w >= 0 && w < W.ncart) wantFw = w;
+	if (wantFw >= 0) {
+		int d = docked_cart();
+		bool fresh = wantFw == HUB_CART && hub_pending();   // (the hub's cartridge, with another firmware for it)
+		if (d >= 0 && W.carts[d].fw == wantFw && !fresh) wantFw = -1;    // in already
+		else if (d >= 0) { if (W.carts[d].state == CART_INSERTED) send_back(d); }   // what is in goes back first
+		else if (!tube_busy() && W.carts[wantFw].state == CART_SHELF) {
+			Cart *c = &W.carts[wantFw];
+			if (wantFw == HUB_CART && hub_pending()) {
+				hub_commit();
+				make_cart_label(g_firmwares[HUB_CART], c->labelTex);
+				make_cart_back(g_firmwares[HUB_CART], c->backTex);
+			}
+			c->state = CART_TUBE; c->hand = -1;
+			CAP.state = CAP_DOWN; CAP.cart = wantFw; CAP.s = 1;
+			wantFw = -1;
+		}
+	}
+	float full = 0.7f + tubeLen / 3.2f, empty = 0.5f + tubeLen / 4.5f;   // (seconds along it)
+	Cart *c = CAP.cart >= 0 ? &W.carts[CAP.cart] : NULL;
+	switch (CAP.state) {
+	case CAP_IDLE:
+		CAP.s = 1; CAP.cart = -1;
+		for (int i = 0; i < W.ncart; i++) if (W.carts[i].state == CART_WAIT) { CAP.state = CAP_FETCH; CAP.cart = i; break; }
+		break;
+	case CAP_DOWN:   // a cartridge on its way: at the mouth it drops out into the dock
+		CAP.s -= dt / full;
+		if (CAP.s <= 0) { CAP.s = 0; CAP.state = CAP_OPEN; CAP.wait = 0.45f; if (c) cart_fly(c, true); }
+		break;
+	case CAP_OPEN:
+		CAP.wait -= dt;
+		if (CAP.wait <= 0) { CAP.state = CAP_UP_EMPTY; CAP.cart = -1; }
+		break;
+	case CAP_UP_EMPTY:
+		CAP.s += dt / empty;
+		if (CAP.s >= 1) { CAP.s = 1; CAP.state = CAP_IDLE; }
+		break;
+	case CAP_FETCH:   // down empty for one waiting at the mouth, which it draws in
+		CAP.s -= dt / empty;
+		if (CAP.s <= 0) {
+			CAP.s = 0; CAP.state = CAP_UP; CAP.wait = 0.35f;
+			if (c && c->state == CART_WAIT) c->state = CART_TUBE;
+			else { CAP.cart = -1; CAP.state = CAP_UP_EMPTY; }   // (taken out of the air meanwhile)
+		}
+		break;
+	case CAP_UP:
+		if (CAP.wait > 0) CAP.wait -= dt;
+		else CAP.s += dt / full;
+		if (CAP.s >= 1) {
+			CAP.s = 1; CAP.state = CAP_IDLE;
+			if (c && c->state == CART_TUBE) { c->state = CART_SHELF; c->pos = hub_port(); c->rot = shelfRot; }
+			CAP.cart = -1;
+		}
+		break;
+	}
+	if (c && c->state == CART_TUBE) {   // riding in the capsule
+		V3 tan, p = tube_at(cap_u(), &tan);
+		Q4 q = qarc(v3(0, 1, 0), tan);
+		if (CAP.state == CAP_UP && CAP.wait > 0) { c->pos = vlerp(c->pos, p, fminf(1, dt * 10)); c->rot = qslerp(c->rot, q, fminf(1, dt * 10)); }
+		else { c->pos = p; c->rot = q; }
+	}
+}
+// a hand at the hub screen: the laser and the trigger, or the mallet's head (or the bare hand) tapped on the glass;
+// the stick pages it
+static void hub_hand(int h, float dt, Haptic *hap) {
+	const HandIn *H = &W.hands[h];
+	bool trig = H->trigger > 0.55f, edge = trig && !hubTrigWas[h];
+	hubTrigWas[h] = trig;
+	bool lz = W.laserKind[h] == LZ_SHELF;
+	if (lz) {
+		float u = (W.laserIdx[h] >> 12) / 4096.0f, v = (W.laserIdx[h] & 4095) / 4095.0f;
+		hub_point(h, u, v, true);
+		if (edge) { hub_tap(u, v); buzz(hap, 0.3f, 0.02f); }
+		float st = fabsf(H->stickY) > fabsf(H->stickX) ? -H->stickY : H->stickX;
+		if (fabsf(st) > 0.6f) {
+			hubStick[h] -= dt;
+			if (hubStick[h] <= 0) { hub_scroll(st > 0 ? 1 : -1); hubStick[h] = 0.35f; buzz(hap, 0.15f, 0.01f); }
+		} else hubStick[h] = 0;
+	}
+	V3 p = W.empty[h] ? H->gripPos : W.tip[h];
+	V3 l = qrot(qconj(hub_q()), vsub(p, hub_c()));
+	float u = l.x / (HUB_SW * shelfScale) + 0.5f, v = 0.5f - l.y / (HUB_SH * shelfScale);
+	bool over = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+	if (over && l.z < 0.03f && l.z > -0.12f) {
+		if (pokeArm[h]) { hub_tap(u, v); buzz(hap, 0.5f, 0.03f); pokeArm[h] = false; }
+	} else if (!over || l.z > 0.06f) pokeArm[h] = true;
+	if (!lz) hub_point(h, u, v, over && l.z < 0.30f && l.z > -0.12f);
+}
+
 // ---------------------------------------------------------------- each frame
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
 	if (room_get_env() != shelfEnv) { shelfEnv = room_get_env(); place_shelf(); place_pc(); place_board(); }
@@ -1390,13 +1597,13 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	{
 		const HandIn *L = &stageHands[0];
-		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB && pb_hover(0) < 0) {
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB && W.laserKind[0] != LZ_SHELF && pb_hover(0) < 0) {
 			float yaw = yaw_of(qmul(rig, headRot));
 			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
 			W.rigPos = vadd(W.rigPos, vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * dt));
 		}
 		const HandIn *R = &stageHands[1];
-		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0 && pb_hover(1) < 0;
+		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0 && pb_hover(1) < 0 && W.laserKind[1] != LZ_SHELF;
 		if (snap && !W.snapWas) {
 			float a = R->stickX > 0 ? -(float)M_PI / 6 : (float)M_PI / 6;
 			V3 headW = vadd(W.rigPos, qrot(rig, headPos));
@@ -1593,12 +1800,16 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			press_keys(h, dt, hap);
 			press_buttons(h, tip, W.prevTip[h], hap);
 			pb_hand(h, sq, sqUp, dt, hap, W.tip[h]);
+			hub_hand(h, dt, hap);
 		}
+		if (!W.hands[h].valid || holding(h) || ball_in(h) >= 0 || walker_in(h) >= 0) hub_point(h, 0, 0, false);
 	}
 	for (int i = 0; i < W.ndrop; i++) W.drops[i].t = fminf(1, W.drops[i].t + dt / 0.25f);
 	drops_sync();
 	W.clock += dt;
 	carts_update(dt);
+	tube_update(dt);
+	hub_frame(dt);
 	balls_update(dt);
 	walkers_update(dt);
 	pc_update(dt);
@@ -1617,7 +1828,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		cv_clear(&sc, rgb(0x05090c));
 		cv_text(&sc, "NO FIRMWARE", 120, 80, 2, rgb(0x5cc9b5), 1);
 		if (fmodf(W.blink, 1.2f) < 0.8f) cv_text(&sc, "INSERT A CARTRIDGE", 120, 124, 1, rgb(0xe9dfc6), 1);
-		cv_text(&sc, "THE SHELF IS ON", 120, 160, 1, rgb(0x8fa3a8), 1);
+		cv_text(&sc, "THE HUB SCREEN IS ON", 120, 160, 1, rgb(0x8fa3a8), 1);
 		cv_text(&sc, shelfLeft ? "<<<  YOUR LEFT" : "YOUR RIGHT  >>>", 120, 178, 1, rgb(0x8fa3a8), 1);
 	}
 	if (W.masterShow > 0) {   // MASTER: a bar over the screen for a moment
@@ -1692,6 +1903,7 @@ V3 world_target(int kind, int idx) {
 	if (kind == TGT_BUTTON) { float x, z, w, d; btn_rect(idx, &x, &z, &w, &d); return dev(v3(x, BTN_TOP, z)); }
 	if (kind == TGT_ENCODER) return dev(v3(ENC_POS[idx].x, 0.09f, ENC_POS[idx].z));
 	if (kind == TGT_SLOT) return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.03f, 0)));
+	if (kind == TGT_SHELF_CART) return vadd(hub_c(), qrot(hub_q(), v3(0, 0, 0.40f)));   // (before the hub screen, not touching it)
 	return W.carts[idx].pos;
 }
 void world_debug_toys(int walkers, int sync, int openPanel) {   // walkers on the keys, the balls synced, the panel open
@@ -1714,11 +1926,9 @@ void world_debug_balls(int n) {   // drop n balls over the keys at once (-n: str
 }
 int world_debug_laser(int hand) { return W.laserKind[hand] * 100 + W.laserIdx[hand]; }
 void world_debug_mallet(int hand, int kind) { if (hand >= 0 && hand < 2 && kind >= 0 && kind < NMALLETS) W.mallet[hand] = kind; }
-void world_debug_insert(int cart) {
-	if (cart >= W.ncart || W.carts[cart].state != CART_SHELF) return;
-	for (int j = 0; j < W.ncart; j++) if (W.carts[j].state == CART_INSERTED) { fw_eject(); cart_fly(&W.carts[j], false); }   // (swap out what's in)
-	cart_fly(&W.carts[cart], true);
-}
+void world_debug_insert(int cart) { if (cart >= 0 && cart < W.ncart) wantFw = cart; }   // (down the tube, as if chosen on the screen)
+const char *world_debug_hub(const char *id) { return hub_debug_pick(id); }
+void world_debug_hubtap(float u, float v) { hub_tap(u, v); }
 
 // ---------------------------------------------------------------- drawing
 // a box in device space (centre, size, turned by q within the device)
@@ -1792,7 +2002,7 @@ static void draw_float_tags(void) {
 		draw_float_tag_crop(lblFloatEnc[e], ENC_SHORT[e], lblDescEnc[e], curEncDesc[e] ? curEncDesc[e] : ENC_DESC[e], v3(ENC_POS[e].x, 0.09f, ENC_POS[e].z),
 		                    (e == ENC_SELECT || e == ENC_MASTER || e >= ENC_K1 ? 0.20f : 0.07f) + (cp ? 0.04f : 0), 0x5cc9b5, cp);
 	}
-	draw_float_tag(lblFloatDock, "FIRMWARE", lblDescDock, "PUT A CARTRIDGE IN", v3(SLOT.x, 0.0f, SLOT.z), W.fw ? 0.44f : 0.30f, 0xf08a5d);
+	draw_float_tag(lblFloatDock, "FIRMWARE", lblDescDock, "PICK ONE ON THE HUB SCREEN", v3(SLOT.x, 0.0f, SLOT.z), W.fw ? 0.44f : 0.30f, 0xf08a5d);
 	gfx_set_cull(true);
 }
 
@@ -1883,8 +2093,9 @@ static void draw_monitor(void) {
 }
 
 static void draw_cart(const Cart *c) {
+	if (c->state == CART_SHELF) return;   // (in the screen's store)
 	const Firmware *f = g_firmwares[c->fw];
-	float k = c->state == CART_SHELF ? shelfScale : 1.0f;
+	float k = 1.0f;
 	boxq(c->pos, c->rot, vmul(v3(CART_W, CART_H, CART_D), k), hexcol(f->shell, 1), 0);
 	for (int i = 0; i < 4; i++)   // grip ridges at the top
 		boxq(vadd(c->pos, qrot(c->rot, vmul(v3(0, CART_H / 2 - 0.02f - i * 0.012f, 0), k))), c->rot, vmul(v3(CART_W + 0.004f, 0.004f, CART_D + 0.004f), k), hexcol(f->shell, 1), 0.08f);
@@ -1894,30 +2105,61 @@ static void draw_cart(const Cart *c) {
 	gfx_draw(MESH_QUAD, mtrs(vadd(c->pos, back), qmul(c->rot, qaxis(v3(0, 1, 0), (float)M_PI)), v3(0.22f * k, 0.24f * k, 1)), col(1, 1, 1, 1), c->backTex, NULL, 0.35f);
 }
 
-static void draw_shelf(void) {
-	Col wood = hexcol(0x2a2420, 1), edge = hexcol(0x5cc9b5, 1);
-	#define SP(x, y, z) vadd(shelfPos, qrot(shelfRot, vmul(v3(x, y, z), shelfScale)))
-	boxq(SP(-1.14f, 1.07f, 0), shelfRot, vmul(v3(0.04f, 2.14f, 0.36f), shelfScale), wood, 0);
-	boxq(SP( 1.14f, 1.07f, 0), shelfRot, vmul(v3(0.04f, 2.14f, 0.36f), shelfScale), wood, 0);
-	boxq(SP(0, 1.07f, -0.17f), shelfRot, vmul(v3(2.28f, 2.14f, 0.02f), shelfScale), hexcol(0x1a1614, 1), 0);
-	boxq(SP(0, 0.02f, 0), shelfRot, vmul(v3(2.28f, 0.04f, 0.36f), shelfScale), wood, 0);
-	for (int i = 0; i < 5; i++) {
-		float y = 0.24f + i * 0.37f;
-		boxq(SP(0, y, 0), shelfRot, vmul(v3(2.28f, 0.03f, 0.36f), shelfScale), wood, 0);
-		boxq(SP(0, y + 0.017f, 0.181f), shelfRot, vmul(v3(2.28f, 0.004f, 0.004f), shelfScale), edge, 1.0f);
+static void draw_hub(void) {
+	V3 c = hub_c(); Q4 q = hub_q(); float k = shelfScale;
+	Col frame = hexcol(0x1a2026, 1), teal = hexcol(0x5cc9b5, 1), brass = hexcol(0xb08d57, 1);
+	boxq(vadd(c, qrot(q, v3(0, 0, -0.026f))), q, v3((HUB_SW + 0.07f) * k, (HUB_SH + 0.07f) * k, 0.045f), frame, 0);
+	boxq(vadd(c, qrot(q, v3(0, -(HUB_SH / 2 + 0.035f) * k, 0.001f))), q, v3((HUB_SW + 0.07f) * k, 0.007f, 0.012f), teal, 1.0f);
+	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(0, 0, 0.0f))), q, v3(HUB_SW * k, HUB_SH * k, 1)), col(1, 1, 1, 1), hub_tex(), NULL, 1.0f);
+	// floating: a small emitter under it, its ring lit, and a faint pool of light on the floor
+	V3 pod = vadd(shelfPos, v3(0, 0.62f + 0.012f * sinf(W.clock * 1.7f), 0));
+	gfx_draw(MESH_CYL, mtrs(pod, shelfRot, v3(0.22f, 0.05f, 0.22f)), frame, 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(vadd(pod, v3(0, 0.028f, 0)), shelfRot, v3(0.20f, 0.008f, 0.20f)), teal, 0, NULL, 1.0f);
+	gfx_draw(MESH_CYL, mtrs(vadd(shelfPos, v3(0, 0.004f, 0.06f)), shelfRot, v3(1.10f * k, 0.002f, 0.55f)), hexcol(0x5cc9b5, 0.10f), 0, NULL, 1.0f);
+	// the housing on its back, where the cartridges are kept, the tube coming straight into it through a flange
+	V3 port = hub_port(), hc = vadd(c, qrot(q, v3(HUB_HOUSE.x * k, HUB_HOUSE.y * k, HUB_HOUSE.z)));
+	boxq(hc, q, v3(0.50f, 0.40f, 0.12f), frame, 0);
+	boxq(vadd(hc, qrot(q, v3(0, -0.205f, 0))), q, v3(0.40f, 0.008f, 0.08f), teal, 1.0f);
+	Q4 along = qarc(v3(0, 1, 0), hub_back());
+	gfx_draw(MESH_CYL, mtrs(vadd(port, vmul(hub_back(), -0.005f)), along, v3(TUBE_R * 2 + 0.11f, 0.03f, TUBE_R * 2 + 0.11f)), brass, 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(vadd(port, vmul(hub_back(), 0.04f)), along, v3(TUBE_R * 2 + 0.05f, 0.07f, TUBE_R * 2 + 0.05f)), brass, 0, NULL, 0);
+	// the tube's rings (the glass comes last: draw_tube_glass) and the bell over the dock
+	for (float m = 0.15f; m < tubeLen - 0.05f; m += 0.55f) {
+		V3 tan, p = tube_at(m / tubeLen, &tan);
+		Q4 rq = qarc(v3(0, 1, 0), tan);   // an open ring round the glass (16 short pieces), not a plate across it
+		for (int k2 = 0; k2 < 16; k2++) {
+			float a = k2 * (6.2831853f / 16);
+			Q4 sq = qmul(rq, qaxis(v3(0, 1, 0), a));
+			gfx_draw(MESH_BOX, mtrs(vadd(p, qrot(sq, v3(TUBE_R + 0.012f, 0, 0))), sq, v3(0.022f, 0.04f, 0.075f)), brass, 0, NULL, 0);
+		}
 	}
-	boxq(SP(0, 2.14f, 0), shelfRot, vmul(v3(2.32f, 0.04f, 0.38f), shelfScale), wood, 0);
-	draw_label_at(lblShelf, SP(0, 2.22f, 0.0f), shelfRot, 0.09f * shelfScale, col(1, 1, 1, 1));
-	draw_label_at(lblShelfHint, SP(0, 0.13f, 0.19f), shelfRot, 0.04f * shelfScale, col(1, 1, 1, 0.8f));
-	// the empty places
-	for (int s = 0; s < SHELF_SLOTS; s++) {
-		bool used = false;
-		for (int i = 0; i < W.ncart; i++) if (W.carts[i].slot == s) used = true;
-		if (used) continue;
-		V3 p; Q4 q; shelf_slot_pose(s, &p, &q);
-		draw_label_at(lblEmpty, vadd(p, qrot(q, vmul(v3(0, -CART_H / 2 + 0.03f, 0.0f), shelfScale))), q, 0.04f * shelfScale, col(1, 1, 1, 1));
+	V3 mouth = tube_recv();
+	gfx_draw(MESH_CYL, mtrs(vadd(mouth, v3(0, 0.03f, 0)), qident(), v3(TUBE_R * 2 + 0.05f, 0.07f, TUBE_R * 2 + 0.05f)), brass, 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(vsub(mouth, v3(0, 0.03f, 0)), qident(), v3(TUBE_R * 2 + 0.12f, 0.035f, TUBE_R * 2 + 0.12f)), brass, 0, NULL, 0);
+	bool lit = CAP.state != CAP_IDLE;
+	gfx_draw(MESH_CYL, mtrs(vsub(mouth, v3(0, 0.05f, 0)), qident(), v3(TUBE_R * 2 + 0.10f, 0.008f, TUBE_R * 2 + 0.10f)), lit ? hexcol(0xf08a5d, 1) : teal, 0, NULL, 1.0f);
+	// the capsule: brass ends and a band (its clear body with the glass)
+	V3 tan, cp = tube_at(cap_u(), &tan);
+	Q4 cq = qarc(v3(0, 1, 0), tan);
+	float open = CAP.state == CAP_OPEN ? fminf(1, (0.45f - CAP.wait) / 0.15f) : 0;
+	for (int e = -1; e <= 1; e += 2) {
+		V3 off = v3(e < 0 ? open * 0.20f : 0, e * 0.235f, 0);   // (its lower end swings aside to let the cartridge out)
+		gfx_draw(MESH_SPHERE, mtrs(vadd(cp, qrot(cq, off)), cq, v3(0.30f, 0.10f, 0.30f)), brass, 0, NULL, 0);
 	}
-	#undef SP
+	gfx_draw(MESH_CYL, mtrs(cp, cq, v3(0.312f, 0.03f, 0.312f)), brass, 0, NULL, 0);
+}
+static void draw_tube_glass(void) {
+	Col glass = col(0.62f, 0.80f, 0.92f, 0.30f);
+	V3 tan, cp = tube_at(cap_u(), &tan);
+	gfx_draw(MESH_CYL, mtrs(cp, qarc(v3(0, 1, 0), tan), v3(0.30f, 0.44f, 0.30f)), col(0.85f, 0.95f, 1.0f, 0.22f), 0, NULL, 0.1f);
+	for (int i = 0; i < TUBE_N - 1;) {   // one piece of glass for each straight run, short ones round the bends
+		V3 d0 = vnorm(vsub(tubeP[i + 1], tubeP[i]));
+		int j = i + 1;
+		while (j < TUBE_N - 1 && vdot(vnorm(vsub(tubeP[j + 1], tubeP[j])), d0) > 0.9995f) j++;
+		if (j - i < 3 && j < TUBE_N - 1) j = i + 3 < TUBE_N - 1 ? i + 3 : TUBE_N - 1;
+		draw_beam(tubeP[i], tubeP[j], glass, TUBE_R * 2, 0.22f);
+		i = j;
+	}
 }
 
 // a mallet: the shaft from grip to head along q's -z, the crossbar along its x, a head for each
@@ -2071,7 +2313,7 @@ static void draw_lasers(void) {
 		gfx_draw(MESH_SPHERE, mtrs(W.laserHit[h], qident(), v3(0.03f, 0.03f, 0.03f)), tint, 0, NULL, 1.0f);
 		if (W.laserKind[h] == LZ_CART) {   // a frame round the cartridge pointed at
 			const Cart *c = &W.carts[W.laserIdx[h]];
-			float k = c->state == CART_SHELF ? shelfScale : 1, w = CART_W / 2 * k + 0.012f, hh = CART_H / 2 * k + 0.012f, z = CART_D / 2 * k + 0.004f;
+			float k = 1, w = CART_W / 2 * k + 0.012f, hh = CART_H / 2 * k + 0.012f, z = CART_D / 2 * k + 0.004f;
 			V3 p[4] = { v3(-w, -hh, z), v3(w, -hh, z), v3(w, hh, z), v3(-w, hh, z) };
 			for (int e = 0; e < 4; e++)
 				draw_beam(vadd(c->pos, qrot(c->rot, p[e])), vadd(c->pos, qrot(c->rot, p[(e + 1) % 4])), tint, 0.006f, 0.9f);
@@ -2159,7 +2401,7 @@ static int pc_hits(V3 p, float yaw, V3 stand, int stop) {
 	for (int k = 0; k < 4; k++) {   // the desk and room to stand at it; the shelf and room to stand at it
 		V3 c = vadd(p, qrot(q, v3(k & 1 ? 0.58f : -0.58f, 0, k & 2 ? 0.95f : -0.36f)));
 		px0 = fminf(px0, c.x); px1 = fmaxf(px1, c.x); pz0 = fminf(pz0, c.z); pz1 = fmaxf(pz1, c.z);
-		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? 1.2f * shelfScale : -1.2f * shelfScale, 0, k & 2 ? 0.75f : -0.22f * shelfScale)));
+		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? (HUB_HW + 0.05f) * shelfScale : -(HUB_HW + 0.05f) * shelfScale, 0, k & 2 ? 0.75f : -0.25f)));
 		sx0 = fminf(sx0, s.x); sx1 = fmaxf(sx1, s.x); sz0 = fminf(sz0, s.z); sz1 = fmaxf(sz1, s.z);
 	}
 	if (px1 > ax0 && px0 < ax1 && pz1 > az0 && pz0 < az1) return -1;
@@ -2531,7 +2773,7 @@ static int pb_hits(V3 p, float yaw, V3 stand, int stop) {
 	for (int k = 0; k < 4; k++) {   // the board and amp themselves; the shelf and the PC with room to stand at them
 		V3 c = vadd(p, qrot(q, v3(k & 1 ? PB_W / 2 + 0.58f : -PB_W / 2 - DK_W - 0.13f, 0, k & 2 ? PB_D / 2 + 0.03f : -PB_D / 2 - 0.50f)));
 		bx0 = fminf(bx0, c.x); bx1 = fmaxf(bx1, c.x); bz0 = fminf(bz0, c.z); bz1 = fmaxf(bz1, c.z);
-		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? 1.2f * shelfScale : -1.2f * shelfScale, 0, k & 2 ? 0.75f : -0.22f * shelfScale)));
+		V3 s = vadd(shelfPos, qrot(shelfRot, v3(k & 1 ? (HUB_HW + 0.05f) * shelfScale : -(HUB_HW + 0.05f) * shelfScale, 0, k & 2 ? 0.75f : -0.25f)));
 		sx0 = fminf(sx0, s.x); sx1 = fmaxf(sx1, s.x); sz0 = fminf(sz0, s.z); sz1 = fmaxf(sz1, s.z);
 		V3 d = vadd(pcPos, qrot(pcRot, v3(k & 1 ? 0.58f : -0.58f, 0, k & 2 ? 0.95f : -0.36f)));
 		cx0 = fminf(cx0, d.x); cx1 = fmaxf(cx1, d.x); cz0 = fminf(cz0, d.z); cz1 = fmaxf(cz1, d.z);
@@ -3207,7 +3449,7 @@ void world_render(void) {
 	draw_fm1();
 	draw_monitor();
 	draw_float_tags();
-	draw_shelf();
+	draw_hub();
 	draw_rack();
 	draw_pedalboard();
 	draw_balls();
@@ -3216,5 +3458,6 @@ void world_render(void) {
 	draw_pc();
 	draw_hands();
 	draw_lasers();
+	draw_tube_glass();
 	draw_glass();
 }

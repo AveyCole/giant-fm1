@@ -336,9 +336,9 @@ static void apply_env_lights(int env)
 		static const float LR[] = { 16.0f, 14.0f, 14.0f, 10.0f };
 		gfx_set_lights(4, LP, LC, LR);
 		gfx_set_room(0, 0, 0, 0, 0);
-	} else {   // the studio: two warm ceiling lights, a cool one over the FM-1, a lamp by the shelf
+	} else {   // the studio: two warm ceiling lights, a cool one over the FM-1, a lamp in the back left corner
 		static const V3 LP[] = {
-			{ -0.9f, HH - 0.25f, -0.4f }, { 1.3f, HH - 0.25f, -0.4f }, { 0.0f, 1.9f, -1.4f }, { -1.6f, 1.3f, 0.3f },
+			{ -0.9f, HH - 0.25f, -0.4f }, { 1.3f, HH - 0.25f, -0.4f }, { 0.0f, 1.9f, -1.4f }, { -2.95f, 1.3f, -1.75f },
 		};
 		Col LC[] = { col(1.0f, 0.88f, 0.70f, 1), col(1.0f, 0.88f, 0.70f, 1), col(0.55f, 0.66f, 0.85f, 1), col(0.95f, 0.70f, 0.45f, 1) };
 		static const float LR[] = { 4.0f, 4.0f, 2.6f, 2.0f };
@@ -455,12 +455,12 @@ static void draw_studio(void)
 		float x = i ? 1.3f : -0.9f;
 		gfx_draw(MESH_CYL, mtrs(v3(x, HH - 0.03f, -0.4f), qident(), v3(0.42f, 0.04f, 0.42f)), hexcol(0xfff4e0, 1), 0, NULL, 1.0f);
 	}
-	// a low bench along the right wall, a floor lamp in the left corner
+	// a low bench along the right wall, a floor lamp in the back left corner (clear of the hub screen)
 	box(X1 - 0.25f, 0.42f, -0.2f, 0.40f, 0.05f, 1.6f, 0x6b4a32, 0.02f);
 	box(X1 - 0.25f, 0.20f, -0.95f, 0.36f, 0.40f, 0.05f, 0x2a2d31, 0); box(X1 - 0.25f, 0.20f, 0.55f, 0.36f, 0.40f, 0.05f, 0x2a2d31, 0);
-	gfx_draw(MESH_CYL, mtrs(v3(-1.6f, 0.02f, 0.3f), qident(), v3(0.30f, 0.04f, 0.30f)), hexcol(0x22252a, 1), 0, NULL, 0);
-	gfx_draw(MESH_CYL, mtrs(v3(-1.6f, 0.75f, 0.3f), qident(), v3(0.025f, 1.46f, 0.025f)), hexcol(0x22252a, 1), 0, NULL, 0);
-	gfx_draw(MESH_CYL, mtrs(v3(-1.6f, 1.52f, 0.3f), qident(), v3(0.40f, 0.30f, 0.40f)), hexcol(0xf0dcb8, 1), 0, NULL, 0.85f);
+	gfx_draw(MESH_CYL, mtrs(v3(-2.95f, 0.02f, -1.75f), qident(), v3(0.30f, 0.04f, 0.30f)), hexcol(0x22252a, 1), 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(v3(-2.95f, 0.75f, -1.75f), qident(), v3(0.025f, 1.46f, 0.025f)), hexcol(0x22252a, 1), 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(v3(-2.95f, 1.52f, -1.75f), qident(), v3(0.40f, 0.30f, 0.40f)), hexcol(0xf0dcb8, 1), 0, NULL, 0.85f);
 	shadow(X1 - 0.25f, -0.2f, 0.6f, 1.9f, 0.35f);
 }
 

@@ -1,4 +1,4 @@
-﻿// Giant FM-1: the room, the giant FM-1, the firmware shelf, and what the hands do to them
+﻿// Giant FM-1: the room, the giant FM-1, the Firmware Hub screen and its tube, and what the hands do to them
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
@@ -28,6 +28,8 @@ void world_pause(void);                       // the app is going to the backgro
 enum { TGT_KEY, TGT_BUTTON, TGT_ENCODER, TGT_SHELF_CART, TGT_SLOT };
 V3   world_target(int kind, int idx);
 void world_debug_insert(int cart);
+const char *world_debug_hub(const char *id);   // a Firmware Hub firmware fetched and sent down the tube ("" or why not)
+void world_debug_hubtap(float u, float v);      // a tap on the hub screen (0..1 from its top left)
 void world_debug_mallet(int hand, int kind);
 void world_debug_balls(int n);
 void world_debug_logvel(void);     // (the preview: log each mallet strike's velocity, and the lying mallets)

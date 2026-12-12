@@ -40,6 +40,7 @@ extern const Firmware FW_DUB1;
 extern const Firmware FW_LCD4;
 extern const Firmware FW_CRT4;
 extern const Firmware FW_FM18P;
+extern Firmware FW_HUB;   // (fw_hub.c: whatever came last from the Firmware Hub; last, so the built-in ones keep their numbers)
 
 const Firmware *const g_firmwares[] = {
 	&FW_FADED_SIGNAL,
@@ -81,6 +82,7 @@ const Firmware *const g_firmwares[] = {
 	&FW_LCD4,
 	&FW_CRT4,
 	&FW_FM18P,
+	&FW_HUB,
 };
 const int g_firmware_count = (int)(sizeof g_firmwares / sizeof g_firmwares[0]);
 
