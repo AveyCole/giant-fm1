@@ -19,6 +19,8 @@ near the FM-1, clear of the walls and furniture. Each cartridge's label shows th
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | The old PC (on a desk, your right if there's room) | a web browser, for looking up firmware tutorials: point the laser at its screen and pull the trigger (or grip) to touch, drag to scroll, right stick scrolls; or tap the glass with a mallet. Videos play on it |
 | BACK / HOME / RELOAD / KEYBOARD (under the PC's screen) | the browser's buttons; KEYBOARD (or tapping a text box, or the beige keyboard) pops up a glass keyboard over the desk, played with the laser or the mallets |
+| The pedalboard (near you, a cord running to it from the FM-1's side) | six effects the FM-1 plays through, left to right as they sit: DRIVE, CHORUS, PHASER, DELAY, TAPE ECHO and NEBULA (a huge, slowly moving reverb; DECAY all the way up holds forever), on into the amp. Grip a pedal to lift it and let go over a slot to move it (onto another pedal: they swap), so the chain is in any order. Grip a knob and twist (or point the right stick); strike a footswitch with a mallet to switch it on or off. Saved as you go |
+| The four-track tape deck (the board's left end) | records what comes out of the pedals. ARM the tracks to record on, REC (nothing armed: the first empty track), PLAY, STOP (twice: back to the start), REW; the tracks play back under what you play, so you can record over them. Each track's knob sets its level. SAVE writes a mix and each track as WAV files (32 kHz stereo) to `Android/data/com.aveycole.giantfm1/files/recordings` on the headset (open it over USB). Strike the buttons with a mallet or squeeze at them |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
 | B / Y | recentre |
@@ -34,7 +36,7 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 
 ## Layout
 - `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, shelf, dock, mallets), `room.c` (environments),
-  `firmware.c` / `fw_open.c` (the firmware interface), `gfx.c`, `canvas.c`.
+  `firmware.c` / `fw_open.c` (the firmware interface), `fx.c` (the pedals' effects), `tape.c` (the tape deck), `gfx.c`, `canvas.c`.
 - `java/` the PC's web browser (`WebPanel.java`: a WebView on a virtual display, its picture a texture `web.c` shows).
 - `tools/cart_art/` the cartridges' box art (`make_art.py` -> `src/cart_art.bin`).
 - `cartridges/` the cartridge loader and per-firmware adapters, built into `libcart_*.so`.

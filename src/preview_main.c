@@ -242,6 +242,10 @@ void android_main(struct android_app *app) {
 			static int toysDone;
 			char pv[PROP_VALUE_MAX] = ""; int nw, sy, op;
 			{ static int pcDone; if (!pcDone && started && t > 12.0f && __system_property_get("debug.gfm.pc", pv) > 0) { char ty[64] = ""; int ok = 0; sscanf(pv, "%d %63s", &ok, ty); world_debug_pc(ok, ty); pcDone = 1; } }
+			{   // debug.gfm.tape 1: record 5.5 s .. 14 s, stop, play it back at 15 s, save at 16 s
+				static int tstep; static const float TT[4] = { 5.5f, 14.0f, 15.0f, 16.0f }; static const int TB[4] = { 3, 1, 2, 4 };
+				if (started && tstep < 4 && t > TT[tstep] && __system_property_get("debug.gfm.tape", pv) > 0 && atoi(pv) > 0) world_debug_tape(TB[tstep++]);
+			}
 			if (!toysDone && started && t > 0.6f && __system_property_get("debug.gfm.toys", pv) > 0 && sscanf(pv, "%d %d %d", &nw, &sy, &op) == 3) { world_debug_toys(nw, sy, op); toysDone = 1; }
 		}
 		{   // adb shell setprop debug.gfm.balls N: drop N balls over the keys

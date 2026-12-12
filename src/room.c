@@ -9,10 +9,10 @@
 #include "vmath.h"
 
 // the studio's box (the FM-1, its shelf and the monitor in world.c are placed in it)
-#define X0 -2.50f
-#define X1  2.40f
-#define Z0 -2.55f
-#define Z1  1.75f
+#define X0 -3.40f
+#define X1  3.30f
+#define Z0 -2.90f
+#define Z1  2.90f
 #define HH  2.65f
 #define PI_F 3.14159265f
 
@@ -48,6 +48,8 @@ typedef struct {
 } GlbEnv;
 
 static GlbEnv glbEnvs[ENV_COUNT - 1];   // index = env - 1 (0..4)
+// each model room made larger, about the FM-1 (the middle of the room): room for the shelf, the PC and the pedalboard
+static const float ENV_SCALE[ENV_COUNT - 1] = { 1.6f, 1.0f, 1.25f, 1.0f, 1.15f };
 // each environment's triangles (world space, 9 floats each), kept to find room for the shelf (room_box_clear)
 static struct { int n; float *t; } envTris[ENV_COUNT - 1];
 
@@ -126,7 +128,7 @@ static void ensure_glb_env(int idx)
 							for (int c = 0; c < 3; c++) {
 								const float *v = vf + (size_t)ix[i + c] * 8;
 								float *d = t + ((size_t)envTris[idx].n + i / 3) * 9 + c * 3;
-								d[0] = v[0]; d[1] = v[1]; d[2] = v[2];
+								d[0] = v[0] * ENV_SCALE[idx]; d[1] = v[1] * ENV_SCALE[idx]; d[2] = v[2] * ENV_SCALE[idx];
 							}
 						envTris[idx].n += (int)(ni / 3);
 					}
@@ -462,13 +464,14 @@ static void draw_glb_env(int idx)
 {
 	ensure_glb_env(idx);
 	GlbEnv *e = &glbEnvs[idx];
-	M4 id = mtrs(v3(0, 0, 0), qident(), v3(1, 1, 1));
+	float sc = ENV_SCALE[idx];
+	M4 id = mtrs(v3(0, 0, 0), qident(), v3(sc, sc, sc));
 	gfx_set_cull(false);
 	for (int k = 0; k < e->nParts; k++) {
 		EnvPart *pt = &e->parts[k];
 		if (pt->mesh < 0) continue;
 		unsigned t = (pt->texIdx >= 0 && pt->texIdx < e->nTex) ? e->tex[pt->texIdx] : 0;
-		M4 m = (pt->flags & 1u) ? mtrs(v3(0, 0.008f * sinf(T * 1.4f), 0), qident(), v3(1, 1, 1)) : id;
+		M4 m = (pt->flags & 1u) ? mtrs(v3(0, 0.008f * sinf(T * 1.4f), 0), qident(), v3(sc, sc, sc)) : id;
 		gfx_set_spec(pt->spec);
 		gfx_draw(pt->mesh, m, pt->col, t, NULL, pt->emit);
 	}
