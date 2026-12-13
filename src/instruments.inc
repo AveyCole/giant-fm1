@@ -687,7 +687,7 @@ static void in_grab_update(float dt,Haptic *out){
 		int k=IN.grab[h];
 		if(k<16){
 			V3 up=qrot(H->gripRot,v3(0,1,0)),fwd=qrot(H->gripRot,v3(0,0,-1));
-			IN.roll[h]+=atan2f(vdot(vcross(IN.prevUp[h],up),fwd),vdot(IN.prevUp[h],up));
+			IN.roll[h]+=DIAL_SIGN*atan2f(vdot(vcross(IN.prevUp[h],up),fwd),vdot(IN.prevUp[h],up));
 			IN.prevUp[h]=up;
 			float dy=at.y-IN.startAt[h].y;
 			if(!IN.mode[h]){

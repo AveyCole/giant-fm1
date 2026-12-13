@@ -389,6 +389,7 @@ pub struct Soc {
     pub flaky_core1: Option<flaky::FlakyCore1>,
     /// The power domain's analog registers.
     pub p33: p33::P33,
+    boot396: bool,
     /// The FFT / vector unit (JL_FFT, 0x1EE0400; hwdsp.rs).
     pub hwdsp: hwdsp::HwDsp,
     /// The EQ (JL_EQ, 0x1E000, its RAM at 0x1E800; hweq.rs).
@@ -573,6 +574,7 @@ impl Soc {
             unknown_log: Vec::new(),
             flaky_core1: None,
             p33: Default::default(),
+            boot396: false,
             hwdsp: Default::default(),
             hweq: hweq::HwEq::new(),
             hwsrc: Default::default(),
@@ -1013,6 +1015,15 @@ impl Soc {
         *self.sfr.get(&addr).unwrap_or(&0)
     }
 
+    // M-bootloader clock handoff for 396 MHz images.
+    pub fn boot_clock_396(&mut self) {
+        self.boot396=true;
+        self.p33.boot_396();
+        for (addr,v) in [(0x100c0,1),(0x10008,0x10200),(0x1000c,0x1c1),(0x10014,7),
+                         (0x119a8,0x0940022b),(0x119ac,0x075030c4)] {
+            self.sfr_set(addr,v);
+        }
+    }
     fn sfr_set(&mut self, addr: u32, v: u32) {
         if addr < SFR_LO_END && addr & 3 == 0 {
             self.sfr_lo[(addr >> 2) as usize] = v;
@@ -1359,6 +1370,9 @@ impl Bus for Soc {
 impl Soc {
     #[inline(never)]
     fn read32_slow(&mut self, addr: u32) -> u32 {
+        if matches!(addr,0x100c0|0x11100|0x11104) && self.boot396 {
+            return self.sfr_get(addr);
+        }
         match self.region(addr) {
             Region::Xip => {
                 let o = (addr - XIP_BASE) as usize;
@@ -1489,6 +1503,12 @@ impl Soc {
 
     #[inline(never)]
     fn write32_slow(&mut self, addr: u32, value: u32) {
+        if addr==0x11100 && self.boot396 {
+            // GPCNT, 131072 crystal cycles at 24 MHz, LSB = 396 MHz / 6.
+            self.sfr_set(0x11104,131072*66/24);
+            self.sfr_set(addr,(value & !0xc0) | ((value&1)<<7));
+            return;
+        }
         match self.region(addr) {
             Region::Xip | Region::XipFlash => self.log_unknown(addr, 4, true, value), // flash writes go via the ROM
             Region::Ram => self.ram.write32_end(addr - RAM_BASE, value),

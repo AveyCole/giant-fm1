@@ -10,13 +10,14 @@ typedef struct {
 	Q4    gripRot, aimRot;
 	float trigger, squeeze;
 	float stickX, stickY;
-	bool  btnLower, btnUpper;   // A / X and B / Y
+	bool  btnLower, btnUpper, menu;   // A / X and B / Y
 	bool  tracked;              // a real hand (hand tracking), not a controller: then joint[] holds it
 	V3    joint[26];            // XR_EXT_hand_tracking's joints (0 palm, 1 wrist, 2-5 thumb .. 21-25 little), as gripPos
 } HandIn;
 
 typedef struct { float amp, sec; } Haptic;
 
+void world_load_size(void);
 void world_init(const char *dataDir);
 // the play space's offset in the world: world = rigPos + rigRot * stage
 void world_height(float dt, float eyeY, bool pressed);

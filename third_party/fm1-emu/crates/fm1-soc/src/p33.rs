@@ -66,6 +66,11 @@ impl P33 {
     pub const RST_WDT: u8 = 0x04;
     pub const RST_SOFT: u8 = 0x40;
 
+    pub(crate) fn boot_396(&mut self) {
+        // Initial values from the JamesOS physical cold-start fixture.
+        for (i,v) in [(0,0x77),(1,0x60),(2,0x18),(5,0x44),(6,0x0c),(9,0x1e),
+                      (0x11,5),(0x12,1),(0x17,0x20)] { self.regs[i]=v; }
+    }
     /// The watchdog's period for `WDT_CON` bits 0..3, in ms: 1 ms doubling to 512 ms, then 1 s
     /// doubling to 32 s (the SDK's WDT_1MS .. WDT_32S; Felucca: "0xA 1 s .. 0xF 32 s").
     pub fn wdt_ms(con: u8) -> u64 {

@@ -158,7 +158,7 @@ typedef struct {
 static Eye eyes[2];
 static XrViewConfigurationView vcv[2];
 static XrActionSet aset;
-static XrAction aGrip, aAim, aTrig, aSqueeze, aStick, aLower, aUpper, aHeight, aHaptic;
+static XrAction aGrip, aAim, aTrig, aSqueeze, aStick, aLower, aUpper, aHeight, aMenu, aHaptic;
 static XrPath hand[2];
 static XrSpace gripSpace[2], aimSpace[2];
 
@@ -181,7 +181,8 @@ static bool input_init(void) {
 	    !make_action(&aSqueeze, XR_ACTION_TYPE_FLOAT_INPUT, "squeeze", "Squeeze") ||
 	    !make_action(&aStick, XR_ACTION_TYPE_VECTOR2F_INPUT, "stick", "Thumbstick") ||
 	    !make_action(&aLower, XR_ACTION_TYPE_BOOLEAN_INPUT, "lower", "A or X") ||
-	    !make_action(&aHeight, XR_ACTION_TYPE_BOOLEAN_INPUT, "height", "Toggle standing height") ||
+	    !make_action(&aMenu, XR_ACTION_TYPE_BOOLEAN_INPUT, "size_menu", "Instrument size") ||
+        !make_action(&aHeight, XR_ACTION_TYPE_BOOLEAN_INPUT, "height", "Toggle standing height") ||
         !make_action(&aUpper, XR_ACTION_TYPE_BOOLEAN_INPUT, "upper", "B or Y") ||
 	    !make_action(&aHaptic, XR_ACTION_TYPE_VIBRATION_OUTPUT, "haptic", "Haptic")) return false;
 	XrActionSuggestedBinding b[] = {
@@ -191,7 +192,9 @@ static bool input_init(void) {
 		{ aSqueeze, path("/user/hand/left/input/squeeze/value") }, { aSqueeze, path("/user/hand/right/input/squeeze/value") },
 		{ aStick, path("/user/hand/left/input/thumbstick") }, { aStick, path("/user/hand/right/input/thumbstick") },
 		{ aLower, path("/user/hand/left/input/x/click") }, { aLower, path("/user/hand/right/input/a/click") },
-		{ aHeight, path("/user/hand/left/input/thumbstick/click") },
+		{ aMenu, path("/user/hand/left/input/menu/click") },
+        { aHeight, path("/user/hand/left/input/thumbstick/click") },
+        { aHeight, path("/user/hand/right/input/thumbstick/click") },
         { aUpper, path("/user/hand/left/input/y/click") }, { aUpper, path("/user/hand/right/input/b/click") },
 		{ aHaptic, path("/user/hand/left/output/haptic") }, { aHaptic, path("/user/hand/right/output/haptic") },
 	};
@@ -419,7 +422,8 @@ static void read_hands(XrTime t, HandIn out[2], V3 *headP, Q4 *headQ) {
 		XrActionStateVector2f v = { XR_TYPE_ACTION_STATE_VECTOR2F };
 		gi.action = aStick; xrGetActionStateVector2f(sess, &gi, &v); out[h].stickX = v.currentState.x; out[h].stickY = v.currentState.y;
 		XrActionStateBoolean b = { XR_TYPE_ACTION_STATE_BOOLEAN };
-		gi.action = aLower; xrGetActionStateBoolean(sess, &gi, &b); out[h].btnLower = b.currentState;
+		if(!h){gi.action=aMenu; xrGetActionStateBoolean(sess,&gi,&b); out[h].menu=b.isActive&&b.currentState;}
+        gi.action = aLower; xrGetActionStateBoolean(sess, &gi, &b); out[h].btnLower = b.currentState;
 		gi.action = aUpper; xrGetActionStateBoolean(sess, &gi, &b); out[h].btnUpper = b.currentState;
 		// the hand itself, whenever the headset tracks it: it does only when the controllers are set down, and a controller
 		// lying on the floor still reports a pose (so the hand goes first, not the controller)
@@ -452,14 +456,22 @@ static void frame(void) {
 
 	HandIn hands[2]; V3 headP = v3(0, 1.6f, 0); Q4 headQ = qident();
 	read_hands(fs.predictedDisplayTime, hands, &headP, &headQ);
-    XrActionStateGetInfo heightInfo = { XR_TYPE_ACTION_STATE_GET_INFO, NULL, aHeight, hand[0] };
-    XrActionStateBoolean heightClick = { XR_TYPE_ACTION_STATE_BOOLEAN };
-    bool pressed = focused && XR_SUCCEEDED(xrGetActionStateBoolean(sess,&heightInfo,&heightClick))
-        && heightClick.isActive && heightClick.currentState;
-    world_height(dt,headP.y,pressed);
+    static bool heightDown;
+    int stick=-1;
+    for(int h=0;focused && h<2;h++){
+        XrActionStateGetInfo info={XR_TYPE_ACTION_STATE_GET_INFO,NULL,aHeight,hand[h]};
+        XrActionStateBoolean click={XR_TYPE_ACTION_STATE_BOOLEAN};
+        if(XR_SUCCEEDED(xrGetActionStateBoolean(sess,&info,&click)) &&
+           click.isActive && click.currentState) stick=h;
+    }
+    bool heightEdge=stick>=0&&!heightDown;
+    heightDown=stick>=0;
+    world_height(dt,headP.y,heightDown);
+    if(heightEdge) LOG("height toggle stick=%d stageEye=%.3f",stick,headP.y);
 	Haptic hap[2];
 	world_update(dt, hands, headP, headQ, hap);
-	if (focused) for (int h = 0; h < 2; h++) buzz(h, hap[h]);
+	if(heightEdge) hap[stick]=(Haptic){.50f,.065f};
+    if (focused) for (int h = 0; h < 2; h++) buzz(h, hap[h]);
 
 	XrCompositionLayerProjectionView pv[2];
 	XrCompositionLayerProjection layer = { XR_TYPE_COMPOSITION_LAYER_PROJECTION };
@@ -532,6 +544,7 @@ void android_main(struct android_app *app) {
 		web_bind(app->activity->vm, app->activity->clazz);
 		hub_bind(app->activity->vm, app->activity->clazz);
 		world_init(dir);
+        world_load_size();
 	}
 	while (!app->destroyRequested) {
 		int events; struct android_poll_source *src;

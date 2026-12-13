@@ -182,7 +182,7 @@ static bool pulse_grip(int h,bool g,bool fresh,V3 at,Haptic *hp){
   Lane *l=&rack.beat[panel.pat[h]].lane[panel.lane[h]];
   V3 delta=vsub(pulse_local(at),pulse_local(panel.start[h]));
   V3 up=qrot(W.hands[h].gripRot,v3(0,1,0));
-  float turn=vdot(vcross(panel.up[h],up),qrot(pulse_rot(),v3(0,1,0)));
+  float turn=DIAL_SIGN*vdot(vcross(panel.up[h],up),qrot(pulse_rot(),v3(0,1,0)));
   float move=fabsf(delta.x)>fabsf(delta.z)?delta.x:-delta.z;
   int v=clampf(roundf(panel.initial[h]+(fabsf(turn)*.12f>fabsf(move)?-turn*74:move*650)),0,127);
   if(v!=panel.initial[h]||panel.used[h]){

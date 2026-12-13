@@ -1,6 +1,6 @@
 ﻿# Giant FM-1: builds GiantFM1.apk with the Android SDK's own tools (no Gradle).
 # Needs: Android SDK (platform 35, build-tools 35.0.0, NDK, CMake 3.22.1) and JDK 17 for signing.
-param([switch]$Preview, [switch]$Phone, [switch]$ReuseQuestCartridges)   # -Preview: the scripted flat-screen version for the Android emulator (x86-64)
+param([switch]$Preview, [switch]$Phone, [switch]$ReuseQuestCartridges, [string]$HubLibrary)   # -Preview: the scripted flat-screen version for the Android emulator (x86-64)
                                           # -Phone: the flat-screen version for an Android phone (arm64), touch to move
 $ErrorActionPreference = 'Stop'
 $Root  = $PSScriptRoot
@@ -44,6 +44,11 @@ if ($ReuseQuestCartridges) {
             $Libs += $entry.FullName
         }
     } finally { $archive.Dispose() }
+    if ($HubLibrary) {
+        Copy-Item -LiteralPath $HubLibrary -Destination "$Out\apk\lib\$Abi\libcart_fwsc.so" -Force -ErrorAction Stop
+        & "$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe" --strip-unneeded "$Out\apk\lib\$Abi\libcart_fwsc.so"
+        if ($LASTEXITCODE) { throw 'Hub library strip failed' }
+    }
 } else {
     if ($Preview -and $env:GFM_PREVIEW_CARTS) {   # (the preview: x86_64 cartridges built beforehand, e.g. CART_CC=... cartridges/build.sh <dir>)
         foreach ($c in Get-ChildItem "$env:GFM_PREVIEW_CARTS\libcart_*.so") { Copy-Item $c.FullName "$Out\apk\lib\$Abi\" -Force; $Libs += "lib/$Abi/$($c.Name)" }

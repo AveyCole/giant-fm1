@@ -13,7 +13,7 @@ set_target_properties(openxr_loader PROPERTIES IMPORTED_LOCATION
 
 option(PREVIEW "the flat-screen scripted preview, no OpenXR" OFF)
 option(PHONE "the flat-screen version for a phone: touch to look, move and press (built on the preview's main)" OFF)
-set(SRC src/gfx.c src/canvas.c src/world.c src/venues.c src/firmware.c src/fw_open.c src/web.c src/fx.c src/tape.c src/agent_looper.c src/fw_hub.c src/hub.c src/json.c)
+set(SRC src/monocypher/monocypher.c src/gfx.c src/canvas.c src/world.c src/venues.c src/firmware.c src/fw_open.c src/web.c src/fx.c src/tape.c src/agent_looper.c src/fw_hub.c src/hub.c src/json.c)
 if(PREVIEW)
     list(APPEND SRC src/preview_main.c)
 else()

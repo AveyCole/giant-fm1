@@ -85,8 +85,10 @@ impl Machine {
     fn boot(pkg: &[u8], sectors: &[(u32, Vec<u8>)]) -> Result<Machine, String> {
         caught(std::panic::AssertUnwindSafe(|| {
             let stock = fm1_soc::stock_from_package(pkg, None)?;
+            let james = stock.xip.windows(7).any(|w| w.eq_ignore_ascii_case(b"jamesos"));
             let opts = machine::Options { mhz: std::env::var("FM1_MHZ").ok().and_then(|v| v.parse().ok()).unwrap_or(240), jit: std::env::var_os("FM1_NO_JIT").is_none(), lcd_timed: false, sfc: false, ..Default::default() };
             let mut m = machine::Machine::from_stock(stock, &opts);
+            if james { m.soc.boot_clock_396(); }
             let s: Vec<(u32, &[u8])> = sectors.iter().map(|(a, d)| (*a, &d[..])).collect();
             if m.restore_sectors(&s).is_err() { /* (a save of another build: start clean) */ }
             Ok(Machine { m, key_free: [0; 64], key_last: [false; 64] })

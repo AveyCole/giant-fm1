@@ -1,0 +1,42 @@
+Giant FM-1   /   Private jams
+
+Use this build on every device. One player runs the room from inside Giant FM-1.
+Windows is recommended for hosting. Windows and Quest can both join or host.
+Up to eight players, including the host. Keep the game running and the host
+awake. Pausing the host or leaving the room ends the session.
+
+Host
+1. Open the menu with M, Xbox Menu or the left Quest Menu button.
+2. Select Online Jam, then Host Online. Show Password reveals a fresh
+   32-character room password. On Windows press Ctrl+C while it is visible
+   to copy it. Keep the password private. Anyone with it can join.
+3. Share the host's reachable IPv4 address and password privately.
+   Select Hide, Back and close the menu to play. Manage Room reopens it.
+4. End Room disconnects everyone. Hosting again creates a different password.
+
+Join
+1. Open Online Jam and select the IPv4 field. Enter the host's IPv4 address.
+2. Select the password field. Type the password without spaces, use the
+   in-game keypad or paste with Ctrl+V on Windows. FIELD switches input.
+   On Xbox use left/right and A. On Quest point and pull the trigger.
+3. Choose Join Online. Once Live appears, choose Back and close the menu.
+   If it times out, Leave and check the address, password and network.
+
+Networking
+On one network use the host's local IPv4 address. This also works across
+a private network that routes between the players. For direct internet
+play the host needs a reachable IPv4 address. The host's router must
+deliver UDP 39742 to the hosting device and the host firewall must allow
+that traffic. Only the host needs inbound connectivity. Never forward
+the separate two-player LAN discovery port 39741. Carrier-grade NAT or
+double NAT may prevent direct hosting. There is no cloud relay or account.
+
+Each guest sends and receives about 1.1 Mbit/s of stereo PCM plus motion
+and network overhead. Allow at least 10 Mbit/s each way at a full host.
+Use wired Ethernet when possible. Network latency affects live playing.
+The host mixes everyone except the listener. Rooms share instrument audio
+and avatar movement. Each player has independent instruments and tempo.
+No microphone, public listing or shared transport. Use trusted friends only.
+Online traffic uses Monocypher XChaCha20-Poly1305 with a generated shared
+room key. This implementation has not had an independent security audit.
+
