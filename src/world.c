@@ -41,6 +41,7 @@ static Q4 DQ;                                      // the device's tilt
 #define KEY_TOP 0.03f
 #define TIP_R 0.035f        // the mallet head's radius
 #define MALLET_LEN 0.40f
+#include "cart_filter.h"
 
 typedef struct { float x, z, r; } EncPos;
 static const EncPos ENC_POS[ENC_COUNT] = {
@@ -299,7 +300,7 @@ static struct {
 	_Atomic float master;                  // MASTER, 0..1
 	float masterShow;              // seconds left of the MASTER readout on the screen
 	// the audio thread's resampler (a firmware at another rate than the world's 32 kHz)
-	int rsPos; int16_t rsPrev[8]; const Firmware *rsFw;
+	int rsPos; int16_t rsPrev[CART_TAPS*2]; const Firmware *rsFw;
 	V3 prevUp[2]; float twistAcc[2], encY[2], encRoll[2]; int encMode[2];
 	float stickRepeat[2];
 	bool squeezeWas[2], upperWas[2], lowerWas[2];
@@ -623,6 +624,7 @@ static void fw_eject(void) {
 }
 
 void world_init(const char *dataDir) {
+    cart_filter_init();
 	memset(&W, 0, sizeof W);
 	for (int i = 0; i < NBALLS; i++) { W.balls[i].state = BALL_BOWL; W.balls[i].hand = -1; }
 	for (int i = 0; i < NWALKERS; i++) { W.walkers[i].state = WK_TRAY; W.walkers[i].hand = -1; W.walkers[i].dir = 1; }
@@ -2423,11 +2425,13 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 #define WORLD_RATE 32000
 static float masterGain = -1;
 #include "pulse.inc"
+#include "chop.inc"
 // render_audio delivers at most 256 frames. Sum dry sources before looping.
 static void route_board(int16_t *out,int frames){
 	float dry[512];
 	mi_split(out,frames,dry);
 	pulse_audio(out,dry,frames);
+    cut_audio(out,frames);
 	fx_process(out,frames);
 	for(int j=0;j<2*frames;j++){
 		float x=out[j]+dry[j];
@@ -2452,7 +2456,7 @@ static void render_audio(int16_t *out,int frames) {
 	if (rate == WORLD_RATE) f->audio(out, frames);
 	else {
 		// Integer phase keeps the source clock exact across variable AAudio callback sizes.
-		// Four carried stereo frames allow cubic interpolation even when no input is due.
+		// Carry the entire filter history across callback boundaries.
 		int done = 0;
 		while (done < frames) {
 			int n_out = frames - done;
@@ -2460,12 +2464,16 @@ static void render_audio(int16_t *out,int frames) {
 			if (n_out > cap) n_out = cap;
 			int end = W.rsPos + n_out * rate, need = end / WORLD_RATE;
 			memcpy(src, W.rsPrev, sizeof W.rsPrev);
-			if (need) { memset(src+8,0,need*4); f->audio(src+8,need); }
+			if (need) { memset(src+2*CART_TAPS,0,need*4); f->audio(src+2*CART_TAPS,need); }
 			for (int i = 0; i < n_out; i++) {
 				int phase = W.rsPos + i * rate, j = phase / WORLD_RATE;
-				float a = (phase % WORLD_RATE) / (float)WORLD_RATE;
+				if(rate==44100){
+                    cart_filter_frame(src+2*j,phase%WORLD_RATE,out+2*(done+i));
+                    continue;
+                }
+                float a = (phase % WORLD_RATE) / (float)WORLD_RATE;
 				for (int ch = 0; ch < 2; ch++) {
-					const int16_t *x = src + j * 2 + ch;
+					const int16_t *x = src + (CART_TAPS-4+j) * 2 + ch;
 					float b = x[2], c = x[4], m = 0.5f * (c - x[0]), n = 0.5f * (x[6] - b);
 					float y = b + a * (m + a * (3*(c-b) - 2*m - n + a*(2*(b-c) + m + n)));
 					out[(done+i)*2+ch] = (int16_t)clampf(y, -32768, 32767);
@@ -4336,7 +4344,7 @@ static void room_stop_toggle(void){
     rack.run=false;panel.record=false;edited=true;
     for(int i=0;i<8;i++)atomic_store(manual+i,0);
     publish_beat();
-    agent_stop_all();
+    agent_stop_all();cutStop=true;
     tape_cmd(TAPE_CMD_STOP);
     toys_home();
     W.ndrop=0;
@@ -4406,7 +4414,8 @@ static void ball_objects(Ball *b,float r){
 	ball_box(b,r,in_w(IN_BED,BED_PANEL_C),qmul(IN.q[IN_BED],bed_panel_q()),v3(1.08f,.05f,.25f));
 	ball_box(b,r,loop_at(v3(0,.36f,-.032f)),loop_rot(),v3(.955f,.31f,.062f));
     ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
-	ball_box(b,r,pulse_world(v3(0,-.036f,0)),pulse_rot(),v3(1.16f,.134f,.62f));
+	ball_box(b,r,in_w(IN_CUT,v3(0,.862f,0)),IN.q[IN_CUT],v3(1.24f,.11f,.70f));
+    ball_box(b,r,pulse_world(v3(0,-.036f,0)),pulse_rot(),v3(1.16f,.134f,.62f));
 	ball_box(b,r,PB.topC,PB.tq,v3(PB_W,.035f,PB_D));
 	ball_box(b,r,vadd(pb_amp_pos(),v3(0,.20f,0)),PB.yq,v3(.46f,.4f,.26f));
 	for(int p=0;p<FX_PEDALS;p++)ball_box(b,r,PB.ped[p].p,PB.ped[p].q,v3(PED_W,PED_H,PED_D));

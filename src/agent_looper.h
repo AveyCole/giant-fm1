@@ -13,6 +13,8 @@ typedef struct {
     bool autoDub,link,click;
     int wave[AL_POINTS];
 } LoopView;
+bool agent_snapshot(int bank);
+int agent_render_snapshot(int16_t **pcm);
 void agent_stop_all(void);
 void agent_init(void);
 void agent_bpm(int bpm);

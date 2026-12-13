@@ -15,7 +15,8 @@ struct UserHit {
     char name[256],path[600];
 };
 static UserHit userHits[224];
-static int availableHits,totalHits;
+static std::atomic<int> availableHits;
+static int totalHits;
 static unsigned wav16(const unsigned char *p){return p[0]+256u*p[1];}
 static unsigned wav32(const unsigned char *p){return wav16(p)+(wav16(p+2)<<16);}
 static float wav_value(const unsigned char *p,const UserHit &s){
@@ -148,8 +149,8 @@ extern "C" void mi_samples(const char *dir){
         }
         free(entries[i]);
     }
-    free(entries);totalHits=availableHits;
-    if(availableHits){
+    free(entries);totalHits=192; // Reserve the last 32 slots for missing file identities.
+    {
         reading.store(true);
         if(pthread_create(&reader,nullptr,read_ahead,nullptr))reading.store(false);
     }
@@ -161,8 +162,29 @@ extern "C" const char *mi_sample_name(int slot){
 }
 // Called only during pattern restore. Missing files keep their identities.
 extern "C" int mi_restore_sample(const char *name){
+    if(!*name)return -1;
     for(int i=0;i<totalHits;i++)if(!strcmp(name,userHits[i].name))return i;
     if(totalHits>=224||!*name||strlen(name)>255)return -1;
     strcpy(userHits[totalHits].name,name);
     return totalHits++;
+}
+
+// One background producer prepares the resident attack. The control thread
+// publishes the immutable slot only after the file and attack are complete.
+static UserHit staged;
+extern "C" bool mi_prepare_hit(const char *path,const char *name){
+    if(!reading.load()||availableHits.load()>=192||staged.pcm)return false;
+    FILE *f=fopen(path,"rb");if(!f)return false;
+    load_hit(f,staged);fclose(f);
+    if(!staged.count){free(staged.pcm);staged={};return false;}
+    snprintf(staged.name,sizeof staged.name,"%s",name);
+    snprintf(staged.path,sizeof staged.path,"%s",path);
+    return true;
+}
+extern "C" int mi_commit_hit(void){
+    int slot=availableHits.load();
+    if(!staged.count||slot>=192)return -1;
+    userHits[slot]=staged;staged={};
+    availableHits.store(slot+1);
+    return slot;
 }

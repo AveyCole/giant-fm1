@@ -67,6 +67,14 @@ static void pulse_notice(const char *msg){
  snprintf(panel.notice,sizeof panel.notice,"%s",msg);
  panel.noticeTime=1.2f;
 }
+static int selected_pulse_track(void){return panel.track;}
+static void assign_loop(int pattern,int track,int slot){
+ Lane *l=&rack.beat[pattern].lane[track];
+ l->machine=8+slot;l->p[0]=64;l->p[1]=127;
+ if(pattern==rack.pattern&&panel.track==track)wavPage=slot/4;
+ edited=true;
+ pulse_notice("LOOP LOADED");
+}
 static void pulse_clear(int h){
  Beat *b=&rack.beat[panel.pat[h]];
  if(panel.clearTime[h]>=1.2f){

@@ -52,6 +52,14 @@ Pulse uses eight independent Mutable Instruments Plaits voices. Grab either fron
 
 Pinch or grip a colored plug on the front of the board to pull it out to DRY. Pinch it again to reconnect FX. Meridian, Loom, Swarm, FM-1 and Pulse are independent. Dry sound still reaches Agent Looper and tape. Swarm samples the pre-pedal FM-1, Meridian and Loom mix and its own cable routes the grains. Existing echo and reverb tails can ring out. Connections start in FX on launch.
 
+## Splice table and Agent Looper transfers
+
+Select a Pulse track on the middle row. Finish recording or overdubbing in Agent Looper, then press **PULSE 1–8** beside bank A or B. This copies all completed layers between the trim handles to a unique stereo WAV in the Pulse folder and assigns it to the selected pattern and track at its original pitch with full decay. Existing steps and parameter locks stay in place. The looper continues independently, so stop the bank to hear Pulse alone.
+
+At the **SPLICE** table, press **LOAD A** or **LOAD B** to take a copy. Grab the orange rotary cutter at the back right, press its wheel onto the waveform, and lift before making another cut. Release to return it to its holder. For a shortcut in **CUT**, position the orange line and pinch or pull the trigger to split a waveform tile. Each tile expands to an equal width, irrespective of duration. Make up to 16 slices, each at least 20 ms. In **MOVE**, tap to audition, or hold and lift a tile, then drop it on another slot to reorder. **LOOP** repeats the sequence and **STOP** silences the preview. **UNDO** reverses the last edit and **RESET** restores the original take. Move or rotate the table using the two handles below the front edge.
+
+**SEND 1** exports the highlighted tile. **SEND ALL** exports the arrangement in order. Both save a WAV and assign it to the indicated Pulse track. Exports remain available in the browser. The working board and looper banks are temporary, so export before leaving the app or loading another bank.
+
 ## Agent Looper on Quest
 
 The panel over the pedals captures the stereo instrument mix **after effects and before tape playback**. Touch its pads with a finger or mallet, or point and pull the trigger. Turn on CLICK for a monitor-only beat during recording. The tempo buttons also change the toy tempo.

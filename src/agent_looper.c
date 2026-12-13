@@ -58,7 +58,7 @@ void agent_init(void){
 }
 void agent_bpm(int bpm){tempo=bpm<40?40:bpm>240?240:bpm;}
 static bool queue(int i,int action,int start,int end){
-    if(i<0||i>1||!bank[i].pcm||action<0||action>AL_CLICK+1)return false;
+    if(i<0||i>1||!bank[i].pcm||action<0||action>AL_CLICK+2)return false;
     unsigned w=atomic_load_explicit(&wr,memory_order_relaxed);
     if(w-atomic_load_explicit(&rd,memory_order_acquire)>=32)return false;
     actions[w&31]=(Action){i*32+action,start,end};
@@ -68,12 +68,64 @@ bool agent_cmd(int i,int action){return action<=AL_CLICK&&queue(i,action,0,0);}
 bool agent_trim(int i,int start,int end){
     return start>=0&&end<=CAP&&end-start>=AL_RATE/20&&queue(i,AL_CLICK+1,start,end);
 }
+// The mixer publishes immutable layer ranges. Only a new take can overwrite PCM.
+static atomic_int pinned=-1;
+static Bank frozen;
+static atomic_int exportState;
+enum { EXPORT_IDLE, EXPORT_REQUEST, EXPORT_READY, EXPORT_INVALID };
+bool agent_snapshot(int i){
+    int idle=EXPORT_IDLE;
+    if(!atomic_compare_exchange_strong(&exportState,&idle,EXPORT_REQUEST))return false;
+    if(queue(i,AL_CLICK+2,0,0))return true;
+    exportState=EXPORT_IDLE;
+    return false;
+}
+static void freeze_loop(int i){
+    Bank *b=&bank[i];
+    if(!b->count||b->recording||b->wait){exportState=EXPORT_INVALID;return;}
+    pinned=i;
+    frozen.pcm=b->pcm;frozen.count=b->count;frozen.start=b->start;frozen.end=b->end;
+    memcpy(frozen.lo,b->lo,sizeof b->lo);
+    memcpy(frozen.hi,b->hi,sizeof b->hi);
+    exportState=EXPORT_READY;
+}
+// One consumer on the file worker. Zero means the mixer has not responded yet.
+int agent_render_snapshot(int16_t **pcm){
+    int state=atomic_load(&exportState);
+    if(state==EXPORT_REQUEST)return 0;
+    if(state!=EXPORT_READY){exportState=EXPORT_IDLE;return -1;}
+    int n=frozen.end-frozen.start;
+    int16_t *dst=malloc(2*n*sizeof *dst);
+    if(dst){
+        int peak=32767;
+        for(int j=0;j<n;j++)for(int c=0;c<2;c++){
+            int pos=j+frozen.start,sum=0;
+            for(int l=0;l<frozen.count;l++)
+                if(pos>=frozen.lo[l]&&pos<frozen.hi[l])sum+=frozen.pcm[2*(l*CAP+pos)+c];
+            if(abs(sum)>peak)peak=abs(sum);
+        }
+        float gain=32000.f/peak;
+        for(int j=0;j<n;j++){
+            int pos=j+frozen.start;
+            float edge=fminf(1.f,fminf(j,n-1-j)/FADE);
+            for(int c=0;c<2;c++){
+                int sum=0;
+                for(int l=0;l<frozen.count;l++)
+                    if(pos>=frozen.lo[l]&&pos<frozen.hi[l])sum+=frozen.pcm[2*(l*CAP+pos)+c];
+                dst[2*j+c]=sample16(sum*gain*edge);
+            }
+        }
+    }
+    pinned=-1;exportState=EXPORT_IDLE;
+    *pcm=dst;
+    return dst?n:-2;
+}
 static void fade(Bank *b){
     b->transition=FADE;
     memcpy(b->tail,b->last,sizeof b->last);
 }
 static void begin(Bank *b){
-    if(b->count>=AL_LAYERS)return;
+    if(b->count>=AL_LAYERS||atomic_load(&pinned)==b-bank)return;
     b->recording=true;b->playing=b->count!=0;
     b->target=b->count?b->end-b->start:b->bars?(int)llround(240.*AL_RATE*b->bars/atomic_load(&tempo)):CAP;
     b->written=0;b->span=(!b->count&&!b->bars)?4096:b->count?b->length:b->target;
@@ -181,7 +233,8 @@ void agent_process(int16_t *io,int n){
     unsigned r=atomic_load_explicit(&rd,memory_order_relaxed),w=atomic_load_explicit(&wr,memory_order_acquire);
     for(;r!=w;r++){
         Action a=actions[r&31];int i=a.cmd/32;
-        if(a.cmd%32==AL_CLICK+1){
+        if(a.cmd%32==AL_CLICK+2)freeze_loop(i);
+        else if(a.cmd%32==AL_CLICK+1){
             Bank *b=&bank[i];
             if(b->count&&!b->recording&&!b->wait&&a.end<=b->length){
                 fade(b);b->start=a.start;b->end=a.end;

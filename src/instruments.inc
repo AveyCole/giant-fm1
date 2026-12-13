@@ -4,7 +4,7 @@
 //   THE SWARM a cloud that listens to the room: reach in and its grains follow your hand; a fist holds it (Clouds)
 #include "mi.h"
 
-enum { IN_BED, IN_LOOM, IN_SWARM, IN_DRUM, IN_N };
+enum { IN_BED, IN_LOOM, IN_SWARM, IN_DRUM, IN_CUT, IN_N };
 static struct {
 	V3 pos[IN_N]; Q4 q[IN_N]; float yaw[IN_N];
 	// the bed
@@ -76,7 +76,7 @@ static void rect_of(V3 p, Q4 q, float x0, float x1, float z0, float z1, float r[
 }
 static bool rect_hit(const float a[4], const float b[4]) { return a[1] > b[0] && a[0] < b[1] && a[3] > b[2] && a[2] < b[3]; }
 static const float IN_FOOT[IN_N][4] = {   // x0 x1 z0 z1 (with room to stand at it, toward +z)
-	{ -0.60f, 0.60f, -0.34f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f }, {-.63f,.63f,-.43f,.91f} };
+	{ -0.60f, 0.60f, -0.34f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f }, {-.63f,.63f,-.43f,.91f}, {-.65f,.65f,-.39f,.94f} };
 static int in_hits(int k, V3 p, float yaw, V3 stand, int stop, const bool *placed) {
 	Q4 q = qaxis(v3(0, 1, 0), yaw);
 	float me[4], o[4];
@@ -121,7 +121,9 @@ static void stand_set(int k,V3 p){
 }
 static void pulse_reset(void);
 static int stand_target(V3 point){
-	V3 drum=in_l(IN_DRUM,point);
+	V3 cut=in_l(IN_CUT,point);
+    if(fabsf(fabsf(cut.x)-.35f)<.12f&&fabsf(cut.y-.763f)<.052f&&fabsf(cut.z-.325f)<.06f)return IN_CUT;
+    V3 drum=in_l(IN_DRUM,point);
 	if(fabsf(fabsf(drum.x)-.35f)<.119f&&fabsf(drum.y-.786f)<.05f&&fabsf(drum.z-.30f)<.064f)return IN_DRUM;
 	V3 l=in_l(IN_SWARM,point);
 	float r=hypotf(l.x,l.z);
@@ -140,7 +142,8 @@ static int stand_target(V3 point){
 }
 static V3 footprint(int k){
 	if(k==MOVE_BOARD)return v3(PB_W/2+.59f,.76f,.49f);
-	if(k==IN_DRUM)return v3(.625f,.72f,.42f);
+	if(k==IN_CUT)return v3(.65f,.50f,.39f);
+    if(k==IN_DRUM)return v3(.625f,.72f,.42f);
 	if(k==IN_BED)return v3(.595f,.58f,.335f);
 	if(k==IN_LOOM)return v3(.675f,.91f,.26f);
 	return v3(.38f,.86f,.38f);
@@ -174,16 +177,16 @@ static bool stand_fits(int k,V3 p){
 }
 static void in_place(void) {
     mixHeld[0]=mixHeld[1]=-1;
-	pulse_reset();standMove.hand=-1; patchHand[0]=patchHand[1]=-1;
+	boardCut.hand=-1;cutStop=true;pulse_reset();standMove.hand=-1; patchHand[0]=patchHand[1]=-1;
 	for(int h=0;h<2;h++) IN.hover[h]=IN.nearThread[h]=IN.grabT[h]=IN.grab[h]=-1;
 	memset(IN.headPrevOk,0,sizeof IN.headPrevOk);
 	memset(IN.bedTouch,-1,sizeof IN.bedTouch); memset(IN.bedGap,0,sizeof IN.bedGap);
 	memset(IN.ballSeen,0,sizeof IN.ballSeen);
 	for(int i=0;i<25;i++) if(IN.keyDown[i]) {mi_bed_off(i);IN.keyDown[i]=0;}
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
-	static const float HOME[IN_N][2] = { { -2.4f, 1.72f }, { 2.24f, 2.20f }, { 0.0f, 2.70f }, { -1.34f,3.04f } };
+	static const float HOME[IN_N][2] = { { -2.4f, 1.72f }, { 2.24f, 2.20f }, { 0.0f, 2.70f }, { -1.34f,3.04f }, {1.43f,3.36f} };
 	static const float TURN[5] = { 0, 0.45f, -0.45f, 0.9f, -0.9f };
-	static const int ORDER[IN_N] = { IN_LOOM, IN_BED, IN_SWARM, IN_DRUM };
+	static const int ORDER[IN_N] = { IN_LOOM, IN_BED, IN_SWARM, IN_DRUM, IN_CUT };
 	bool done[IN_N] = { false };
 	for (int oi = 0; oi < IN_N; oi++) {
 		int k = ORDER[oi];
@@ -209,11 +212,11 @@ static void in_place(void) {
 			if(in_hits(k,stable,yaw,stand,1,done)==0){bp=stable;by=yaw;bestHits=0;}
 		}
 		IN.pos[k] = bp; IN.yaw[k] = by; IN.q[k] = qaxis(v3(0, 1, 0), by); done[k] = true;
-		LOGI("%s: at (%.2f, %.2f) facing %.0f deg, %d in the way", k == IN_BED ? "meridian" : k == IN_LOOM ? "loom" : k==IN_DRUM?"pulse":"swarm", bp.x, bp.z, by * 57.29578f, bestHits);
+		LOGI("%s: at (%.2f, %.2f) facing %.0f deg, %d in the way", k == IN_BED ? "meridian" : k == IN_LOOM ? "loom" : k==IN_DRUM?"pulse":k==IN_CUT?"chop":"swarm", bp.x, bp.z, by * 57.29578f, bestHits);
 	}
 	// A scoring pass can find no zero-penalty candidate in a tight room.
     // Repair those placements using physical clearance, without reserving aisles.
-    for(int k=IN_DRUM;k>=0;k--){
+    for(int k=IN_N-1;k>=0;k--){
         V3 origin=stand_pos(k);float initial=stand_yaw(k);
         if(stand_fits(k,origin))continue;
         bool found=false;
@@ -359,9 +362,10 @@ static void in_points_keep(void) {
 static bool in_gripping(const HandIn *H) { return H->squeeze > .56f || H->trigger > .68f; }
 static V3 in_grip_at(const HandIn *H) { return finger(H); }
 #include "pulse_panel.inc"
+#include "chop_panel.inc"
 #include "mix_panel.inc"
 static void pulse_reset(void){panel.held[0]=panel.held[1]=-1;}
-static bool in_busy(int h) { return mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
+static bool in_busy(int h) { return boardCut.hand==h || mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
 
 
 // A single contact owns one key. The raised key wins in the overlap,
@@ -645,7 +649,8 @@ static void in_grab_update(float dt,Haptic *out){
 		bool g=allowed && (IN.pressed[h]?(H->squeeze>.35f || H->trigger>.4f):in_gripping(H));
 		bool fresh=g&&!IN.pressed[h];
 		IN.pressed[h]=g;
-		if(mix_grip(h,g,fresh,at))continue;
+		if(chop_grip(h,g,fresh,at,out+h))continue;
+        if(mix_grip(h,g,fresh,at))continue;
         if(pulse_grip(h,g,fresh,at,out+h))continue;
 		if(!g)patchHand[h]=-1;
 		int plug=patch_target(at);
@@ -715,7 +720,7 @@ static bool in_near(int h){
 	if(!IN.placed)return false;
 	V3 at=finger(&W.hands[h]);
 	V3 l=in_l(IN_LOOM,at);
-	return mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
+	return chop_near(at)||mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
 }
 
 static void in_update(float dt, Haptic *out) {
@@ -874,7 +879,7 @@ static void draw_grips(void){
 		Col tint=hexcol(active?(standMove.valid?0x70e0b9:0xf28b55):near?0xffd7a0:0xb4a48c,1);
 		Q4 q=stand_rot(k);V3 p=stand_pos(k);
 		for(int side=-1;side<=1;side+=2){
-			V3 l=k==IN_BED?v3(side*.33f,.724f,.223f):k==IN_LOOM?v3(side*LOOM_POST,.69f,0):k==IN_DRUM?v3(side*.35f,.786f,.30f):v3(side*.35f,.365f,.185f);
+			V3 l=k==IN_BED?v3(side*.33f,.724f,.223f):k==IN_LOOM?v3(side*LOOM_POST,.69f,0):k==IN_CUT?v3(side*.35f,.763f,.325f):k==IN_DRUM?v3(side*.35f,.786f,.30f):v3(side*.35f,.365f,.185f);
 			V3 size=k==IN_LOOM?v3(.071f,.13f,.093f):v3(.21f,.033f,.045f);
 			boxq(vadd(p,qrot(q,l)),q,size,tint,active||near?.7f:.15f);
 			if(k!=IN_LOOM)for(int j=-1;j<=1;j+=2)
@@ -934,7 +939,7 @@ static void draw_patch(void){
 #include "pulse_draw.inc"
 static void in_draw(void) {
 	if (!IN.placed) return;
-	mix_draw();pulse_draw();
+	mix_draw();pulse_draw();chop_draw();
 	draw_grips();
 	draw_patch();
 	draw_bed();

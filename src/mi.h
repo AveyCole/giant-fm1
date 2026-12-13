@@ -8,6 +8,8 @@
 extern "C" {
 #endif
 
+bool mi_prepare_hit(const char *path,const char *name);
+int mi_commit_hit(void);
 void mi_samples(const char *dir);
 int mi_sample_count(void);
 const char *mi_sample_name(int slot);

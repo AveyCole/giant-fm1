@@ -148,7 +148,7 @@ static void move_checks(void){
 	h->trigger=0;tick();assert(W.rigPos.x-origin.x<-.8f);
 	h->gripRot=qaxis(v3(0,0,1),M_PI);
 	for(int i=0;i<22;i++)tick();
-	V3 pt=vadd(PM.c,qrot(PM.q,v3(-2*(PM_BW+.006f),0,0)));
+	V3 pt=vadd(PM.c,qrot(PM.q,v3((PM_TURNL-(PM_N-1)*.5f)*(PM_BW+.006f),0,0)));
 	hands[1]=*h;hands[1].gripRot=qident();hands[1].joint[10]=vsub(pt,W.rigPos);
 	float old=W.rigYaw;tick();assert(fabsf(W.rigYaw-old)>.5f);
 	memset(hands,0,sizeof hands);tick();recentre(head,qident());
@@ -342,7 +342,7 @@ static void equipment_checks(void){
 		}
 		printf("Stand %d fit %d at %.2f %.2f heading %.2f\n",k,stand_fits(k,orig),orig.x,orig.z,stand_yaw(k));fflush(stdout);
         assert(stand_fits(k,vadd(orig,offset)));
-		V3 grip=k==0?v3(.33f,.724f,.223f):k==1?v3(.56f,.69f,0):k==IN_DRUM?v3(.35f,.786f,.30f):v3(.35f,.365f,.185f);
+		V3 grip=k==0?v3(.33f,.724f,.223f):k==1?v3(.56f,.69f,0):k==IN_CUT?v3(.35f,.763f,.325f):k==IN_DRUM?v3(.35f,.786f,.30f):v3(.35f,.365f,.185f);
 		V3 pt=vadd(orig,qrot(stand_rot(k),grip));
 		reach(pt,0,1);reach(pt,1,1);assert(standMove.hand==0&&standMove.kind==k);
 		for(int j=0;j<14;j++)reach(vadd(pt,offset),1,1);
@@ -351,7 +351,7 @@ static void equipment_checks(void){
 	}
 	for(int k=0;k<MOVE_COUNT;k++){
         float yaw=stand_yaw(k);V3 startP=stand_pos(k),target=startP;
-        V3 local=k==IN_DRUM?v3(.35f,.786f,.30f):k==IN_LOOM?v3(.56f,.69f,0):k==IN_BED?v3(.33f,.724f,.223f):k==IN_SWARM?v3(.13f,.05f,0):v3(.35f,.365f,.185f);
+        V3 local=k==IN_CUT?v3(.35f,.763f,.325f):k==IN_DRUM?v3(.35f,.786f,.30f):k==IN_LOOM?v3(.56f,.69f,0):k==IN_BED?v3(.33f,.724f,.223f):k==IN_SWARM?v3(.13f,.05f,0):v3(.35f,.365f,.185f);
         V3 pt=vadd(startP,qrot(stand_rot(k),local));
         bool valid=false;float angle=.34f;
         for(int j=0;j<96&&!valid;j++){
@@ -466,6 +466,59 @@ static void stress(void){
 	}
 	printf("Mixed instruments peak %d\n",peak);assert(peak>0&&peak<=16384);
 }
+static void chop_checks(void){
+    int16_t raw[512];
+    for(int i=0;i<2;i++){
+        assert(agent_cmd(i,AL_REC));
+        for(int k=0;k<200;k++){
+            for(int j=0;j<256;j++){
+                float t=(k*256+j)/32000.f;
+                raw[2*j]=17000*sinf(6.283185f*220*t)*expf(-8*fmodf(t,.2f));
+                raw[2*j+1]=-raw[2*j];
+            }
+            agent_process(raw,256);
+        }
+        agent_cmd(i,AL_REC);agent_process(raw,256);
+        agent_trim(i,1600,49600);agent_process(raw,256);
+        panel.track=4+i;transfer_clip(i,false,false,true);agent_process(raw,256);
+        for(int j=0;j<2000&&sendLoop.state;j++){usleep(1000);poll_loop_send(.001f);}
+        assert(mi_has_sample(rack.beat[0].lane[4+i].machine-8));
+        chop_button(i);agent_process(raw,256);
+        for(int j=0;j<2000&&sendLoop.state;j++){usleep(1000);poll_loop_send(.001f);}
+        assert(boardCut.frames==48000&&boardCut.bank==i);
+        agent_cmd(i,AL_CLEAR);agent_process(raw,256);
+    }
+    Haptic toolBuzz={0};V3 grip=in_w(IN_CUT,toolHome);
+    assert(chop_grip(0,true,true,grip,&toolBuzz));
+    V3 contact=in_w(IN_CUT,v3(0,1.05f,0));
+    for(int k=0;k<5;k++)assert(chop_grip(0,true,false,contact,&toolBuzz));
+    assert(boardCut.list.count==2&&boardCut.list.part[0].b==24000);
+    chop_grip(0,false,false,contact,&toolBuzz);assert(boardCut.hand==-1);
+    assert(cut_split(0,.5f));assert(cut_split(2,.5f));
+    chop_button(3);Haptic hp={0};W.hands[0].valid=true;
+    V3 p=in_w(IN_CUT,v3(-.4f,.94f,0)),q=in_w(IN_CUT,v3(.4f,.94f,0));
+    assert(chop_grip(0,true,true,p,&hp));
+    assert(chop_grip(0,true,false,q,&hp));assert(chop_grip(0,false,false,q,&hp));
+    assert(boardCut.list.part[3].a==0);
+    chop_button(4);assert(boardCut.list.part[0].a==0);
+    cut_move(2);chop_button(6);memset(raw,0,sizeof raw);cut_audio(raw,256);
+    assert(audition.head==12256&&raw[400]!=0);
+    chop_button(7);cut_audio(raw,256);assert(audition.head==-1);
+    for(int key=8;key<=9;key++){
+        int prev=mi_sample_count();chop_button(key);
+        for(int j=0;j<2000&&sendLoop.state;j++){usleep(1000);poll_loop_send(.001f);}
+        assert(mi_sample_count()==prev+1);
+        assert(rack.beat[0].lane[5].machine==8+prev);
+    }
+    V3 eye=in_w(IN_CUT,v3(0,1.86f,.72f));
+    Q4 view=qmul(IN.q[IN_CUT],qaxis(v3(1,0,0),-.927f));
+    glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    gfx_begin_eye(mfrustum(-.62,.62,-.3875,.3875,.025,65),mview(eye,view),eye);
+    room_draw();chop_draw();draw_grips();
+    static unsigned char pix[800*500*4];glReadPixels(0,0,800,500,GL_RGBA,GL_UNSIGNED_BYTE,pix);
+    FILE *proof=fopen("/data/local/tmp/splice/check.rgba","wb");if(proof){fwrite(pix,sizeof pix,1,proof);fclose(proof);}
+    puts("Bank A/B, trim, load, split, lift, reorder, undo, loop, stop and both Pulse exports passed");
+}
 int main(){
  setbuf(stdout,NULL);
  EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);eglInitialize(d,0,0);
@@ -478,6 +531,7 @@ int main(){
  glViewport(0,0,800,500);gfx_set_encode(1);world_init("/data/local/tmp/gfm_scene");
 
  tick();
+ if(getenv("SPLICE_TEST")){chop_checks();return 0;}
 	mi_route(3,0);
 	int16_t check[256];float dry[256];
 	int prev=8000;
@@ -524,7 +578,7 @@ int main(){
  stress();
  pulse_checks();
  for(int e=0;e<6;e++){
-	room_set_env(e);tick();tube_checks();assert(!stand_overlap(IN_DRUM,IN.pos[IN_DRUM],IN_BED));
+	room_set_env(e);tick();assert(stand_fits(IN_CUT,IN.pos[IN_CUT]));tube_checks();assert(!stand_overlap(IN_DRUM,IN.pos[IN_DRUM],IN_BED));
 	for(int j=0;j<64;j++){
 		V3 at=v3(0,1.6f,0);
 		for(int t=0;t<260;t++){

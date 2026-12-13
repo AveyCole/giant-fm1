@@ -1,5 +1,6 @@
 // Sloped transport bridge over the effect rack. Drawing, touch and ray
 // selection share one pixel layout in the plane of the front panel.
+#include "loop_send.inc"
 #define LOOP_W 1024
 #define LOOP_H 416
 static struct {
@@ -59,6 +60,7 @@ static int loop_pick(V3 p){
         if(x>=844)return 32+AL_LINK;
     }
     int b=y>=244;
+    if(x>=885&&y>=105+b*168&&y<164+b*168)return 66+b;
     float yy=y-170-b*168;
     if(yy<0||yy>64)return -1;
     int k=(int)((x-12)/111);
@@ -66,8 +68,11 @@ static int loop_pick(V3 p){
 }
 static void loop_press(int id,Haptic *hp){
     int i=id/32,k=id%32;
-    if(id<0||id>65)return;
-    if(id>=64){
+    if(id<0||id>67)return;
+    if(id>=66){
+        if(edit.hand>=0)send_message("RELEASE TRIM FIRST");
+        else transfer_clip(id-66,false,false,true);
+    }else if(id>=64){
         dial_turn(SET_TEMPO,id==64?-1:1,hp);agent_bpm(W.set[SET_TEMPO]);
     }else{
         if(W.clock-bridge.last[i]<.145)return;
@@ -98,6 +103,7 @@ static void loop_pad(Canvas *c,int x,int y,int w,const char *text,int id,bool ac
     cv_text(c,text,x+w/2,y+(scale==2?13:20),scale,rgb(active?0x151b1c:0xf3eee0),1);
 }
 static void loop_face(float dt){
+    poll_loop_send(dt);
     for(int i=0;i<2;i++)bridge.confirm[i]-=dt;
     bridge.flashT-=dt;
     agent_bpm(W.set[SET_TEMPO]);
@@ -108,7 +114,7 @@ static void loop_face(float dt){
     cv_clear(&c,rgb(0x1c2429));
     LoopView v[2];agent_view(0,v);agent_view(1,v+1);
     cv_text(&c,"AGENT LOOPER",18,9,3,rgb(0xe5deca),0);
-    cv_text(&c,"DUAL BANK    /    STEREO    /    4-4",20,53,1,rgb(0x95aaad),0);
+    cv_text(&c,sendLoop.timer>0?sendLoop.notice:"DUAL BANK    /    STEREO    /    4-4",20,53,1,rgb(0x95aaad),0);
     char msg[64];
     snprintf(msg,sizeof msg,"%d",W.set[SET_TEMPO]);
     cv_text(&c,msg,432,6,3,rgb(0xf4e4c8),1);
@@ -152,9 +158,10 @@ static void loop_face(float dt){
                 cv_text(&c,j?"E":"S",xx,yy+3,2,rgb(0x151b1c),1);
             }
         }
-        snprintf(msg,sizeof msg,"%5.2fs",(end-start)/(double)AL_RATE);
-        cv_text(&c,msg,993,y+10,2,rgb(0xe4e9e4),2);
-        snprintf(msg,sizeof msg,"%d%%",10*b->level);cv_text(&c,msg,993,y+44,2,rgb(tint),2);
+        snprintf(msg,sizeof msg,"%.2fs  %d%%",(end-start)/(double)AL_RATE,10*b->level);
+        cv_text(&c,msg,947,y+2,1,rgb(0xe4e9e4),1);
+        snprintf(msg,sizeof msg,"PULSE %d",selected_pulse_track()+1);
+        loop_pad(&c,885,y+23,127,msg,66+i,b->layers&&!rec&&b->state!=AL_WAIT,tint);
         char bars[12]="FREE";
         if(b->bars)snprintf(bars,sizeof bars,"%d BAR",b->bars);
         const char *labels[]={b->state==AL_RECORDING?"END":"REC",b->state==AL_DUBBING?"END":"DUB",
