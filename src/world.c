@@ -226,6 +226,9 @@ static void place_pc(void); static void pc_init(void); static void pc_update(flo
 static void place_board(void); static void pb_init(void); static bool pb_carrying(int h); static bool pb_grab(int h, Haptic *hap);
 static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW); static void pb_carry_update(int h); static void pb_put_down(int h);
 static void pb_hand_lost(int h); static void pb_update(float dt); static void draw_pedalboard(void); static void pb_save(void);
+static int patch_ray(V3 o,V3 d,float *best);
+static void patch_action(int h,int plug,Haptic *hap);
+static bool patchFresh[2];
 static void pb_laser(V3 o, V3 d, float *best, int *kind, int *idx); static int pb_hover(int h);
 static void pc_laser(V3 o, V3 d, float *best, int *kind, int *idx, int h);
 static void pc_input(int h, float dt, Haptic *hap);
@@ -240,7 +243,7 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS, LZ_ROOM_STOP, LZ_PEDAL };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS, LZ_ROOM_STOP, LZ_PEDAL, LZ_PATCH };
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
@@ -1239,6 +1242,8 @@ static void laser_update(int h, Haptic *hap) {
         float stopT=ray_box(o,d,stop_pos(),hub_q(),vmul(v3(.205f,.068f,.038f),shelfScale));
         if(stopT>=0 && stopT<best){best=stopT;kind=LZ_ROOM_STOP;idx=0;}
 		pb_laser(o, d, &best, &kind, &idx);
+        int jack=patch_ray(o,d,&best);
+        if(jack>=0){kind=LZ_PATCH;idx=jack;}
 		{   // the hub screen
 			V3 c = hub_c(); Q4 q = hub_q(); V3 n = qrot(q, v3(0, 0, 1));
 			float dn = vdot(d, n);
@@ -1869,6 +1874,7 @@ static void hub_hand(int h, float dt, Haptic *hap) {
 // moving with real hands (no sticks): an empty hand pointing at the floor, pinched and held, shows where; let go to go there
 static bool in_busy(int h); static bool in_near(int h); static void in_init(void); static void in_place(void);
 static bool stand_held(int h);
+static bool in_grabbed(int h);
 static bool trim_input(int h);
 static bool trimming[2];
 static void in_grab_update(float dt,Haptic *out); static void in_update(float dt, Haptic *out); static void in_draw(void);   // (Meridian, the Loom, the Swarm: instruments.inc)
@@ -1913,7 +1919,7 @@ static void tele_update(float dt){
 		V3 palm=qrot(H->gripRot,v3(0,-1,0));
 		V3 d=qrot(H->aimRot,v3(0,0,-1));
 		bool direct=near_enc(H,finger(H))>=0||ball_near(finger(H))>=0||dial_near(finger(H))>=0||in_near(h)||pb_hover(h)>=0;
-		if(fresh&&!direct){
+		if(fresh&&!direct&&W.laserKind[h]!=LZ_PATCH){
 			if(palm.y>.54f){
 				MOVE[h].walk=true; moving_hand=h; MOVE[h].anchor=H->joint[0];
 			}else if(d.y<-.12f && W.laserKind[h]==LZ_NONE){
@@ -2287,7 +2293,11 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				W.btnNear[h] = nearT || nearG;
 			}
 			laser_update(h, hap);
-			pc_input(h, dt, hap);
+            if(W.laserKind[h]==LZ_PATCH && !in_grabbed(h) && W.grabDial[h]<0 && pb_hover(h)<0){
+                if(patchFresh[h])patch_action(h,W.laserIdx[h],hap);
+                sqEdge=false;
+            }
+            pc_input(h, dt, hap);
             V3 stopLocal=qrot(qconj(hub_q()),vsub(finger(H),stop_pos()));
             bool stopNear=fabsf(stopLocal.x)<.20f*shelfScale && fabsf(stopLocal.y)<.064f*shelfScale && fabsf(stopLocal.z)<.055f;
             bool stopPress=sq||H->trigger>.55f;
@@ -4254,13 +4264,31 @@ static void cord_coil(V3 c, V3 next) {
 	}
 	cord_add(vadd(vmul(c, 0.5f), vmul(next, 0.5f)));
 }
-// Four captive leads, ordered like the audio sends in mi_split.
+// Five captive leads, ordered like the audio sends in mi_split.
 static bool direct[5];
 static int patchHand[2]={-1,-1};
 static V3 patch_point(int k,float z){
 	return vadd(PB.pos,qrot(PB.yq,v3((k-2.f)*.111f,.30f,z)));
 }
 static V3 patch_tip(int k){return patch_point(k,direct[k]?.319f:.267f);}
+// Both the colored barrel and its label remain targetable when unplugged.
+static int patch_ray(V3 o,V3 d,float *best){
+ int hit=-1;
+ for(int k=0;k<5;k++){
+  float barrel=ray_box(o,d,patch_point(k,.268f),PB.yq,v3(.048f,.040f,.066f));
+  V3 label=vadd(patch_point(k,.212f),v3(0,.056f,0));
+  float plate=ray_box(o,d,label,PB.yq,v3(.052f,.023f,.014f));
+  float t=barrel>.025f&&(plate<=.025f||barrel<plate)?barrel:plate;
+  if(t>.025f&&t<*best){*best=t;hit=k;}
+ }
+ return hit;
+}
+static void patch_action(int h,int k,Haptic *hap){
+ if(k<0||k>=5||patchHand[h]>=0||patchHand[1-h]==k)return;
+ patchHand[h]=k;direct[k]=!direct[k];
+ if(k!=4)mi_route(k,!direct[k]);
+ buzz(hap,.42f,.027f);
+}
 static Col patch_color(int k){
 	static const unsigned colors[]={0xf2b351,0x57cbb3,0x99aafa,0xe97a60,0xd494fb};
 	return hexcol(colors[k],1);

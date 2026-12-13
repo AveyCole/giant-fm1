@@ -74,11 +74,13 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
  float limit=best;
  if(hubDist>=0)limit=fminf(limit,hubDist);
  if(pcDist>=0)limit=fminf(limit,pcDist);
+ int jack=patch_ray(o,d,&limit);
  int drum=drum_trace(o,d,.026f,&limit);
  if(drum){
   deskTarget=1;h->drumTarget=drum;h->trigger=0;
   return;
  }
+ if(jack>=0){deskTarget=1;return;}
  if(hubDist>=0||pcDist>=0)return;
  if(best<5.8f){
    // A mallet strike already follows the contact path. Do not also grip

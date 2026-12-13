@@ -1,4 +1,8 @@
-Giant FM-1 Multiplayer Beta 2
+Giant FM-1 Multiplayer Beta 3
+Aim at any pedalboard cable plug or its channel label. A bright outline shows the target.
+Press trigger, grip or pinch to toggle FX / DRY. Release and press again to reconnect.
+On Windows click the plug or aim and press Space or RT. Routing is local to your own mix.
+
 Install this full build on every device. LAN supports up to eight players on a trusted network.
 Press M or Xbox Menu on Windows or left Menu on Quest.
 Pick Host LAN Jam. Each guest picks Join LAN Jam. Reopen the menu and Accept Player for each arrival.

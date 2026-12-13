@@ -365,7 +365,8 @@ static V3 in_grip_at(const HandIn *H) { return finger(H); }
 #include "chop_panel.inc"
 #include "mix_panel.inc"
 static void pulse_reset(void){panel.held[0]=panel.held[1]=-1;}
-static bool in_busy(int h) { return boardCut.hand==h || mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
+static bool in_grabbed(int h) { return boardCut.hand==h || mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0; }
+static bool in_busy(int h){return in_grabbed(h)||IN.wasIn[h];}
 
 
 // A single contact owns one key. The raised key wins in the overlap,
@@ -678,19 +679,15 @@ static void in_grab_update(float dt,Haptic *out){
 		bool g=allowed && (IN.pressed[h]?(H->squeeze>.35f || H->trigger>.4f):in_gripping(H));
 		bool fresh=g&&!IN.pressed[h];
 		IN.pressed[h]=g;
+        patchFresh[h]=fresh;
+        if(!g)patchHand[h]=-1;
 		if(chop_grip(h,g,fresh,at,out+h))continue;
         if(mix_grip(h,g,fresh,at))continue;
         if(pulse_grip(h,g,fresh,at,out+h))continue;
-		if(!g)patchHand[h]=-1;
 		int plug=patch_target(at);
 		if(fresh && plug>=0 && IN.grabT[h]<0 && standMove.hand<0){
-			if(patchHand[1-h]!=plug){
-				patchHand[h]=plug;
-				direct[plug]=!direct[plug];
-				if(plug!=4)mi_route(plug,!direct[plug]);
-				buzz(out+h,.42f,.027f);
-			}
-			continue;
+			patch_action(h,plug,out+h);
+            continue;
 		}
 		if(patchHand[h]>=0)continue;
 		int target=stand_target(at);
@@ -943,6 +940,17 @@ static void draw_patch(void){
 		}
 		gfx_draw(MESH_QUAD,mtrs(vadd(patch_point(k,.212f),v3(0,.056f,0)),q,v3(.112f,.038f,1)),col(1,1,1,1),*tex,NULL,.68f);
 		V3 tip=patch_tip(k);
+        for(int h=0;h<2;h++)if(W.hands[h].valid&&W.laserKind[h]==LZ_PATCH&&W.laserIdx[h]==k){
+            Col light=hexcol(dry?0xffbb66:0x7fffe2,1);
+            pb_seg(vsub(tip,vmul(front,.022f)),vsub(tip,vmul(front,.012f)),.024f,light);
+            V3 center=vadd(patch_point(k,.212f),v3(0,.056f,0));
+            for(int j=0;j<4;j++){
+                V3 a=v3(j<2?-.053f:.053f,j==0||j==3?-.021f:.021f,.003f);
+                V3 b=j%2?v3(-a.x,a.y,a.z):v3(a.x,-a.y,a.z);
+                draw_beam(vadd(center,qrot(q,a)),vadd(center,qrot(q,b)),light,.003f,1);
+            }
+            break;
+        }
 		pb_seg(patch_point(k,.211f),patch_point(k,.223f),.025f,steel);
 		pb_seg(patch_point(k,.223f),patch_point(k,.225f),.014f,black);
 		if(dry)pb_seg(vsub(tip,vmul(front,.075f)),vsub(tip,vmul(front,.04f)),.006f,steel);
