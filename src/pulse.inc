@@ -30,7 +30,7 @@ static void beat_file(bool save){
 	for(int i=0;i<4;i++){
 		if(!b[i].pages||b[i].pages>4||b[i].swing>30)return;
 		for(int k=0;k<8;k++){
-			Lane *l=&b[i].lane[k];if(l->machine>7)return;
+			Lane *l=&b[i].lane[k];if(l->machine>15)return;
 			for(int j=0;j<8;j++)if(l->p[j]>127)return;
 			for(int t=0;t<64;t++){
 				if(l->step[t].vel>127)return;
@@ -41,6 +41,7 @@ static void beat_file(bool save){
 	memcpy(rack.beat,b,sizeof b);
 }
 static void pulse_init(void){
+    mi_samples(W.dataDir);
 	rack=(Rack){.bpm=120};
 	for(int i=0;i<4;i++){
 		Beat *b=rack.beat+i;b->pages=1;

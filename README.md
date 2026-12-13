@@ -14,6 +14,16 @@ The monitor mix has a stereo peak ceiling of half digital full scale, with addit
 
 For app-only Quest builds with an existing trusted GiantFM1.apk, use `./build.ps1 -ReuseQuestCartridges`. The default build still recompiles the cartridges.
 
+## Mixer
+
+Above Agent Looper, pinch or grip a colored fader and drag vertically. The white mark is unity, the top is +6 dB and the bottom mutes the channel. Meridian starts at -10 dB and Pulse at +5 dB. Loom, FM-1 and the Swarm return start at unity. Each portable instrument has a matching volume control that travels with its stand. Changes apply to both dry and FX routing and save when the app pauses. Recorded loops keep their own levels.
+
+## Pulse WAV samples
+
+Copy up to eight files named `1.wav` through `8.wav` into `Android/data/com.aveycole.giantfm1/files/Pulse/` on the Quest. Use standard signed 16-bit PCM WAV, mono or stereo, 8–48 kHz, at most four seconds per hit. Stereo is mixed to mono. Fully quit and relaunch after changing files.
+
+Select a track and tap **VOICE** past CHORD to reach the loaded WAV slots. PADS, pitch, decay, level, chance, ratchets, step conditions and parameter locks work with samples. COLOR and SHAPE apply to synth voices. Patterns store slot numbers. If a saved sample is missing, the display reads MISS and the track uses its default synth voice.
+
 ## Pulse
 
 Pulse uses eight independent Mutable Instruments Plaits voices. Grab either front handle to move it. Pinch or squeeze controls at the panel. The beat starts stopped, with a starter groove in A and blank patterns in B, C and D. The four patterns save locally when the app pauses.

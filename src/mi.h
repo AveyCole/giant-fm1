@@ -8,6 +8,9 @@
 extern "C" {
 #endif
 
+void mi_samples(const char *dir);
+int mi_has_sample(int slot);
+void mi_volume(int channel,float gain);
 void mi_init(void);
 void mi_drum_hit(int track,int machine,const unsigned char *param,float velocity);
 void mi_drum_block(float *stereo); // 16 stereo frames at 32 kHz

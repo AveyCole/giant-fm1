@@ -2485,7 +2485,9 @@ void world_audio(int16_t *out,int frames){
 	}
 }
 
+static void mix_file(bool save);
 void world_pause(void) {
+    mix_file(true);
 	beat_file(true);
 	pb_save();
 	// a cartridge's work is kept when the app goes away: halt saves it, boot loads it
@@ -4263,7 +4265,7 @@ static void draw_pedalboard(void) {
 }
 
 #include "instruments.inc"
-static bool stand_held(int h){return standMove.hand==h||panel.held[h]>=0;}
+static bool stand_held(int h){return mixHeld[h]>=0||standMove.hand==h||panel.held[h]>=0;}
 
 void world_render(void) {
 	room_draw();
@@ -4319,7 +4321,8 @@ static void ball_objects(Ball *b,float r){
 	ball_box(b,r,pc_w(v3(.43f,.97f,-.05f)),pcRot,v3(.20f,.46f,.46f));
 	ball_box(b,r,in_w(IN_BED,v3(0,.79f,-.04f)),IN.q[IN_BED],v3(1.12f,.10f,.48f));
 	ball_box(b,r,in_w(IN_BED,BED_PANEL_C),qmul(IN.q[IN_BED],bed_panel_q()),v3(1.08f,.05f,.25f));
-	ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
+	ball_box(b,r,loop_at(v3(0,.36f,-.032f)),loop_rot(),v3(.955f,.31f,.062f));
+    ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
 	ball_box(b,r,pulse_world(v3(0,-.036f,0)),pulse_rot(),v3(1.16f,.134f,.62f));
 	ball_box(b,r,PB.topC,PB.tq,v3(PB_W,.035f,PB_D));
 	ball_box(b,r,vadd(pb_amp_pos(),v3(0,.20f,0)),PB.yq,v3(.46f,.4f,.26f));

@@ -263,6 +263,23 @@ static float peak(const float *x, int n, float was) {
 	return fmaxf(m, was * 0.97f);
 }
 
+// Render-thread targets, audio-thread ramps. Advance exactly once per stereo pair.
+struct ChannelGain {
+    std::atomic<float> target;
+    float value;
+    ChannelGain(float start):target(start),value(start){}
+    float step(){
+        float to=target.load(std::memory_order_relaxed);
+        value += (to-value)*.004f;
+        if(fabsf(to-value)<.00002f)value=to;
+        return value;
+    }
+};
+static ChannelGain channelGain[5]={{.316228f},{1.f},{1.f},{1.f},{1.778279f}};
+extern "C" void mi_volume(int k,float gain){
+    if((unsigned)k<5 && isfinite(gain) && gain>=0 && gain<=2)
+        channelGain[k].target.store(gain,std::memory_order_relaxed);
+}
 static std::atomic<unsigned> bypass{0};
 extern "C" void mi_route(int channel, int connected) {
 	if ((unsigned)channel >= 4) return;
@@ -308,11 +325,14 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 			send[k]+=fminf(1.f/320,fmaxf(-1.f/320,target-send[k]));
 		}
 		swarmSend[i]=send[2];
+        float m=channelGain[0].step(),l=channelGain[1].step(),fm=channelGain[3].step();
 		for(int c=0;c<2;c++){
 			int j=2*i+c;
 			float bed=i<nb?bedQ[j]*32767:0, loom=i<nl?loomQ[j]*32767:0;
-			mix[j]=io[j]+bed+loom;
-			float wet=io[j]*send[3]+bed*send[0]+loom*send[1];
+			bed*=m; loom*=l;
+            float source=io[j]*fm;
+            mix[j]=source+bed+loom;
+			float wet=source*send[3]+bed*send[0]+loom*send[1];
 			if(dry) dry[j]=mix[j]-wet;
 			io[j]=sample16(wet);
 		}
@@ -334,7 +354,7 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 		for (int j = n; j < 32; j++) in[j].l = in[j].r = 0;
 		swarm.Process(in, out, 32);
 		for (int j = 0; j < n; j++) {
-			float sendLevel=swarmSend[i+j], left=out[j].l*s.wet, right=out[j].r*s.wet;
+			float sendLevel=swarmSend[i+j], gain=s.wet*channelGain[2].step(), left=out[j].l*gain, right=out[j].r*gain;
 			int idx=2*(i+j);
 			if(dry){dry[idx]+=left*(1-sendLevel);dry[idx+1]+=right*(1-sendLevel);}
 			float l=io[idx]+left*sendLevel, r=io[idx+1]+right*sendLevel;
@@ -348,7 +368,9 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 }
 
 // Dedicated voices keep the sequencer independent of Meridian's voice allocator.
+#include "pulse_samples.inc"
 struct DrumVoice {
+    int sample;float cursor,rate;
 	plaits::Patch patch;
 	float gain,env,fall,previous,last,tail; int fade;
 	bool hit;
@@ -359,7 +381,12 @@ static Down kitDown={{},{},1.0};
 extern "C" void mi_drum_hit(int track,int machine,const unsigned char *p,float velocity){
 	static const int engine[]={21,22,23,23,10,20,10,14};
 	static const int notes[]={36,49,69,65,43,68,55,48};
-	DrumVoice &v=drum[track];
+	if((unsigned)track>=8||(unsigned)machine>=16)return;
+    DrumVoice &v=drum[track];
+    v.sample=mi_has_sample(machine-8)?machine-8:-1;
+    v.cursor=0;
+    if(v.sample>=0)v.rate=userHits[v.sample].rate/48000.f*exp2f((p[0]-64)/32.f);
+    if(machine>=8)machine=track;
 	v.patch={};
 	v.patch.engine=engine[machine];
 	v.patch.note=notes[machine]+(p[0]-64)*.375f;
@@ -378,7 +405,16 @@ extern "C" void mi_drum_block(float *stereo){
 		if(v.env<.0006f)continue;
 		plaits::Modulations mod={};
 		mod.trigger_patched=true; mod.trigger=v.hit?1:0;
-		kit[k].Render(v.patch,mod,fr,24);
+		if(v.sample<0)kit[k].Render(v.patch,mod,fr,24);
+        else {
+            const UserHit &s=userHits[v.sample];
+            for(int j=0;j<24;j++){
+                int a=(int)v.cursor;
+                float x=a+1<s.count?s.pcm[a]+(s.pcm[a+1]-s.pcm[a])*(v.cursor-a):0;
+                fr[j].out=sample16(x*32767);
+                v.cursor+=v.rate;
+            }
+        }
 		v.hit=false;
 		float amp=v.gain*v.env*fminf(1.f,++v.blocks*.45f);
 		float pan=(k%3-1)*.12f;
@@ -393,5 +429,8 @@ extern "C" void mi_drum_block(float *stereo){
 	}
 	int count;
 	down_run(&kitDown,raw,24,stereo,&count);
-	for(int j=0;j<32;j++)stereo[j]*=32768.f;
+	for(int j=0;j<32;j+=2){
+        float scale=32768.f*channelGain[4].step();
+        stereo[j]*=scale; stereo[j+1]*=scale;
+    }
 }

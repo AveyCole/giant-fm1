@@ -52,8 +52,9 @@ static void in_send(void) {
 	int model = (int)(IN.fader[3] * (MI_LOOM_MODELS - 1) + 0.5f);
 	mi_loom_params(model, IN.fader[0], IN.fader[2], IN.fader[1], 4);
 }
+static int mixHeld[2]={-1,-1};
 static void in_init(void) {
-	mi_init();pulse_init();
+	mi_init();mix_file(false);pulse_init();
 	IN.engine = 8; IN.octave = 0;
 	float k0[5] = { 0.5f, 0.5f, 0.5f, 0.55f, 0.5f };
 	memcpy(IN.knob, k0, sizeof k0);
@@ -155,6 +156,7 @@ static bool stand_fits(int k,V3 p){
 	return true;
 }
 static void in_place(void) {
+    mixHeld[0]=mixHeld[1]=-1;
 	pulse_reset();standMove.hand=-1; patchHand[0]=patchHand[1]=-1;
 	for(int h=0;h<2;h++) IN.hover[h]=IN.nearThread[h]=IN.grabT[h]=IN.grab[h]=-1;
 	memset(IN.headPrevOk,0,sizeof IN.headPrevOk);
@@ -291,7 +293,7 @@ static void swarm_face(void) {
 // ---------------------------------------------------------------- playing them
 // the points that strike: each mallet head, or a real hand's fingertip
 static bool can_strike(int h){
-	return !trimming[h]&&standMove.hand!=h && W.hands[h].valid && ball_in(h)<0 && !holding(h) && walker_in(h)<0 && !pb_carrying(h);
+	return mixHeld[h]<0&&!trimming[h]&&standMove.hand!=h && W.hands[h].valid && ball_in(h)<0 && !holding(h) && walker_in(h)<0 && !pb_carrying(h);
 }
 static int in_points(int h, V3 *p, V3 *pp, int *id) {
 	const HandIn *H = &W.hands[h];
@@ -318,8 +320,9 @@ static void in_points_keep(void) {
 static bool in_gripping(const HandIn *H) { return H->squeeze > .56f || H->trigger > .68f; }
 static V3 in_grip_at(const HandIn *H) { return finger(H); }
 #include "pulse_panel.inc"
+#include "mix_panel.inc"
 static void pulse_reset(void){panel.held[0]=panel.held[1]=-1;}
-static bool in_busy(int h) { return panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
+static bool in_busy(int h) { return mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
 
 
 // A single contact owns one key. The raised key wins in the overlap,
@@ -598,7 +601,8 @@ static void in_grab_update(float dt,Haptic *out){
 		bool g=allowed && (IN.pressed[h]?(H->squeeze>.35f || H->trigger>.4f):in_gripping(H));
 		bool fresh=g&&!IN.pressed[h];
 		IN.pressed[h]=g;
-		if(pulse_grip(h,g,fresh,at,out+h))continue;
+		if(mix_grip(h,g,fresh,at))continue;
+        if(pulse_grip(h,g,fresh,at,out+h))continue;
 		if(!g)patchHand[h]=-1;
 		int plug=patch_target(at);
 		if(fresh && plug>=0 && IN.grabT[h]<0 && standMove.hand<0){
@@ -665,7 +669,7 @@ static bool in_near(int h){
 	if(!IN.placed)return false;
 	V3 at=finger(&W.hands[h]);
 	V3 l=in_l(IN_LOOM,at);
-	return pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
+	return mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
 }
 
 static void in_update(float dt, Haptic *out) {
@@ -884,7 +888,7 @@ static void draw_patch(void){
 #include "pulse_draw.inc"
 static void in_draw(void) {
 	if (!IN.placed) return;
-	pulse_draw();
+	mix_draw();pulse_draw();
 	draw_grips();
 	draw_patch();
 	draw_bed();

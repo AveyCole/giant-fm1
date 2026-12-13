@@ -180,6 +180,45 @@ static void tube_checks(void){
 	printf("Room %d swept cartridge and seal clearance %.1f mm\n",room_get_env(),1000*worst);
 	assert(worst>.010f);
 }
+// A temporary stereo fixture with opposite polarities would cancel on downmix.
+#include <unistd.h>
+static void wav_checks(void){
+    char dir[]="/data/local/tmp/gfm_wav_XXXXXX";assert(mkdtemp(dir));
+    mi_samples(dir);
+    char path[160];snprintf(path,sizeof path,"%s/Pulse/1.wav",dir);
+    const unsigned char header[44]={
+        'R','I','F','F',36,32,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
+        1,0,2,0,0,125,0,0,0,244,1,0,4,0,16,0,'d','a','t','a',0,32,0,0};
+    FILE *f=fopen(path,"wb");assert(f);
+    fwrite(header,1,44,f);fflush(f);
+    mi_samples(dir);assert(!mi_has_sample(0)); // truncated
+    for(int i=0;i<2048;i++){
+        int16_t pair[2]={12000*sinf(i*.09817477f),0};
+        fwrite(pair,sizeof pair,1,f);
+    }
+    fclose(f);mi_samples(dir);assert(mi_has_sample(0)&&!mi_has_sample(1));
+    uint8_t param[8]={64,127,48,53,127,127};
+    float out[32];
+    for(int pass=0;pass<3;pass++){
+        mix_set(4,pass==2?-40:0);
+        for(int j=0;j<600;j++)mi_drum_block(out);
+        param[0]=pass==1?96:64;
+        mi_drum_hit(0,8,param,1);
+        int crosses=0;float last=0,peak=0;
+        for(int j=0;j<48;j++){
+            mi_drum_block(out);
+            for(int n=0;n<32;n+=2){
+                if(last<=0&&out[n]>0)crosses++;
+                last=out[n];peak=fmaxf(peak,fabsf(last));
+            }
+        }
+        if(pass==2)assert(peak==0);
+        else {assert(peak>500&&peak<2400);assert(abs(crosses-(pass?24:12))<=2);}
+    }
+    mix_set(4,5);mi_samples(W.dataDir);
+    unlink(path);snprintf(path,sizeof path,"%s/Pulse",dir);rmdir(path);rmdir(dir);
+    puts("Pulse WAV truncation, stereo, octave and mute passed");
+}
 static void pulse_checks(void){
  Haptic hp={0};int16_t io[512];float dry[512];int peak=0;
  V3 step=pulse_world(pulse_key(3)),dial=pulse_world(pulse_key(24));
@@ -373,6 +412,14 @@ int main(){
  memset(hands,0,sizeof hands);
  test_delivery();
  short_note();
+ for(int i=0;i<9;i++){
+    int k=mix_channel(i),old=mixDB[k];
+    V3 from=mix_point(i,0,mix_y(k),.024f),to=mix_point(i,0,-.108f,.024f);
+    reach(from,0,i%2);reach(from,1,i%2);assert(mixHeld[0]==i);
+    reach(to,1,i%2);assert(mixDB[k]==-40);
+    reach(to,0,i%2);assert(mixHeld[0]<0);mix_set(k,old);
+ }
+ printf("Mixer: all five bus faders and four local mirrors passed\n");
  move_checks();
  equipment_checks();
  interactions();
@@ -397,5 +444,6 @@ int main(){
 	assert(fabsf(here.x)<.1f&&fabsf(here.z)<.1f);
 	printf("Bounds + switch passed %d\n",e);
  }
+ wav_checks();
  puts("PASS"); return 0;
 }

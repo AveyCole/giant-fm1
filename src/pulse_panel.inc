@@ -1,9 +1,10 @@
 // The contact IDs follow the panel rows from front to back.
 enum { P_RUN=32,P_REC,P_PADS,P_PAGE,P_LEN,P_PATTERN,P_CHAIN,P_MUTE,P_MODEL,
  P_CLEAR,P_COPY,P_PASTE,P_SWING,P_FILL,P_SLOW,P_FAST };
-static const char *machines[]={"KICK","SNARE","HAT","OPEN","TOM","METAL","FM","CHORD"};
+static const char *machines[]={"KICK","SNARE","HAT","OPEN","TOM","METAL","FM","CHORD","WAV1","WAV2","WAV3","WAV4","WAV5","WAV6","WAV7","WAV8"};
 static const char *macro[]={"PITCH","DECAY","COLOR","SHAPE","LEVEL","CHANCE","RATCHET","EVERY"};
 static const char *actions[]={"RUN","REC","PADS","PAGE","LEN","PTN","LINK","MUTE","VOICE","CLR","COPY","PASTE","SWG","FILL","BPM-","BPM+"};
+static const char *pulse_name(int m){return m>=8&&!mi_has_sample(m-8)?"MISS":machines[m];}
 static struct {
  int track,page,held[2],locked[2],initial[2],lane[2],pat[2],step[2];
  bool used[2],pads,record,hasCopy;
@@ -82,7 +83,9 @@ static void pulse_action(int h,int n,Haptic *hp){
  case P_PATTERN:rack.pattern=(rack.pattern+1)%4;panel.page=0;break;
  case P_CHAIN:rack.chain=!rack.chain;break;
  case P_MUTE:break;
- case P_MODEL:l->machine=(l->machine+1)%8;break;
+ case P_MODEL:
+    do {l->machine=(l->machine+1)%16;}while(l->machine>=8&&!mi_has_sample(l->machine-8));
+    break;
  case P_COPY:panel.copy=*b;panel.hasCopy=true;break;
  case P_PASTE:if(panel.hasCopy){*b=panel.copy;panel.page=0;}break;
  case P_SWING:b->swing=(b->swing+5)%35;break;

@@ -14,7 +14,7 @@ static void pulse_draw(void){
   snprintf(detail,sizeof detail,"%s %d%s",macro[knob],knob>=6?1+val/32:knob==5?(100*val+63)/127:val,knob==5?"%":"");
  }else if(step>=0)snprintf(detail,sizeof detail,"STEP %02d  %s",step+1,l->step[step].mask?"LOCK":"HOLD");
  else snprintf(detail,sizeof detail,"%s %s",panel.pads?"PADS":"STEP",rack.chain?"LINK":panel.hasCopy?"COPY":"");
- snprintf(msg,sizeof msg,"%c %d/%d  T%d %-5s  %-14s %3d BPM  SW %d",rack.pattern+'A',panel.page+1,b->pages,panel.track+1,machines[l->machine],detail,rack.bpm,b->swing);
+ snprintf(msg,sizeof msg,"%c %d/%d  T%d %-5s  %-14s %3d BPM  SW %d",rack.pattern+'A',panel.page+1,b->pages,panel.track+1,pulse_name(l->machine),detail,rack.bpm,b->swing);
  enum { TW=1600,TH=880 };
  bool redraw=!panel.tex;
  for(int k=0;k<8;k++){
@@ -30,7 +30,7 @@ static void pulse_draw(void){
   for(int n=0;n<48;n++){
    V3 key=pulse_key(n);char label[14];
    if(n<16)snprintf(label,sizeof label,"%02d",n+1);
-   else if(n<24)snprintf(label,sizeof label,"%d %s",n-15,machines[b->lane[n-16].machine]);
+   else if(n<24)snprintf(label,sizeof label,"%d %s",n-15,pulse_name(b->lane[n-16].machine));
    else snprintf(label,sizeof label,"%s",n<32?macro[n-24]:actions[n-32]);
    int x=800+key.x*1428,y=440+key.z*1428;
    cv_text(c,label,x,y-(n<16?110:n<24?107:n<32?101:88),2,rgb(n>=24&&n<32?0xeeb573:0xece1c9),1);
