@@ -31,6 +31,19 @@ static int pulse_target(V3 w){
  }
  return -1;
 }
+// Keep the contact marker on the face of the actual held control.
+static V3 pulse_cursor(int h,V3 at){
+ if(!IN.placed)return at;
+ int n=panel.held[h];
+ bool held=n>=0;
+ if(!held)n=pulse_target(at);
+ if(n<0)return at;
+ V3 a=pulse_key(n);
+ if(n>=24&&n<32)a.y=.074f;
+ else a.y+=(n<16?.015f:n<24?.0135f:.013f)+.010f-(held?.006f:0);
+ if(!held&&pulse_local(at).y>a.y)return at;
+ return pulse_world(a);
+}
 static int pulse_pitch(int n,int k){
  static const int scale[]={0,2,3,5,7,9,10,12};
  int pitch=rack.beat[rack.pattern].lane[k].p[0];

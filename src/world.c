@@ -1917,7 +1917,14 @@ static void draw_tele(void){
 	}
 }
 // a real hand, joint by joint: knuckles and bones
+static V3 pulse_cursor(int h,V3 at);
+static bool compact_hand(const HandIn *H){
+	// Some input providers give only a point. Never put a palm at the tip.
+	return vlen(vsub(H->joint[1],H->joint[10]))<.035f &&
+	       vlen(vsub(H->joint[6],H->joint[21]))<.015f;
+}
 static void draw_tracked_hand(const HandIn *H, Col tint) {
+	if(compact_hand(H))return;
 	Col skin = hexcol(0xe6d6c4, 1);
 	static const int chains[5][5] = { { 1, 2, 3, 4, 5 }, { 1, 6, 7, 8, 9 }, { 1, 11, 12, 13, 14 }, { 1, 16, 17, 18, 19 }, { 1, 21, 22, 23, 24 } };
 	static const int tipOf[5] = { 5, 10, 15, 20, 25 };
@@ -2996,9 +3003,9 @@ static void draw_hands(void) {
 		}
 		if (!W.empty[h] && !in_busy(h) && W.grabEnc[h]<0) draw_mallet(W.mallet[h], vadd(H->aimPos, W.lift[h]), H->aimRot, tint, 0.25f);
 		else if (!H->tracked) draw_hand(h, H, tint, false);
-		if(in_near(h)||in_busy(h)||W.hoverEnc[h]>=0||W.grabEnc[h]>=0){
+		if((H->tracked&&compact_hand(H))||in_near(h)||in_busy(h)||W.hoverEnc[h]>=0||W.grabEnc[h]>=0){
 			bool held=in_busy(h)||W.grabEnc[h]>=0;
-			gfx_draw(MESH_SPHERE,mtrs(finger(H),qident(),v3(.013f,.013f,.013f)),hexcol(held?0xffb36b:0x88dcca,1),0,NULL,.86f);
+			gfx_draw(MESH_SPHERE,mtrs(pulse_cursor(h,finger(H)),qident(),v3(.017f,.017f,.017f)),hexcol(held?0xffb36b:0x88dcca,1),0,NULL,.86f);
 		}
 		// pointing at a far knob: a thin beam from the head to it (grip to take it)
 		int e = W.grabEnc[h] >= 0 && W.hoverEnc[h] < 0 ? W.grabEnc[h] : W.rayEnc[h];

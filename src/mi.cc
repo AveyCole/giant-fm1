@@ -60,6 +60,13 @@ static plaits::Voice bedVoice[MI_BED_VOICES];
 static char bedMem[MI_BED_VOICES][16384];
 struct BedV { int key; float note, vel, env; bool gate, trig; unsigned age; int attackFrames; };
 static BedV bedV[MI_BED_VOICES];
+// Per-voice amplitude, independent of the engine's own low-pass gate.
+// A Plaits engine may keep emitting a signal even at zero accent.
+struct KeyEdge {
+	float level, last[2], tail[2];
+	int fade;
+};
+static KeyEdge edge[MI_BED_VOICES];
 static unsigned bedAge;
 
 static const char *BED_NAMES[MI_BED_ENGINES] = {
@@ -165,7 +172,10 @@ static void events(void) {
 				if (freeV && !freeB) best = v;
 				else if (freeV == freeB && bedV[v].age < bedV[best].age) best = v;
 			}
-			bedV[best] = BedV{ e.key, e.a, e.b, bedV[best].env, true, true, ++bedAge, 720 };
+			KeyEdge &k=edge[best];
+			k.tail[0]=k.last[0]; k.tail[1]=k.last[1];
+			k.fade=240; k.level=0;
+			bedV[best] = BedV{ e.key, e.a, e.b, 0.f, true, true, ++bedAge, 720 };
 		} else if (e.kind == 2) {
 			for (int v = 0; v < MI_BED_VOICES; v++) if (bedV[v].key == e.key) bedV[v].gate = false;
 		} else if (e.kind == 3) {
@@ -186,10 +196,11 @@ static void bed_block(float *out, int n) {
 		// Always let its attack through for 15 ms at 48 kHz.
 		bool enabled=V.gate||V.attackFrames>0;
 		if(V.attackFrames>0)V.attackFrames-=n;
-		float target = enabled ? 1.0f : 0.0f;
-		float rate = enabled ? 0.35f : 0.02f + 0.10f * (1 - s.decay);
-		V.env += (target - V.env) * rate;
-		if (!V.gate && V.env < 0.002f && !V.trig) { V.env = 0; continue; }
+
+		KeyEdge &k=edge[v];
+		float rate=enabled?1.f/18.f:1.f/(80.f+160.f*s.decay);
+		V.env=fminf(1.f,fmaxf(0.f,V.env+(enabled?rate:-rate)));
+		if(!enabled && !k.fade && k.level==0)continue;
 		plaits::Patch p;
 		memset(&p, 0, sizeof p);
 		p.note = V.note; p.harmonics = s.harmonics; p.timbre = s.timbre; p.morph = s.morph;
@@ -203,9 +214,16 @@ static void bed_block(float *out, int n) {
 		V.trig = false;
 		bedVoice[v].Render(p, m, fr, n);
 		for (int i = 0; i < n; i++) {
-			out[i * 2] += fr[i].out * (1.0f / 32768) * 0.45f;
-			out[i * 2 + 1] += fr[i].aux * (1.0f / 32768) * 0.45f;
+			float u=k.level+(V.env-k.level)*((i+1.f)/n);
+			float gain=u*u*(3.f-2.f*u)*(.45f/32768.f);
+			float t=k.fade/240.f;
+			float tail=t*t*(3.f-2.f*t);
+			if(k.fade)--k.fade;
+			k.last[0]=fr[i].out*gain+k.tail[0]*tail;
+			k.last[1]=fr[i].aux*gain+k.tail[1]*tail;
+			out[2*i]+=k.last[0];out[2*i+1]+=k.last[1];
 		}
+		k.level=V.env;
 	}
 }
 static void loom_block(float *out, int n) {
@@ -332,7 +350,7 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 // Dedicated voices keep the sequencer independent of Meridian's voice allocator.
 struct DrumVoice {
 	plaits::Patch patch;
-	float gain,env,fall;
+	float gain,env,fall,previous,last,tail; int fade;
 	bool hit;
 	int blocks;
 };
@@ -350,7 +368,7 @@ extern "C" void mi_drum_hit(int track,int machine,const unsigned char *p,float v
 	v.patch.lpg_colour=.55f;
 	v.gain=.30f*velocity*p[4]/127.f;
 	v.fall=expf(-.0005f/(.022f+.56f*v.patch.decay*v.patch.decay));
-	v.hit=true;v.env=1;v.blocks=0;
+	v.tail=v.last;v.fade=72;v.previous=0;v.hit=true;v.env=1;v.blocks=0;
 	if(track==2)drum[3].fall=.85f;
 }
 extern "C" void mi_drum_block(float *stereo){
@@ -365,10 +383,13 @@ extern "C" void mi_drum_block(float *stereo){
 		float amp=v.gain*v.env*fminf(1.f,++v.blocks*.45f);
 		float pan=(k%3-1)*.12f;
 		for(int j=0;j<24;j++){
-			float a=amp*fr[j].out/32768.f;
+			float g=v.previous+(amp-v.previous)*((j+1.f)/24.f);
+			float a=g*fr[j].out/32768.f+v.tail*(v.fade/72.f);
+			if(v.fade)--v.fade;
+			v.last=a;
 			raw[j*2]+=a*(1-pan);raw[j*2+1]+=a*(1+pan);
 		}
-		v.env*=v.fall;
+		v.previous=amp;v.env*=v.fall;
 	}
 	int count;
 	down_run(&kitDown,raw,24,stereo,&count);
