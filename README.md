@@ -1,5 +1,11 @@
 # Giant FM-1
 
+[Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
+
+[![Giant FM-1 on Quest](media/showcase.jpg)](media/Giant-FM1.mp4)
+
+[Watch the Giant FM-1 showcase](https://raw.githubusercontent.com/AveyCole/giant-fm1/main/media/Giant-FM1.mp4)
+
 A VR synthesizer for Meta Quest (OpenXR, native C, OpenGL ES 3): a room-sized FM-1 synthesizer you play with two
 mallets. Beside it floats the Firmware Hub screen: it lists the FM-1 firmwares on The Firmware Hub
 (https://thefirmwarehub.com), about 450 of them, and the 39 built into the game. Choose one and its cartridge comes
