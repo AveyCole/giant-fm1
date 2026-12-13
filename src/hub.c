@@ -463,7 +463,7 @@ void hub_frame(float dt) {
 	tick = 0;
 	redraw();
 	gfx_tex_update(tex, HUB_W, HUB_H, px);
-	gfx_tex_mipmap(tex);   // (seen from across the room: the smaller levels too)
+
 }
 unsigned hub_tex(void) { return tex; }
 void hub_point(int h, float u, float v, bool on) {

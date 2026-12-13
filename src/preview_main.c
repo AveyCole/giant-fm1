@@ -2,6 +2,9 @@
 // Giant FM-1: a flat-screen preview with no headset. The same world, firmware and sound, but the camera and the two
 // mallets follow a script: the cartridge goes in, the groove starts, a tune is played, steps are set, a knob turns.
 // Built only with build.ps1 -Preview (an x86-64 APK for the Android emulator).
+// build.ps1 -Phone builds it for a phone instead (GFM_PHONE): no script, the camera is yours to move by touch:
+//   drag to look round, two fingers to walk (up: forward) and pinch to zoom, the volume keys to rise and sink;
+//   tap the floor to go there, tap a screen, a pedal or a button to press it (the laser's trigger, from where you look).
 #include <sys/system_properties.h>
 #include <stdio.h>
 #include <android_native_app_glue.h>
@@ -111,12 +114,113 @@ static void pose_head(HandIn *h, V3 headW, V3 rig, float pitch) {   // the malle
 	h->gripPos = vsub(vadd(aim, qrot(q, v3(0, -0.02f, 0.05f))), rig);
 }
 static bool camSet; static V3 camP; static Q4 camQ;
+static float fovX = 0.95f;   // half the view's width, radians
+
+#ifdef GFM_PHONE
+// ---------------------------------------------------------------- the phone: touch
+#include <android/input.h>
+static struct { int n, maxN; float cx, cy, spread, sx, sy, t0; bool moved; } TS;
+static float lookDX, lookDY, panX, panY, zoomK = 1; static int heightKey;
+static bool tapPend; static float tapX, tapY;
+static int32_t on_input(struct android_app *app, AInputEvent *e) {
+	(void)app;
+	if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
+		int k = AKeyEvent_getKeyCode(e);
+		if (k != AKEYCODE_VOLUME_UP && k != AKEYCODE_VOLUME_DOWN) return 0;
+		heightKey = AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_UP ? 0 : (k == AKEYCODE_VOLUME_UP ? 1 : -1);
+		return 1;
+	}
+	if (AInputEvent_getType(e) != AINPUT_EVENT_TYPE_MOTION) return 0;
+	int act = AMotionEvent_getAction(e) & AMOTION_EVENT_ACTION_MASK, n = (int)AMotionEvent_getPointerCount(e);
+	float cx = 0, cy = 0, sp = 0;
+	for (int i = 0; i < n; i++) { cx += AMotionEvent_getX(e, i); cy += AMotionEvent_getY(e, i); }
+	cx /= n; cy /= n;
+	for (int i = 0; i < n; i++) sp += hypotf(AMotionEvent_getX(e, i) - cx, AMotionEvent_getY(e, i) - cy);
+	sp /= n;
+	if (act == AMOTION_EVENT_ACTION_DOWN) {
+		TS.n = n; TS.maxN = n; TS.cx = TS.sx = cx; TS.cy = TS.sy = cy; TS.spread = sp; TS.t0 = AMotionEvent_getEventTime(e) * 1e-9f; TS.moved = false;
+	} else if (act == AMOTION_EVENT_ACTION_POINTER_DOWN || act == AMOTION_EVENT_ACTION_POINTER_UP) {
+		if (n > TS.maxN) TS.maxN = n;
+		TS.n = -1;   // (the fingers changed: start over from the next move)
+	} else if (act == AMOTION_EVENT_ACTION_MOVE) {
+		if (TS.n != n) { TS.n = n; TS.cx = cx; TS.cy = cy; TS.spread = sp; return 1; }
+		float dx = cx - TS.cx, dy = cy - TS.cy;
+		if (fabsf(cx - TS.sx) + fabsf(cy - TS.sy) > 0.02f * winW) TS.moved = true;
+		if (n == 1) { lookDX += dx; lookDY += dy; }
+		else { panX += dx; panY += dy; if (TS.spread > 20 && sp > 20) zoomK *= sp / TS.spread; }
+		TS.cx = cx; TS.cy = cy; TS.spread = sp;
+	} else if (act == AMOTION_EVENT_ACTION_UP) {
+		if (fabsf(cx - TS.sx) + fabsf(cy - TS.sy) > 0.02f * winW) TS.moved = true;
+		if (TS.n == 1 && TS.maxN == 1) { lookDX += cx - TS.cx; lookDY += cy - TS.cy; }   // (the last of the drag, if its moves came together)
+		if (!TS.moved && TS.maxN == 1 && AMotionEvent_getEventTime(e) * 1e-9f - TS.t0 < 0.45f)   // (the events' own times: not when they were read) { tapPend = true; tapX = cx; tapY = cy; }
+		TS.n = 0;
+	} else if (act == AMOTION_EVENT_ACTION_CANCEL) TS.n = 0;
+	return 1;
+}
+static bool phInit; static V3 phP; static float phYaw, phPitch = -0.35f;
+static bool glide; static V3 glideTo;
+static int tapPhase; static V3 tapDir;
+static Q4 look_q(float yaw, float pitch) { return qmul(qaxis(v3(0, 1, 0), yaw), qaxis(v3(1, 0, 0), pitch)); }
+// the camera from what the fingers did since last frame; the right hand, at the eye, for a tap's laser
+static void phone_frame(float dt, HandIn hands[2], V3 rig, Q4 rigQ) {
+	float per = 2 * tanf(fovX) / (winW > 0 ? winW : 1);   // (radians a pixel, near the middle)
+	phYaw += atanf(lookDX * per); phPitch += atanf(lookDY * per); lookDX = lookDY = 0;   // (the scene follows the finger)
+	phPitch = clampf(phPitch, -1.45f, 1.45f);
+	V3 fwd = v3(-sinf(phYaw), 0, -cosf(phYaw)), right = v3(cosf(phYaw), 0, -sinf(phYaw));
+	float mPerPx = 4.0f / (winH > 0 ? winH : 1);
+	if (panX != 0 || panY != 0) glide = false;
+	phP = vadd(phP, vadd(vmul(fwd, -panY * mPerPx), vmul(right, panX * mPerPx))); panX = panY = 0;
+	fovX = clampf(atanf(tanf(fovX) / zoomK), 0.18f, 1.25f); zoomK = 1;
+	phP.y = clampf(phP.y + heightKey * 1.2f * dt, 0.25f, 6.0f);
+	if (glide) {
+		V3 d = vsub(glideTo, phP); float l = vlen(d), step = fmaxf(1.2f, l * 3.0f) * dt;
+		if (l <= step) { phP = glideTo; glide = false; } else phP = vadd(phP, vmul(d, step / l));
+	}
+	camP = phP; camQ = look_q(phYaw, phPitch); camSet = true;
+	if (tapPend) {   // a tap: which way it points, from the eye
+		tapPend = false;
+		float vy = atanf(tanf(fovX) * winH / winW);
+		V3 dc = v3((2 * tapX / winW - 1) * tanf(fovX), (1 - 2 * tapY / winH) * tanf(vy), -1);
+		tapDir = vnorm(qrot(camQ, dc)); tapPhase = 1;
+	}
+	if (tapPhase > 0) {   // the right hand at the eye, its laser along the tap: aim (2 frames), then the trigger (3), then let go (2)
+		Q4 q = look_q(atan2f(-tapDir.x, -tapDir.z), asinf(clampf(tapDir.y, -1, 1)));
+		HandIn *h = &hands[1];
+		h->valid = true;
+		h->aimRot = h->gripRot = qmul(qconj(rigQ), q);
+		h->aimPos = h->gripPos = qrot(qconj(rigQ), vsub(vadd(camP, v3(0, -0.12f, 0)), rig));
+		h->trigger = tapPhase >= 3 && tapPhase <= 5 ? 1.0f : 0.0f;
+	}
+}
+// after the world has looked: if the tap's laser found nothing to press, go where it points (the floor, or a few steps)
+static void phone_after(void) {
+	if (tapPhase == 0) return;
+	if (tapPhase == 2) {
+		int k = world_debug_laser(1) / 100;
+		if (k == 0 || k == 13) {   // (nothing, or only glass)
+			tapPhase = 0;
+			V3 flat = v3(tapDir.x, 0, tapDir.z); float fl = vlen(flat);
+			if (fl < 1e-3f) return;
+			flat = vmul(flat, 1 / fl);
+			float dist = tapDir.y < -0.03f ? fminf((phP.y - 0.0f) / -tapDir.y * fl, 12.0f) : 2.0f;
+			dist = fmaxf(0, dist - 0.45f);   // (stop short, before it, not on it)
+			glideTo = vadd(phP, vmul(flat, dist)); glide = true;
+			return;
+		}
+	}
+	if (++tapPhase > 7) tapPhase = 0;
+}
+#endif
+
 void android_main(struct android_app *app) {
 	const char *dir = app->activity->internalDataPath;
 	if (dir) mkdir(dir, 0777);
 	bool started = false;
 	struct timespec t0, now, last;
 	script();
+#ifdef GFM_PHONE
+	app->onInputEvent = on_input;
+#endif
 	while (!app->destroyRequested) {
 		int ev; struct android_poll_source *src;
 		while (ALooper_pollOnce(ready ? 0 : 100, NULL, &ev, (void **)&src) >= 0) {
@@ -170,6 +274,9 @@ void android_main(struct android_app *app) {
 		{   // adb shell setprop debug.gfm.fw N: put cartridge N in at once (instead of the hand carrying the first one)
 			static int fwDone;
 			char pv[PROP_VALUE_MAX] = "";
+#ifdef GFM_PHONE
+			fwDone = 1;   // (the phone: you choose on the hub screen)
+#endif
 			if (!fwDone && started && t > 1.0f) {   // (no setting: the first one, down the tube)
 				world_debug_insert(__system_property_get("debug.gfm.fw", pv) > 0 && pv[0] >= '0' && pv[0] <= '9' ? atoi(pv) : 0); fwDone = 1;
 			}
@@ -289,13 +396,32 @@ void android_main(struct android_app *app) {
 				if (k != lastK) { __android_log_print(ANDROID_LOG_INFO, "GiantFM1", "laser: t %.2f -> %d", t, k); lastK = k; }
 			}
 		}
+#ifdef GFM_PHONE
+		{   // adb shell setprop debug.gfm.ptap "X Y SEQ": a tap at that pixel (each new SEQ once), for testing without a finger
+			static int lastSeq = -1; char pv[PROP_VALUE_MAX] = ""; float x, y; int seq;
+			if (__system_property_get("debug.gfm.ptap", pv) > 0 && sscanf(pv, "%f %f %d", &x, &y, &seq) == 3 && seq != lastSeq) { if (lastSeq != -1 || seq > 0) { tapPend = true; tapX = x; tapY = y; } lastSeq = seq; }
+		}
+		memset(hands, 0, sizeof hands);
+		if (phInit) {
+			phone_frame(dt, hands, rig, rigQ);
+			headP = qrot(qconj(rigQ), vsub(camP, rig)); headQ = qmul(qconj(rigQ), camQ);
+		} else { headP = v3(0, 1.62f, 0); headQ = qident(); camSet = false; }
+#endif
 		Haptic hap[2];
 		world_update(dt, hands, headP, headQ, hap);
+#ifdef GFM_PHONE
+		if (!phInit && started) {   // (where you stand, once the world has put you there: at the FM-1, facing it)
+			world_rig(&rig, &rigQ);
+			phP = vadd(rig, qrot(rigQ, v3(0, 1.62f, 0))); V3 f = qrot(rigQ, v3(0, 0, -1)); phYaw = atan2f(-f.x, -f.z); phInit = true;
+			LOG("phone: camera at %.2f %.2f %.2f", phP.x, phP.y, phP.z);
+		}
+		phone_after();
+#endif
 
 		glViewport(0, 0, winW, winH);
 		glClearColor(0.018f, 0.014f, 0.04f, 1);
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-		float hx = 0.95f, vy = atanf(tanf(hx) * winH / winW);
+		float hx = fovX, vy = atanf(tanf(hx) * winH / winW);
 		V3 ep = vadd(rig, qrot(rigQ, headP)); Q4 eq = qmul(rigQ, headQ);
 		if (camSet) { ep = camP; eq = camQ; }   // (the world, not the rig: the room as it stands)
 		gfx_begin_eye(mfrustum(-hx, hx, -vy, vy, 0.05f, 100), mview(ep, eq), ep);

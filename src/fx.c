@@ -6,17 +6,17 @@
 #include "fx.h"
 
 const FxInfo FX_INFO[FX_PEDALS] = {
-	{ "DRIVE",     { "GAIN", "TONE", "LEVEL", NULL },       3, 0xd8a12a, 0x1b1712, { 0.35f, 0.55f, 0.55f, 0 }, false },
-	{ "CHORUS",    { "RATE", "DEPTH", "MIX", NULL },        3, 0x5cc9b5, 0x0f2a26, { 0.30f, 0.50f, 0.55f, 0 }, false },
-	{ "PHASER",    { "RATE", "DEPTH", "FEEDBACK", NULL },   3, 0xe0572f, 0x1f0d08, { 0.25f, 0.70f, 0.45f, 0 }, false },
-	{ "DELAY",     { "TIME", "FEEDBACK", "MIX", NULL },     3, 0x4c7bd9, 0xeef2fb, { 0.45f, 0.40f, 0.35f, 0 }, true },
-	{ "TAPE ECHO", { "TIME", "REPEATS", "WOBBLE", "MIX" },  4, 0x3f5a3a, 0xe9dfc6, { 0.40f, 0.45f, 0.35f, 0.40f }, true },
-	{ "NEBULA",    { "MIX", "DECAY", "SIZE", "MOD" },       4, 0x1d1b3a, 0xc9b8ff, { 0.40f, 0.60f, 0.65f, 0.40f }, true },
+	{ "DRIVE",     { "GAIN", "TONE", "LEVEL", NULL },       3, 0xc49b58, 0x1b1712, { 0.35f, 0.55f, 0.55f, 0 }, false },
+	{ "CHORUS",    { "RATE", "DEPTH", "MIX", NULL },        3, 0x88b5a9, 0x0f2a26, { 0.30f, 0.50f, 0.55f, 0 }, false },
+	{ "PHASER",    { "RATE", "DEPTH", "FEEDBACK", NULL },   3, 0x984931, 0xfff0cf, { 0.25f, 0.70f, 0.45f, 0 }, false },
+	{ "DELAY",     { "TIME", "FEEDBACK", "MIX", NULL },     3, 0x3d5c74, 0xeef2fb, { 0.45f, 0.40f, 0.35f, 0 }, true },
+	{ "TAPE ECHO", { "TIME", "REPEATS", "WOBBLE", "MIX" },  4, 0x455449, 0xe9dfc6, { 0.40f, 0.45f, 0.35f, 0.40f }, true },
+	{ "NEBULA",    { "MIX", "DECAY", "SIZE", "MOD" },       4, 0x393945, 0xeddaba, { 0.40f, 0.60f, 0.65f, 0.40f }, true },
 };
 
 static float SR = 32000;
-static volatile float knobT[FX_PEDALS][FX_KNOBS];   // set (main thread)
-static volatile int onT[FX_PEDALS], slotT[FX_SLOTS];
+static _Atomic float knobT[FX_PEDALS][FX_KNOBS];   // set (main thread)
+static _Atomic int onT[FX_PEDALS], slotT[FX_SLOTS];
 static float knob[FX_PEDALS][FX_KNOBS];             // gliding (audio thread)
 static float onAmt[FX_PEDALS];                      // 0 off .. 1 on, gliding
 

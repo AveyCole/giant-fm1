@@ -41,3 +41,5 @@ void gfx_set_room(float x0, float x1, float z0, float z1, float h);   // gamma-e
 void gfx_tex_sub(unsigned tex, int x, int y, int w, int h, const uint32_t *rgba);
 void gfx_tex_mipmap(unsigned tex);
 void gfx_mesh_sub(int mesh, int first, const GfxVtx *v, int n);
+
+void gfx_scene_gain(float level);

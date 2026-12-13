@@ -8,22 +8,54 @@ up again. A hub firmware is the FM-1's own firmware file (`.fwsc`), fetched when
 emulated FM-1 (fm1-emu); the built-in ones are native ports. In each environment the screen finds open floor near the
 FM-1, clear of the walls and furniture.
 
+The current rooms share a 2.20 m wide FM-1 with its playing surface at 0.90 m. A / X fades between rooms. The player keeps their position if there is space, otherwise the change returns them to the keyboard. Stick movement slides along walls. Physical movement stays one-to-one.
+
+The monitor mix has a stereo peak ceiling of half digital full scale, with additional attenuation for high-energy bursts. The limiter follows tape playback and does not change saved WAV files.
+
+For app-only Quest builds with an existing trusted GiantFM1.apk, use `./build.ps1 -ReuseQuestCartridges`. The default build still recompiles the cartridges.
+
+## Agent Looper on Quest
+
+The panel over the pedals captures the stereo instrument mix **after effects and before tape playback**. Touch its pads with a finger or mallet, or point and pull the trigger. Turn on CLICK for a monitor-only beat during recording. The tempo buttons also change the toy tempo.
+
+1. Choose FREE on an empty bank for manual recording. Tap the same pad to cycle through 1, 2, 4 or 8 bars in 4/4. The first take fixes the cycle for that bank.
+2. Tap REC. In free mode tap END to start playback. In timed mode the take finishes automatically. PLAY restarts a stopped bank from its beginning.
+3. Tap DUB for a full pass. AUTO continues overdubbing at cycle boundaries. Ending a partial overdub discards that incomplete pass. UNDO cancels the current take or removes the last completed layer. Tap CLEAR twice within two seconds to erase a bank.
+4. Bank B can record LIVE, FROM A or a balanced LIVE+A mix. Record A first for the last two options. ON A LOOP waits for A to restart before starting B. A paused bank must be playing for the boundary to arrive.
+5. To keep a performance, record it onto the four-track deck and use SAVE. The two loop banks are in memory until exit.
+
+This Quest version uses the room's 32 kHz stereo engine, with eight layers per bank and up to 48 seconds per cycle. It omits desktop audio device selection, MIDI, independent layer editing, pitch and time stretching, WAV import and individual bank export.
+
 ## Playing
+
+The FM-1 needs a cartridge from the Firmware Hub. Meridian and the Loom can be played immediately. Audio follows VR focus and restarts after a device change or a stalled stream.
+
+| Hand tracking | Gesture |
+|---|---|
+| Walk | Turn either empty palm up. Pinch thumb and index finger, then slide your hand horizontally. The small ring marks the starting point. Release to stop. |
+| Teleport | Point an empty hand down at clear floor, away from controls. Pinch until the ring appears. Hold for at least 0.18 seconds and release on teal. Orange means blocked. Raise the ray above horizontal to cancel. |
+| Turn, switch rooms or retrieve the mallets | Hold a palm up and touch a button above it with the other index finger. |
+
 | | |
 |---|---|
+| Meridian glissando | Keep a fingertip or mallet on the front of the keys and slide sideways. Slide farther back to include raised keys. |
+| FM-1 and Meridian knobs | Place the index fingertip on a control. Grip, pull the trigger or pinch, then drag vertically or twist. The first motion selects the gesture until release. |
+| Swarm | Pinch or grip the floor base, stem or upper rim. Move by hand, stick or the other hand's palm walk. Teal marks a clear spot. Release to set down or release on amber to use the last clear spot. Positions are remembered per room during the session. |
+| Loom | Sweep across the twelve strings or grab a highlighted string, pull sideways or toward you, then release. Drag the four faders horizontally. The voice fader selects one of six models. |
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip). Harder strikes play louder (velocity, where the firmware reads it; on the others the volume follows your strikes). The FM-1 is solid: a mallet stops on the keys and holds them down while it rests there |
 | Grip while a mallet rests on keys | let go of it: it lies there holding them down until you grip it again (or CLEAR in SETTINGS) |
 | The Firmware Hub screen (your left) | point the laser and pull the trigger, or tap the glass with a mallet: ON THE HUB / BUILT IN, the kinds (SYNTH, GROOVE, DRUMS...), a card for its details, SEND TO FM-1 to have it delivered, RETURN to send the one in the dock back. The stick (pointing at it) or the arrows turn the pages. Hub firmwares fm1-emu has not played yet say so. The list is fetched once a day; firmwares are kept once fetched (`Android/data/com.aveycole.giantfm1/files/hub`), with what each saved to its flash |
 | Grip the cartridge in the dock | take it out; let go away from the dock and it goes back up the tube |
 | Point and grip (the laser) | pull the docked cartridge or a rack mallet to you from afar; point at the dock or the hub screen and let go to send a cartridge there |
-| Grip a ball from the bowl (by the rack) | drop or throw it over the keys: it keeps bouncing and playing until you take it out |
+| Balls | Grip or pinch a nearby ball. Release while swinging to throw. Release slowly over the keys or aim there for an assisted drop. Bat balls with palms, fingertips, mallets or another ball. A quick swipe also knocks a ball off its tray. |
+| Bounce and sync | At 100% balls keep bouncing on the keys. Lower values decay, with sync maintaining a smaller pulse on the beat grid. Gate sets the toy note length. CLEAR recalls loose toys. Balls resting away from the keys return after 30 seconds. |
 | Grip a walker from the tray, twist to wind it | set it on the keys: it marches in time, playing each key it lands on, turning at the ends |
 | Grip the FM-1's body and shake it | the balls on the keys get flung about (settled ones pop up again) and bounce on to new notes |
-| SETTINGS (on the bowl's stand) | opens a panel: tempo, sync (balls land on the beat), scale, bounce, gravity, gate, walk speed, clear |
+| SETTINGS (on the bowl's stand) | opens a panel: tempo, sync, scale, bounce, gravity, gate, walker speed and clear. Pinch a dial and drag vertically or twist |
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | The old PC (on a desk, your right if there's room) | a web browser, for looking up firmware tutorials: point the laser at its screen and pull the trigger (or grip) to touch, drag to scroll, right stick scrolls; or tap the glass with a mallet. Videos play on it |
 | BACK / HOME / RELOAD / KEYBOARD (under the PC's screen) | the browser's buttons; KEYBOARD (or tapping a text box, or the beige keyboard) pops up a glass keyboard over the desk, played with the laser or the mallets |
-| The pedalboard (behind you, a cord running to it along the floor from the FM-1's back) | six effects the FM-1 plays through, left to right as they sit: DRIVE, CHORUS, PHASER, DELAY, TAPE ECHO and NEBULA (a huge, slowly moving reverb; DECAY all the way up holds forever), on into the amp. Grip a pedal to lift it and let go over a slot to move it (onto another pedal: they swap), so the chain is in any order. Grip a knob (with your hand or the mallet's head at it) and twist, or point the stick; strike a footswitch with a mallet to switch it on or off. Or use the laser: point at a knob and hold the trigger (or grip) and twist, or push the stick; pull the trigger at a footswitch or a deck button to press it. Saved as you go |
+| The pedalboard (behind you, a cord running to it along the floor from the FM-1's back) | six effects the FM-1 plays through, left to right as they sit: DRIVE, CHORUS, PHASER, DELAY, TAPE ECHO and NEBULA (a huge, slowly moving reverb; DECAY all the way up holds forever), on into the amp. Grip a pedal to lift it and let go over a slot to move it (onto another pedal: they swap), so the chain is in any order. Grip a knob (with your hand or the mallet's head at it) and twist, or point the stick; strike a footswitch with a fingertip or mallet to switch it on or off. Or use the laser: point at a knob and hold the trigger (or grip) and twist, or push the stick; pull the trigger at a footswitch or a deck button to press it. Saved as you go |
 | The four-track tape deck (the board's left end) | records what comes out of the pedals. ARM the tracks to record on, REC (nothing armed: the first empty track), PLAY, STOP (twice: back to the start), REW; the tracks play back under what you play, so you can record over them. Each track's knob sets its level. SAVE writes a mix and each track as WAV files (32 kHz stereo) to `Android/data/com.aveycole.giantfm1/files/recordings` on the headset (open it over USB). Strike the buttons with a mallet or squeeze at them |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
@@ -39,7 +71,7 @@ Needs the Android SDK (build-tools, platform 32+), NDK and a JDK.
 ```
 
 ## Layout
-- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, hub screen and tube, dock, mallets), `room.c` (environments),
+- `src/` the app: `main.c` (OpenXR), `world.c` (the FM-1, hub screen and tube, dock, mallets), `venues.c` (six procedural environments, with the legacy scenes retained in `room.c`),
   `firmware.c` / `fw_open.c` (the firmware interface), `hub.c` (the Firmware Hub screen: catalog, fetching) with
   `java/.../HubNet.java`, `fw_hub.c` (the hub's cartridge), `json.c`, `fx.c` (the pedals' effects), `tape.c` (the tape deck), `gfx.c`, `canvas.c`.
 - `cartridges/fwsc/` the FM-1 emulator cartridge (Rust): fm1-emu's machine behind the cartridge interface, built into

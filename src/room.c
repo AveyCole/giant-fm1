@@ -368,6 +368,11 @@ int room_box_hits(V3 c, Q4 q, V3 h, int stop)
 		for (int k = 0; k < 8; k++) {
 			V3 w = vadd(c, qrot(q, v3(k & 1 ? h.x : -h.x, k & 2 ? h.y : -h.y, k & 4 ? h.z : -h.z)));
 			if (w.x < X0 + 0.02f || w.x > X1 - 0.55f || w.z < Z0 + 0.02f || w.z > Z1 - 0.02f) n++;
+			if (fabsf(w.x + 2.95f) < 0.26f && fabsf(w.z + 1.75f) < 0.26f && w.y < 1.70f) n++;   // (the floor lamp)
+		}
+		{   // (the lamp inside the box, between its corners)
+			V3 l = qrot(qi, vsub(v3(-2.95f, 0.8f, -1.75f), c));
+			if (fabsf(l.x) < h.x + 0.22f && fabsf(l.z) < h.z + 0.22f && fabsf(l.y) < h.y + 0.8f) n += 4;
 		}
 		return n;
 	}

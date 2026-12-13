@@ -11,6 +11,8 @@ typedef struct {
 	float trigger, squeeze;
 	float stickX, stickY;
 	bool  btnLower, btnUpper;   // A / X and B / Y
+	bool  tracked;              // a real hand (hand tracking), not a controller: then joint[] holds it
+	V3    joint[26];            // XR_EXT_hand_tracking's joints (0 palm, 1 wrist, 2-5 thumb .. 21-25 little), as gripPos
 } HandIn;
 
 typedef struct { float amp, sec; } Haptic;
@@ -21,6 +23,7 @@ void world_rig(V3 *pos, Q4 *rot);
 // hands in stage space; head in stage space. haptics out: one buzz a hand, or amp 0
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]);
 void world_render(void);
+bool world_hand_empty(int hand);              // no mallet in that hand (a tracked hand then points; with one, it holds it)
 void world_audio(int16_t *out, int frames);   // the audio thread, 32 kHz stereo
 void world_pause(void);                       // the app is going to the background
 

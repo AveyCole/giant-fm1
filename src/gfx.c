@@ -22,7 +22,9 @@ static float lp[GFX_LIGHTS * 4], lc[GFX_LIGHTS * 3], room[5];
 static int nLights;
 
 static GLuint prog;
-static GLint uMVP, uModel, uColor, uEmit, uUseTex, uUV, uEye, uTex, uEncode;
+static float sceneGain=1;
+void gfx_scene_gain(float level){sceneGain=level;}
+static GLint uGain,uMVP, uModel, uColor, uEmit, uUseTex, uUV, uEye, uTex, uEncode;
 static int encodeOut;
 void gfx_set_encode(bool on) { encodeOut = on; }
 static M4 P, V, PV;
@@ -46,14 +48,14 @@ static const char *VS =
 	"void main(){ float t = uShell.y, L = aCol.a * uShell.x;\n"
 	// a shell: pushed out along the normal by the fur's length, combed back and drooping more toward the tips
 	"  vec3 p = aPos + (aNrm*t + uComb*t*t + vec3(0.0, -uShell.z, 0.0)*t*t) * L;\n"
-	"  vec4 w = uModel*vec4(p,1.0); vW = w.xyz; vN = mat3(uModel)*aNrm; vNo = aNrm; vO = aPos; vC = aCol;\n"
+	"  vec4 w = uModel*vec4(p,1.0); vW = w.xyz; vN = normalize(mat3(uModel)*aNrm); vNo = aNrm; vO = aPos; vC = aCol;\n"
 	"  vT = mix(uUV.xy, uUV.zw, aUV); gl_Position = uMVP*vec4(p,1.0); }\n";
 static const char *FS =
 	"#version 300 es\n"
 	"precision mediump float;\n"
 	"in vec3 vN; in vec3 vW; in vec2 vT; in vec4 vC; in highp vec3 vO; in vec3 vNo; out vec4 o;\n"
 	"uniform highp vec4 uShell; uniform sampler2D uFurTex;\n"
-	"uniform vec4 uColor; uniform float uEmit; uniform int uUseTex; uniform sampler2D uTex; uniform vec3 uEye; uniform int uEncode;\n"
+	"uniform float uGain; uniform vec4 uColor; uniform float uEmit; uniform int uUseTex; uniform sampler2D uTex; uniform vec3 uEye; uniform int uEncode;\n"
 	"uniform highp vec4 uLP[8]; uniform highp vec3 uLC[8]; uniform int uNL; uniform vec4 uRoom; uniform float uRoomH; uniform float uSpec;\n"
 	"void main(){\n"
 	"  vec4 c = uColor; if (uUseTex==1) c *= texture(uTex, vT);\n"
@@ -74,7 +76,9 @@ static const char *FS =
 	"  float d1 = max(dot(n,L1),0.0), d2 = max(dot(n,L2),0.0);\n"
 	"  vec3 amb = mix(vec3(0.10,0.075,0.05), vec3(0.17,0.13,0.09), n.y*0.5+0.5);\n"
 	"  vec3 v = normalize(uEye - vW); vec3 h = normalize(L1 + v);\n"
-	"  float sp = pow(max(dot(n,h),0.0), 48.0) * 0.25;\n"
+	"  float sp = pow(max(dot(n,h),0.0), 56.0) * 0.19;\n"
+	"  float edge = 1.0 - clamp(dot(n,v),0.0,1.0); edge *= edge;\n"
+	"  vec3 sheen = vec3(0.044,0.064,0.085) * edge * edge * (0.3 + 0.7*d2);\n"
 	"  vec3 pl = vec3(0.0);\n"
 	"  for (int i = 0; i < 8; i++) { if (i >= uNL) break;\n"
 	"    vec3 d = uLP[i].xyz - vW; float r = length(d); vec3 l = d / max(r, 1e-4);\n"
@@ -88,12 +92,12 @@ static const char *FS =
 	"    ao *= 1.0 - 0.40*exp(-max(dx + dz, 0.0)*3.0);\n"
 	"    ao = clamp(ao, 0.3, 1.0); }\n"
 	"  float wrap = uShell.w > 0.5 ? 0.45 : 0.0; d1 = max((dot(n,L1)+wrap)/(1.0+wrap),0.0);\n"
-	"  vec3 lit = fs * c.rgb * ((amb + d1*vec3(0.45,0.37,0.26) + d2*vec3(0.10,0.13,0.19)) * ao + pl * mix(1.0, ao, 0.6)) + sp * uSpec;\n"
+	"  vec3 lit = fs * c.rgb * ((amb + d1*vec3(0.45,0.37,0.26) + d2*vec3(0.10,0.13,0.19)) * ao + pl * mix(1.0, ao, 0.6)) + (sp * vec3(1.0,0.94,0.86) + sheen * ao) * uSpec;\n"
 	"  float fog = clamp((length(uEye - vW) - 12.0) / 30.0, 0.0, 0.85);\n"
 	"  vec3 col = mix(lit, c.rgb, uEmit);\n"
 	"  col = mix(col, vec3(0.05,0.03,0.07), fog*(1.0-uEmit*0.7));\n"
 	"  if (uEncode==1) col = pow(max(col, vec3(0.0)), vec3(1.0/2.2));\n"   // (a plain, non-sRGB target: the preview)
-	"  o = vec4(col, c.a);\n"
+	"  o = vec4(col*uGain, c.a);\n"
 	"}\n";
 
 // a picture from Android (the web browser's): a GL_TEXTURE_EXTERNAL_OES texture, shown as it is, a CRT's lines on it
@@ -258,7 +262,7 @@ bool gfx_init(void) {
 	uMVP = glGetUniformLocation(prog, "uMVP"); uModel = glGetUniformLocation(prog, "uModel");
 	uColor = glGetUniformLocation(prog, "uColor"); uEmit = glGetUniformLocation(prog, "uEmit");
 	uUseTex = glGetUniformLocation(prog, "uUseTex"); uUV = glGetUniformLocation(prog, "uUV");
-	uEye = glGetUniformLocation(prog, "uEye"); uTex = glGetUniformLocation(prog, "uTex"); uEncode = glGetUniformLocation(prog, "uEncode");
+	uEye = glGetUniformLocation(prog, "uEye"); uTex = glGetUniformLocation(prog, "uTex"); uEncode = glGetUniformLocation(prog, "uEncode"); uGain=glGetUniformLocation(prog,"uGain");
 	make_box(); make_cyl(); make_quad(); make_sphere(); make_cone();
 	uShell = glGetUniformLocation(prog, "uShell"); uComb = glGetUniformLocation(prog, "uComb"); uFurTex = glGetUniformLocation(prog, "uFurTex");
 	{   // the strand map: one strand per texel, each its own length, in clumps the way long fur lies
@@ -316,6 +320,8 @@ void gfx_tex_repeat(unsigned tex) {
 void gfx_tex_update(unsigned tex, int w, int h, const uint32_t *rgba) {
 	glBindTexture(GL_TEXTURE_2D, tex);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	GLint mf = 0; glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &mf);
+	if (mf == GL_LINEAR_MIPMAP_LINEAR) glGenerateMipmap(GL_TEXTURE_2D);   // (else from afar it shows what it was: the smaller levels keep the old picture)
 }
 
 void gfx_set_lights(int n, const V3 *pos, const Col *colour, const float *reach) {
@@ -333,7 +339,7 @@ void gfx_begin_eye(M4 proj, M4 view, V3 eyePos) {
 	glUniform3f(uEye, eye.x, eye.y, eye.z);
 	glUniform1i(uTex, 0); glUniform1i(uFurTex, 1);
 	glUniform4f(uShell, 0, 0, 0, 0); glUniform3f(uComb, 0, 0, 0); glVertexAttrib4f(3, 1, 1, 1, 0);
-	glUniform1i(uEncode, encodeOut);
+	glUniform1i(uEncode, encodeOut); glUniform1f(uGain,sceneGain);
 	glUniform4fv(uLP, GFX_LIGHTS, lp); glUniform3fv(uLC, GFX_LIGHTS, lc); glUniform1i(uNL, nLights);
 	glUniform4f(uRoom, room[0], room[1], room[2], room[3]); glUniform1f(uRoomH, room[4]); glUniform1f(uSpec, 1.0f);
 	glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
@@ -363,7 +369,7 @@ void gfx_draw_ext(int mesh, M4 model, unsigned tex, const float *uv, Col c, floa
 	M4 mvp = mmul(PV, model);
 	glUniformMatrix4fv(xMVP, 1, GL_FALSE, mvp.m);
 	if (uv) glUniform4f(xUV, uv[0], uv[1], uv[2], uv[3]); else glUniform4f(xUV, 0, 0, 1, 1);
-	glUniform4f(xColor, c.r, c.g, c.b, c.a);
+	glUniform4f(xColor, c.r*sceneGain, c.g*sceneGain, c.b*sceneGain, c.a);
 	glUniform1i(xEncode, encodeOut); glUniform1f(xLines, lines);
 	glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_EXTERNAL_OES, tex); glUniform1i(xTex, 0);
 	if (mesh == MESH_QUAD) glDisable(GL_CULL_FACE);

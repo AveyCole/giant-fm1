@@ -13,6 +13,10 @@
 #include "gfx.h"
 #include "canvas.h"
 #include "room.h"
+#include "mi.h"
+#include "output_guard.h"
+#include "agent_looper.h"
+#include <stdatomic.h>
 #include "firmware.h"
 
 // ---------------------------------------------------------------- layout
@@ -94,8 +98,8 @@ static Q4 hub_q(void) { return qmul(shelfRot, qaxis(v3(1, 0, 0), -HUB_TILTA)); }
 #define HUB_HOUSE v3(0.16f, 0.02f, -0.105f)   // the housing's centre, in the screen's frame
 static V3 hub_port(void) { V3 h = HUB_HOUSE; return vadd(hub_c(), qrot(hub_q(), v3(h.x * shelfScale, h.y * shelfScale, h.z - 0.06f))); }
 static V3 hub_back(void) { return qrot(hub_q(), v3(0, 0, -1)); }   // out of the screen's back
-#define TUBE_N 120
-#define TUBE_R 0.17f
+#define TUBE_N 176
+#define TUBE_R .228f
 static V3 tubeP[TUBE_N];        // even steps: 0 the mouth over the dock .. TUBE_N-1 the hub screen's port
 static float tubeLen;
 static V3 tube_recv(void);
@@ -114,6 +118,61 @@ static Q4 qarc(V3 a, V3 b) {   // the shortest turn from a to b (unit vectors)
 	if (sn < 1e-5f) return c > 0 ? qident() : qaxis(v3(1, 0, 0), (float)M_PI);
 	return qaxis(vmul(ax, 1 / sn), atan2f(sn, c));
 }
+// Transport a frame down the centerline so a descending vertical tangent
+// never flips the carrier. The glass uses the very same cross sections.
+static Q4 tubeQ[TUBE_N];
+static int tubeGlass[ENV_COUNT],sleeve;
+static Q4 tube_rotation(float u){
+	float t=clampf(u,0,1)*(TUBE_N-1);
+	int i=(int)t;if(i>=TUBE_N-1)return tubeQ[TUBE_N-1];
+	return qslerp(tubeQ[i],tubeQ[i+1],t-i);
+}
+enum { SIDES=40 };
+static void tube_section(GfxVtx *v,V3 p,Q4 q,float r,float radial,float up){
+	for(int j=0;j<SIDES;j++){
+		float a=6.2831853f*j/SIDES;
+		V3 dir=qrot(q,v3(cosf(a),0,sinf(a)));
+		V3 point=vadd(p,vmul(dir,r));
+		V3 normal=vadd(vmul(dir,radial),qrot(q,v3(0,up,0)));
+		v[j]=(GfxVtx){{point.x,point.y,point.z},{normal.x,normal.y,normal.z},{0,0},{1,1,1,0}};
+	}
+}
+static void tube_strip(uint32_t *ix,int start){
+	for(int j=0;j<SIDES;j++){
+		int a=start+j,b=start+(j+1)%SIDES;
+		*ix++=a;*ix++=a+SIDES;*ix++=b+SIDES;
+		*ix++=a;*ix++=b+SIDES;*ix++=b;
+	}
+}
+static void tube_mesh(void){
+	Q4 q=qident();
+	for(int i=0;i<TUBE_N;i++){
+		V3 tangent=vnorm(vsub(tubeP[i<TUBE_N-1?i+1:i],tubeP[i>0?i-1:i]));
+		q=qnorm(qmul(qarc(qrot(q,v3(0,1,0)),tangent),q));
+		tubeQ[i]=q;
+	}
+	int e=room_get_env();
+	if(tubeGlass[e]>0)return;
+	static GfxVtx v[TUBE_N*SIDES];
+	static uint32_t ix[(TUBE_N-1)*6*SIDES];
+	for(int i=0;i<TUBE_N;i++){
+		tube_section(v+i*SIDES,tubeP[i],tubeQ[i],TUBE_R,1,0);
+		if(i)tube_strip(ix+(i-1)*6*SIDES,(i-1)*SIDES);
+	}
+	tubeGlass[e]=gfx_mesh_create(v,TUBE_N*SIDES,ix,(TUBE_N-1)*6*SIDES);
+	if(sleeve>0)return;
+	const float height[]={-.5f,.5f,.5f,.5f,.5f,-.5f,-.5f,-.5f};
+	const float radius[]={.5f,.5f,.5f,.435f,.435f,.435f,.435f,.5f};
+	for(int j=0;j<8;j++){
+		tube_section(v+j*SIDES,v3(0,height[j],0),qident(),radius[j],j<2?1:j==4||j==5?-1:0,j==2||j==3?1:j>=6?-1:0);
+		if(!(j&1))tube_strip(ix+j/2*6*SIDES,j*SIDES);
+	}
+	sleeve=gfx_mesh_create(v,8*SIDES,ix,24*SIDES);
+}
+static void collar(V3 p,Q4 q,float y,float diameter,float length,Col color,float glow){
+	if(sleeve>0)gfx_draw(sleeve,mtrs(vadd(p,qrot(q,v3(0,y,0))),q,v3(diameter,length,diameter)),color,0,NULL,glow);
+}
+
 // the capsule: waiting at the top, coming down with a cartridge, going down empty for one, going back up
 enum { CAP_IDLE, CAP_DOWN, CAP_OPEN, CAP_UP_EMPTY, CAP_FETCH, CAP_UP };
 static struct { int state, cart; float s, wait; } CAP = { CAP_IDLE, -1, 1, 0 };
@@ -171,16 +230,25 @@ enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALK
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
-#define BALL_R 0.032f
+#define BALL_R 0.032f   // (the middle size: each ball has its own, BALL_RAD)
+// six sizes, each its own sound: the small ones light and lively (soft notes, bounce on and on, short), the big ones
+// heavy (loud, thud and settle, long notes) and wide enough to land on two or three keys at once (a cluster)
+static const float BALL_RAD[NBALLS] = { 0.018f, 0.024f, 0.032f, 0.040f, 0.050f, 0.062f };
+static float ball_sz(int i) { return BALL_RAD[i] / BALL_R; }
 #define BALL_KEYBIT 4                  // (keyBy: bits 0 and 1 are the hands, this one the balls)
-enum { BALL_BOWL, BALL_HELD, BALL_FLY, BALL_BOUNCE };
+enum { BALL_BOWL, BALL_HELD, BALL_FLY, BALL_BOUNCE, BALL_THROWN };   // (thrown: free in the room, till it lands on the keys or settles)
 typedef struct {
 	int state, hand;
-	V3 p, prevP;                   // in the world
+	V3 p, prevP;
+	double start, land, immunity;
+	int owner;
+	float grid;
 	V3 v;                          // bouncing: its velocity on the FM-1 (device space)
 	V3 from, to; float t;          // flying, or being pulled into the hand
 	float apex;                    // bouncing: how high above the keys each bounce takes it
 	bool toZone;                   // flying to the keyboard (else home to the bowl)
+	V3 hv;                         // held: the hand's speed, smoothed (for a throw); thrown: its speed in the world
+	float rest;                    // thrown: how long it has lain still (then home it goes)
 } Ball;
 static const uint32_t BALL_COL[NBALLS] = { 0xf2545b, 0xf6c445, 0x5cc9b5, 0x6c8cf5, 0xc77dff, 0xf08a5d };
 // wind-up walkers: from a tray by the bowl; twist the wrist while holding one to wind it, set it on the keys and it
@@ -216,16 +284,16 @@ static struct {
 	pthread_mutex_t audioLock;
 	// controls
 	uint8_t keyBy[FM1_KEYS];       // bit h: hand h is pressing it
-	float keyAnim[FM1_KEYS];
+	float keyAnim[FM1_KEYS], impact[FM1_KEYS];
 	uint8_t btnBy[BTN_COUNT];
 	float btnAnim[BTN_COUNT];
 	float encAngle[ENC_COUNT];     // the knob's drawn turn (radians)
 	int hoverEnc[2], grabEnc[2], rayEnc[2];   // near the hand; held; pointed at from afar
-	float master;                  // MASTER, 0..1
+	_Atomic float master;                  // MASTER, 0..1
 	float masterShow;              // seconds left of the MASTER readout on the screen
 	// the audio thread's resampler (a firmware at another rate than the world's 32 kHz)
-	double rsPos; int16_t rsPrev[2]; const Firmware *rsFw;
-	V3 prevUp[2]; float twistAcc[2];
+	int rsPos; int16_t rsPrev[8]; const Firmware *rsFw;
+	V3 prevUp[2]; float twistAcc[2], encY[2], encRoll[2]; int encMode[2];
 	float stickRepeat[2];
 	bool squeezeWas[2], upperWas[2], lowerWas[2];
 	bool snapWas;
@@ -476,7 +544,7 @@ static unsigned make_cart_label(const Firmware *f, unsigned into) {
 			}
 		cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
 		cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
-		if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
+		if (into) { gfx_tex_update(into, LW, LH, px); return into; }
 		return gfx_tex_create(LW, LH, px, false);
 	}
 	cv_clear(&c, rgb(0xe9dfc6));
@@ -490,7 +558,7 @@ static unsigned make_cart_label(const Firmware *f, unsigned into) {
 	cv_text(&c, "FIRMWARE", LW - 10, 14, 1, rgb(0x0a1319), 2);
 	cv_text(&c, f->name, LW / 2, 190, cv_text_w(f->name, 2) <= LW - 8 ? 2 : 1, rgb(0xe9dfc6), 1);
 	cv_text(&c, f->tagline, LW / 2, 222, 1, rgb(0x8fa3a8), 1);
-	if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
+	if (into) { gfx_tex_update(into, LW, LH, px); return into; }
 	return gfx_tex_create(LW, LH, px, false);
 }
 // the cartridge's back: who made it and its licence ('|' starts a new line)
@@ -513,7 +581,7 @@ static unsigned make_cart_back(const Firmware *f, unsigned into) {
 	}
 	cv_rect(&c, 0, LH - 30, LW, 30, rgb(f->accent));
 	cv_text(&c, "INSERT INTO THE DOCK", LW / 2, LH - 23, 1, rgb(0x0a1319), 1);
-	if (into) { gfx_tex_update(into, LW, LH, px); gfx_tex_mipmap(into); return into; }
+	if (into) { gfx_tex_update(into, LW, LH, px); return into; }
 	return gfx_tex_create(LW, LH, px, false);
 }
 static unsigned make_logo(void) {
@@ -618,17 +686,21 @@ static bool gLogVel;   // (the preview: log strikes and lying mallets)
 static void buzz(Haptic *h, float amp, float sec) { if (amp > h->amp) { h->amp = amp; h->sec = sec; } }
 
 static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the hand's mallet
-	int nh = MALLETS[W.mallet[hand]].n;
+	float radius = W.empty[hand] ? .009f : TIP_R;
+	int nh = W.empty[hand] ? 1 : MALLETS[W.mallet[hand]].n;   // (a real hand, empty: its fingertip)
 	int hitHead[FM1_KEYS];
+	static bool onKeys[2][MAX_HEADS];   // each head on the keys last frame: then rolled or slid onto the next key, it plays it (a glissando)
+	bool onNow[MAX_HEADS] = { 0 };
 	for (int k = 0; k < FM1_KEYS; k++) hitHead[k] = -1;
 	for (int i = 0; i < nh; i++) {
 		V3 t = to_dev(W.head[hand][i]);
 		for (int k = 0; k < FM1_KEYS; k++) {
 			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
 			if (t.x < x0 - 0.012f || t.x > x1 + 0.012f || t.z < z0 - 0.012f || t.z > z1 + 0.012f) continue;
-			if (t.y - TIP_R > top + 0.005f) continue;
-			if (t.y + TIP_R < top - 0.08f) continue;
+			if (t.y - radius > top + ((W.keyBy[k] & (1 << hand)) ? 0.009f : 0.003f)) continue;
+			if (t.y + radius < top - 0.08f) continue;
 			if (hitHead[k] < 0) hitHead[k] = i;
+			onNow[i] = true;
 			break;
 		}
 	}
@@ -639,11 +711,15 @@ static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the
 		if (hitHead[k] >= 0 && !was) {
 			V3 t = to_dev(W.head[hand][hitHead[k]]), p = to_dev(W.prevHead[hand][hitHead[k]]);
 			float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
-			if (p.y - TIP_R < top - 0.002f) continue;   // it has to come down onto the key from above
+			bool glide = p.y - radius < top - 0.002f;   // (not from above: rolled along the keys from the one before)
+			if (glide && !onKeys[hand][hitHead[k]]) continue;   // else it has to come down onto the key from above
 			V3 rt = to_dev(W.rawHead[hand][hitHead[k]]), rp = to_dev(W.prevRawHead[hand][hitHead[k]]);
-			float speed = (rp.y - rt.y) / (dt > 0.001f ? dt : 0.001f);   // (the hand's swing, not where the key stopped it)
+			float idt = 1 / (dt > 0.001f ? dt : 0.001f);
+			float speed = (rp.y - rt.y) * idt;   // (the hand's swing, not where the key stopped it)
 			int vel = (int)clampf(18 + speed * 55, 1, 127);
+			if (glide) vel = (int)clampf(34 + hypotf(rt.x - rp.x, rt.z - rp.z) * idt * 30, 20, 115);   // (as hard as the sweep is fast)
 			W.keyVel[k] = (uint8_t)vel;
+			W.impact[k] = vel / 127.0f;
 			if (gLogVel) LOGI("strike: key %d vel %d (hand %d, dt %.3f)", k, vel, hand, dt);
 			bool first = W.keyBy[k] == 0;
 			W.keyBy[k] |= bit;
@@ -654,7 +730,8 @@ static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the
 			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
 		}
 	}
-	if (strongest > 0) buzz(hap, 0.25f + 0.6f * strongest / 127.0f + 0.08f * (nh - 1), 0.03f);
+	for (int i = 0; i < MAX_HEADS; i++) onKeys[hand][i] = i < nh && onNow[i];
+	if (strongest > 0) buzz(hap, fminf(1, 0.13f + 0.76f * strongest / 127.0f + 0.04f * (nh - 1)), 0.012f + 0.022f * strongest / 127.0f);
 }
 // what a mallet head rests on at (x, z), device space: a key pressed all the way, a button pressed, a knob's top, the
 // body; off the FM-1, nothing (-1e9)
@@ -794,16 +871,21 @@ static void turn(int e, int d, Haptic *hap) {
 	buzz(hap, 0.18f, 0.012f);
 }
 // which knob the hand is near (its grip point or the mallet's head), or -1
+// Shared direct touch point, separate from the tracked palm and the mallet.
+static V3 finger(const HandIn *h) {
+	if (h->tracked) return vlerp(h->joint[10],h->joint[5],.5f*h->trigger);
+	return vadd(h->gripPos,qrot(h->aimRot,v3(h==&W.hands[0]?.024f:-.024f,-.013f,-.088f)));
+}
 static int near_enc(const HandIn *h, V3 tipW) {
 	int best = -1; float bd = 1e9f;
-	V3 pts[2] = { to_dev(h->gripPos), to_dev(tipW) };
+	V3 pts[2] = { to_dev(finger(h)), to_dev(tipW) };
 	for (int e = 0; e < ENC_COUNT; e++) {
 		V3 c = v3(ENC_POS[e].x, 0.05f, ENC_POS[e].z);
 		float r = ENC_POS[e].r + 0.06f;
 		for (int i = 0; i < 2; i++) {
 			V3 d = vsub(pts[i], c);
 			float horiz = sqrtf(d.x * d.x + d.z * d.z);
-			if (horiz < r && d.y > -0.06f && d.y < 0.25f && horiz + fabsf(d.y) * 0.3f < bd) { bd = horiz + fabsf(d.y) * 0.3f; best = e; }
+			if (horiz < r && d.y > -0.06f && d.y < 0.14f && horiz + fabsf(d.y) * 0.4f + i*.045f < bd) { bd = horiz + fabsf(d.y) * 0.4f + i*.045f; best = e; }
 		}
 	}
 	return best;
@@ -854,11 +936,11 @@ static void carts_update(float dt) {
 				c->rot = qslerp(c->fromR, tq, e);
 			} else { c->rot = tq; c->pos = tp; }
 		} else if (c->state == CART_FLYING) {
-			c->t += dt / (c->toSlot ? 0.28f : 0.55f);
+			c->t += dt / (c->toSlot ? .42f : .55f);
 			V3 tp; Q4 tq;
 			if (c->toSlot) { tp = slot_pos(); tq = DQ; }
 			else { tp = vsub(tube_recv(), v3(0, CART_H / 2 + 0.06f, 0)); tq = qident(); }   // back: up under the tube's mouth
-			float e = c->t >= 1 ? 1 : 1 - (1 - c->t) * (1 - c->t) * (1 - c->t);
+			float e = c->t >= 1 ? 1 : c->t*c->t*(3-2*c->t);
 			c->pos = vlerp(c->fromP, tp, e);
 			c->rot = qslerp(c->fromR, tq, e);
 			if (c->t >= 1) {
@@ -874,7 +956,7 @@ static void carts_update(float dt) {
 }
 static bool try_grab_cart(int hand) {
 	const HandIn *h = &W.hands[hand];
-	int i = cart_near(h->gripPos);
+	int i = cart_near(finger(h));
 	if (i < 0) return false;
 	Cart *c = &W.carts[i];
 	if (c->state == CART_INSERTED) fw_eject();
@@ -901,8 +983,8 @@ static bool holding(int hand) {
 // ---------------------------------------------------------------- the balls' places
 #define BOWL v3(RACK_X, 0.93f, DEV.z + 0.66f)
 static V3 ball_home(int i) {
-	float a = (i % 3) * 2.0944f + (i >= 3 ? 1.0472f : 0);
-	return vadd(BOWL, v3(cosf(a) * 0.05f, 0.035f + (i >= 3 ? 0.04f : 0), sinf(a) * 0.05f));
+	float a = i * 1.0472f;   // (round the bowl, the big ones a little higher, resting on the rim)
+	return vadd(BOWL, v3(cosf(a) * 0.116f, 0.025f + BALL_RAD[i], sinf(a) * 0.116f));
 }
 // the zone the balls stay in: over the keys (device space)
 static void ball_zone(float *x0, float *x1, float *z0, float *z1) {
@@ -913,23 +995,26 @@ static void ball_zone(float *x0, float *x1, float *z0, float *z1) {
 	}
 	*x0 -= 0.01f; *x1 += 0.01f; *z0 -= 0.01f; *z1 += 0.01f;
 }
-static int key_at(float x, float z) {
-	for (int k = 0; k < FM1_KEYS; k++) {
-		float a, b, c, d, top; key_rect(k, &a, &b, &c, &d, &top);
-		if (x >= a && x <= b && z >= c && z <= d) return k;
+static int key_at(float x,float z){
+	float best=.06f*.06f;
+	int key=-1;
+	for(int k=0;k<FM1_KEYS;k++){
+		float a,b,c,d,y; key_rect(k,&a,&b,&c,&d,&y);
+		float dx=x-clampf(x,a,b), dz=z-clampf(z,c,d);
+		if(dx*dx+dz*dz<best){key=k;best=dx*dx+dz*dz;}
 	}
-	return -1;
+	return key;
 }
 static int ball_in(int hand) {   // the ball that hand holds, or -1
 	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_HELD && W.balls[i].hand == hand) return i;
 	return -1;
 }
 static int ball_near(V3 grip) {
-	int best = -1; float bd = BALL_R + 0.07f;
+	int best = -1; float bd = 1e9f;
 	for (int i = 0; i < NBALLS; i++) {
 		if (W.balls[i].state == BALL_HELD) continue;
-		float d = vlen(vsub(grip, W.balls[i].p));
-		if (d < bd) { bd = d; best = i; }
+		float d = vlen(vsub(grip, W.balls[i].p)) - BALL_RAD[i];
+		if (d < 0.07f && d < bd) { bd = d; best = i; }
 	}
 	return best;
 }
@@ -1083,7 +1168,9 @@ static float ray_seg(V3 o, V3 d, V3 a, V3 b, float *miss) {
 	return t;
 }
 static V3 dock_mouth(void) { return vadd(slot_pos(), qrot(DQ, v3(0, CART_SINK + 0.05f, 0))); }
+static int moving_hand=-1;
 static void laser_update(int h, Haptic *hap) {
+	if(moving_hand==h){W.laserKind[h]=LZ_NONE;return;}
 	const HandIn *H = &W.hands[h];
 	int kind = LZ_NONE, idx = -1; float best = LASER_MAX;
 	V3 o = H->aimPos, d = qrot(H->aimRot, v3(0, 0, -1));
@@ -1100,8 +1187,8 @@ static void laser_update(int h, Haptic *hap) {
 		if (t >= 0 && t < best) { best = t; kind = LZ_DOCK; }
 		t = ray_box(o, d, hub_c(), hub_q(), v3(HUB_HW * shelfScale, (HUB_SH / 2 + 0.06f) * shelfScale, 0.08f));
 		if (t >= 0 && t < best) { best = t; kind = LZ_SHELF; }   // (let go: back up the tube)
-	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(H->gripPos) < 0 && rack_near(H->gripPos) < 0 && ball_near(H->gripPos) < 0
-	           && walker_near(H->gripPos) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
+	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(finger(H)) < 0 && rack_near(finger(H)) < 0 && ball_near(finger(H)) < 0
+	           && walker_near(finger(H)) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
 		pc_laser(o, d, &best, &kind, &idx, h);
 		pb_laser(o, d, &best, &kind, &idx);
 		{   // the hub screen
@@ -1136,7 +1223,7 @@ static void laser_update(int h, Haptic *hap) {
 		for (int i = 0; i < NBALLS; i++) {
 			if (W.balls[i].state == BALL_HELD) continue;
 			float miss, t = ray_seg(o, d, W.balls[i].p, W.balls[i].p, &miss);
-			if (miss < BALL_R + 0.03f && t > 0.05f && t < best) { best = t; kind = LZ_BALL; idx = i; }
+			if (miss < BALL_RAD[i] + 0.03f && t > 0.05f && t < best) { best = t; kind = LZ_BALL; idx = i; }
 		}
 		for (int i = 0; i < W.ncart; i++) {
 			const Cart *c = &W.carts[i];
@@ -1186,122 +1273,262 @@ static bool laser_drop_cart(int hand) {
 }
 
 // ---------------------------------------------------------------- the balls
-static void ball_grab(int h, int i) {
-	Ball *b = &W.balls[i];
+static V3 ball_anchor(int h){
+	const HandIn *H=&W.hands[h];
+	return H->tracked ? vlerp(H->joint[5],H->joint[10],.5f) : finger(H);
+}
+static void ball_grab(int h,int i){
+	Ball *b=&W.balls[i];
 	hand_keys_up(h);
-	b->state = BALL_HELD; b->hand = h; b->from = b->p; b->t = 0; b->prevP = b->p;
+	b->state=BALL_HELD; b->hand=h; b->from=b->p;
+	b->prevP=ball_anchor(h); b->hv=v3(0,0,0);
+	b->t=vlen(vsub(b->p,b->prevP))<.15f?.75f:0;
+}
+static V3 bounded_speed(V3 v){
+	float n=vlen(v);
+	return n>7?vmul(v,7/n):v;
+}
+static void ball_follow(Ball *b,float dt){
+	V3 at=ball_anchor(b->hand),d=vsub(at,b->prevP);
+	b->prevP=at;
+	if(dt<.001f || dt>.07f || vlen(d)>.28f)b->hv=v3(0,0,0);
+	else b->hv=vlerp(b->hv,bounded_speed(vmul(d,1/dt)),1-expf(-dt*38));
+	b->t=fminf(1,b->t+dt/.21f);
+	float u=1-b->t;
+	b->p=vlerp(b->from,at,1-u*u*u);
 }
 static void ball_fly(Ball *b, V3 to, bool toZone) { b->state = BALL_FLY; b->from = b->p; b->to = to; b->t = 0; b->toZone = toZone; b->hand = -1; }
 static void ball_bounce(Ball *b, V3 vDev) {
 	V3 q = to_dev(b->p);
-	b->state = BALL_BOUNCE; b->hand = -1; b->v = vDev;
-	b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(vDev.y, 0) * fmaxf(vDev.y, 0) / (2 * set_gravity()), 0.03f, 0.8f);
+	b->state = BALL_BOUNCE; b->hand = -1; b->v = vDev; b->land=0;
+	b->apex = clampf(q.y - KEY_TOP - BALL_RAD[b - W.balls] + fmaxf(vDev.y, 0) * fmaxf(vDev.y, 0) / (2 * set_gravity()), 0.03f, 0.8f);
 }
-// let go: over the keyboard it bounces; pointing the laser at the keys, it flies over that spot and drops; elsewhere it goes home
-static void ball_release(int h, float dt) {
-	int i = ball_in(h);
-	if (i < 0) return;
-	Ball *b = &W.balls[i];
-	if (W.laserKind[h] == LZ_ZONE) {
-		V3 hit = to_dev(W.laserHit[h]);
-		ball_fly(b, dev(v3(hit.x, KEY_TOP + 0.32f, hit.z)), true);
-		return;
+static void ball_release(int h,float dt){
+	int i=ball_in(h);
+	if(i<0)return;
+	Ball *b=&W.balls[i];
+	ball_follow(b,dt);
+	b->owner=h; b->immunity=W.clock+.135;
+	b->hand=-1; b->rest=0; b->land=0;
+	b->hv=bounded_speed(vmul(b->hv,1.18f));
+	if(vlen(b->hv)<.55f){
+		float x0,x1,z0,z1; ball_zone(&x0,&x1,&z0,&z1);
+		V3 q=to_dev(b->p);
+		if(q.x>x0&&q.x<x1&&q.z>z0&&q.z<z1&&q.y>KEY_TOP){
+			ball_bounce(b,qrot(qconj(DQ),b->hv));return;
+		}
+		if(W.laserKind[h]==LZ_ZONE){
+			V3 hit=to_dev(W.laserHit[h]);
+			ball_fly(b,dev(v3(hit.x,KEY_TOP+.32f,hit.z)),true);return;
+		}
 	}
-	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
-	V3 q = to_dev(b->p);
-	if (q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1 && q.y > KEY_TOP && q.y < KEY_TOP + 1.2f) {
-		V3 v = vmul(qrot(qconj(DQ), vsub(b->p, b->prevP)), 1 / (dt > 0.001f ? dt : 0.001f));   // thrown: the hand's speed
-		float hs = sqrtf(v.x * v.x + v.z * v.z);
-		if (hs > 1.5f) { v.x *= 1.5f / hs; v.z *= 1.5f / hs; }
-		v.y = clampf(v.y, -3, 2);
-		ball_bounce(b, v);
-	} else ball_fly(b, ball_home(i), false);
+	b->state=BALL_THROWN;
 }
 static void toy_key(int k, int vel) {   // a ball or a walker strikes a key (moved onto the scale)
 	k = scale_key(k);
 	vel = vel < 1 ? 1 : vel > 127 ? 127 : vel;
 	if (W.keyBy[k] == BALL_KEYBIT && W.fw) W.fw->key(k, false, 0);   // a toy's note again: strike it anew
 	bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
+	W.impact[k] = vel / 127.0f;
 	W.keyBy[k] |= BALL_KEYBIT;
 	if (first && W.fw) W.fw->key(k, true, vel);
 	W.ballKeyT[k] = set_gate();
 }
-static void ball_key(int k, float impact) { toy_key(k, (int)(22 + impact * 38)); }
-static void balls_update(float dt) {
-	float x0, x1, z0, z1; ball_zone(&x0, &x1, &z0, &z1);
-	V3 g = qrot(qconj(DQ), v3(0, -set_gravity(), 0));   // gravity, on the tilted FM-1
-	float gy = fabsf(g.y);
-	for (int i = 0; i < NBALLS; i++) {
-		Ball *b = &W.balls[i];
-		if (b->state == BALL_BOWL) b->p = ball_home(i);
-		else if (b->state == BALL_HELD) {
-			const HandIn *H = &W.hands[b->hand];
-			V3 tp = vadd(H->gripPos, qrot(H->gripRot, v3(0, 0, -0.07f)));
-			b->prevP = b->p;
-			if (b->t < 1) {   // pulled into the hand
-				b->t = fminf(1, b->t + dt / 0.25f);
-				float e = 1 - (1 - b->t) * (1 - b->t) * (1 - b->t);
-				b->p = vlerp(b->from, tp, e);
-			} else b->p = tp;
-		} else if (b->state == BALL_FLY) {
-			b->t = fminf(1, b->t + dt / 0.4f);
-			float e = 1 - (1 - b->t) * (1 - b->t) * (1 - b->t);
-			b->p = vlerp(b->from, b->to, e);
-			b->p.y += sinf(e * (float)M_PI) * 0.12f;
-			if (b->t >= 1) { b->p = b->to; if (b->toZone) ball_bounce(b, v3(0, 0, 0)); else b->state = BALL_BOWL; }
-		} else if (b->state == BALL_BOUNCE) {
-			V3 q = to_dev(b->p);
-			for (int s = 0; s < 4; s++) {
-				float h = dt / 4;
-				b->v = vadd(b->v, vmul(g, h));
-				q = vadd(q, vmul(b->v, h));
-				// the keyboard's edges hold it in
-				if (q.x < x0 + BALL_R) { q.x = x0 + BALL_R; b->v.x = fabsf(b->v.x) * 0.9f; }
-				if (q.x > x1 - BALL_R) { q.x = x1 - BALL_R; b->v.x = -fabsf(b->v.x) * 0.9f; }
-				if (q.z < z0 + BALL_R) { q.z = z0 + BALL_R; b->v.z = fabsf(b->v.z) * 0.9f; }
-				if (q.z > z1 - BALL_R) { q.z = z1 - BALL_R; b->v.z = -fabsf(b->v.z) * 0.9f; }
-				if (q.y > KEY_TOP + 1.2f) { q.y = KEY_TOP + 1.2f; b->v.y = -fabsf(b->v.y); }
-				if (q.y - BALL_R < KEY_TOP && b->v.y < 0) {   // a bounce: the key under it sounds, and up it goes again
-					float impact = -b->v.y;
-					q.y = KEY_TOP + BALL_R;
-					b->v.x *= 0.85f; b->v.z *= 0.85f;
-					if (b->apex < 0.004f) { b->v = v3(0, 0, 0); continue; }   // (bounced out: it rests on the key)
-					int k = key_at(q.x, q.z);
-					if (k >= 0) ball_key(k, impact);
-					b->apex *= set_bounce() * set_bounce();   // BOUNCE: how much of its height each bounce keeps
-					float T = 2 * sqrtf(2 * b->apex / gy);    // the time to its next landing
-					int sy = W.set[SET_SYNC];
-					if (sy) {   // SYNC: land on the beat grid, the nearest whole number of steps away
-						float div = SYNC_DIV[sy] * set_bar();
-						double now = W.clock - (double)h * (3 - s);
-						float n = fmaxf(1, roundf(T / div));
-						double land = ceil((now + n * div - div * 0.5) / div) * div;
-						T = (float)(land - now);
-						while (gy * T * T / 8 > 1.0f && T > div * 1.5f) T -= div;   // (not up through the ceiling)
-						b->apex = fmaxf(b->apex, 0.004f);
-					}
-					b->v.y = gy * T / 2;
+// ball i lands at (x, z) on the keys: the small ones soft and short, the big ones loud and long, on every key under them
+static void ball_land(int i, float x, float z, float impact) {
+	float f = ball_sz(i), r = BALL_RAD[i];
+	int vel = (int)((22 + impact * 38) * powf(f, 0.75f));
+	int ks[3] = { key_at(x, z), r > 0.036f ? key_at(x - r * 0.75f, z) : -1, r > 0.036f ? key_at(x + r * 0.75f, z) : -1 };
+	for (int j = 0; j < 3; j++) {
+		int k = ks[j];
+		if(k>=0) k=ks[j]=scale_key(k);
+		if (k < 0 || (j == 2 && k == ks[1]) || (j > 0 && k == ks[0])) continue;
+		toy_key(k, j ? vel * 3 / 4 : vel);
+	}
+}
+// Keep the keyboard sequencer on its musical clock, independent of frame rate.
+static void rebound(Ball *b,double now,float gy){
+	float loss=powf(set_bounce(),1.45f+.55f*ball_sz(b-W.balls));
+	b->apex=fminf(.78f,b->apex*loss);
+	b->grid=SYNC_DIV[W.set[SET_SYNC]]*set_bar();
+	b->land=0;
+	if(b->grid>0){
+		b->apex=fmaxf(.028f,b->apex);
+		float natural=2*sqrtf(2*b->apex/gy);
+		b->start=now;
+		b->land=round((now+natural)/b->grid)*b->grid;
+		while(b->land<now+.5*b->grid)b->land+=b->grid;
+		float t=b->land-now;
+		b->apex=fminf(b->apex,fmaxf(.012f,gy*t*t*.22f));
+		b->v.y=4*b->apex/t;
+	}else b->v.y=sqrtf(2*b->apex*gy);
+}
+static void ball_objects(Ball *b,float r);
+typedef struct {V3 prev,p,v; float r;} BallContact;
+#define CONTACTS (6+MAX_HEADS)
+static BallContact contacts[2][CONTACTS];
+static void contact_sample(BallContact *c,V3 p,float r,float dt){
+	V3 d=vsub(p,c->p);
+	c->prev=c->r==r && vlen(d)<.3f && dt<.07f ? c->p:p;
+	c->p=p; c->r=r;
+	c->v=bounded_speed(vmul(vsub(p,c->prev),1/fmaxf(dt,.001f)));
+}
+static void sample_hands(float dt){
+	for(int h=0;h<2;h++){
+		HandIn *hand=&W.hands[h]; BallContact *c=contacts[h];
+		int n=0;
+		if(hand->valid){
+			contact_sample(c+n++,hand->tracked?hand->joint[0]:hand->gripPos,.042f,dt);
+			if(hand->tracked)for(int k=5;k<=25;k+=5)contact_sample(c+n++,hand->joint[k],.014f,dt);
+			else contact_sample(c+n++,finger(hand),.021f,dt);
+			if(!W.empty[h] && !holding(h) && ball_in(h)<0 && walker_in(h)<0 && !pb_carrying(h))
+				for(int k=0;k<MALLETS[W.mallet[h]].n;k++)contact_sample(c+n++,W.head[h][k],TIP_R,dt);
+		}
+		while(n<CONTACTS)c[n++].r=0;
+	}
+}
+static V3 ball_velocity(Ball *b){return b->state==BALL_BOUNCE?qrot(DQ,b->v):b->hv;}
+static void ball_impulse(Ball *b,V3 velocity,bool bat){
+	velocity=bounded_speed(velocity);
+	if(b->state==BALL_BOUNCE && !bat){
+		ball_bounce(b,qrot(qconj(DQ),velocity));
+	}else{
+		b->state=BALL_THROWN; b->hv=velocity; b->rest=0;
+	}
+}
+static void ball_contacts(float u,Haptic *out){
+	for(int i=0;i<NBALLS;i++){
+		Ball *b=W.balls+i;
+		if(b->state==BALL_FLY||b->state==BALL_HELD)continue;
+		for(int h=0;h<2;h++){
+			if(b->owner==h && W.clock<b->immunity)continue;
+			for(int k=0;k<CONTACTS;k++){
+				BallContact *c=contacts[h]+k;
+				if(!c->r)break;
+				V3 delta=vsub(b->p,vlerp(c->prev,c->p,u));
+				float rr=BALL_RAD[i]+c->r,len=vlen(delta);
+				if(len>=rr || len<.0001f)continue;
+				V3 n=vmul(delta,1/len),v=b->state==BALL_BOWL?v3(0,0,0):ball_velocity(b);
+				float approach=vdot(vsub(c->v,v),n);
+				if(b->state==BALL_BOWL && (approach<.95f || W.squeezeWas[h]))continue;
+				b->p=vadd(b->p,vmul(n,rr-len));
+				if(approach>.025f){
+					ball_impulse(b,vadd(v,vmul(n,approach*(1+.63f*set_bounce()))),vdot(c->v,n)>.85f);
+					if(approach>.36f)buzz(out+h,fminf(.52f,.14f*approach),.018f);
 				}
 			}
-			b->p = dev(q);
 		}
 	}
-	// balls knock each other aside
-	for (int i = 0; i < NBALLS; i++)
-		for (int j = i + 1; j < NBALLS; j++) {
-			Ball *a = &W.balls[i], *c = &W.balls[j];
-			if (a->state != BALL_BOUNCE || c->state != BALL_BOUNCE) continue;
-			V3 qa = to_dev(a->p), qc = to_dev(c->p), d = vsub(qc, qa);
-			float l = vlen(d);
-			if (l < 1e-4f || l >= 2 * BALL_R) continue;
-			V3 n = vmul(d, 1 / l);
-			float push = (2 * BALL_R - l) / 2;
-			qa = vsub(qa, vmul(n, push)); qc = vadd(qc, vmul(n, push));
-			float va = vdot(a->v, n), vc = vdot(c->v, n);
-			if (va - vc > 0) { a->v = vadd(a->v, vmul(n, vc - va)); c->v = vadd(c->v, vmul(n, va - vc)); }
-			a->v.y = fmaxf(a->v.y, -3); c->v.y = fmaxf(c->v.y, -3);
-			a->p = dev(qa); c->p = dev(qc);
+	for(int i=0;i<NBALLS;i++)for(int j=i+1;j<NBALLS;j++){
+		Ball *a=W.balls+i,*b=W.balls+j;
+		if(a->state==BALL_FLY || b->state==BALL_FLY || a->state==BALL_BOWL || b->state==BALL_BOWL)continue;
+		bool ah=a->state==BALL_HELD,bh=b->state==BALL_HELD;
+		if((ah&&bh)||(ah&&a->t<1)||(bh&&b->t<1))continue;
+		V3 d=vsub(b->p,a->p);
+		float rr=BALL_RAD[i]+BALL_RAD[j],l=vlen(d);
+		if(l>=rr)continue;
+		V3 n=l>.0001f?vmul(d,1/l):v3(1,0,0);
+		float wa=ah?0:bh?1:BALL_RAD[j]/rr,wb=1-wa;
+		a->p=vsub(a->p,vmul(n,wa*(rr-l)));
+		b->p=vadd(b->p,vmul(n,wb*(rr-l)));
+		V3 va=ball_velocity(a),vb=ball_velocity(b);
+		float speed=vdot(vsub(va,vb),n);
+		if(speed<.055f)continue;
+		float impulse=speed*(1+.84f*set_bounce());
+		if(!ah)ball_impulse(a,vsub(va,vmul(n,wa*impulse)),bh&&speed>1);
+		if(!bh)ball_impulse(b,vadd(vb,vmul(n,wb*impulse)),ah&&speed>1);
+	}
+}
+static void balls_update(float dt,Haptic *out){
+	sample_hands(dt);
+	V3 heldFrom[NBALLS],heldTo[NBALLS];
+	for(int i=0;i<NBALLS;i++)if(W.balls[i].state==BALL_HELD){
+		Ball *b=W.balls+i;
+		heldFrom[i]=b->p; ball_follow(b,dt); heldTo[i]=b->p;
+	}
+	int steps=(int)clampf(ceilf(dt*480),1,48);
+	float h=dt/steps;
+	float x0,x1,z0,z1; ball_zone(&x0,&x1,&z0,&z1);
+	V3 g=qrot(qconj(DQ),v3(0,-set_gravity(),0));
+	float gy=-g.y;
+	for(int step=1;step<=steps;step++){
+		float u=(float)step/steps;
+		double now=W.clock-(steps-step)*h;
+		for(int i=0;i<NBALLS;i++){
+			Ball *b=W.balls+i;
+			float R=BALL_RAD[i];
+			if(b->state==BALL_BOWL)b->p=ball_home(i);
+			else if(b->state==BALL_HELD)b->p=vlerp(heldFrom[i],heldTo[i],u);
+			else if(b->state==BALL_THROWN){
+				V3 p0=b->p;
+				b->hv.y-=set_gravity()*h;
+				b->hv=vmul(b->hv,1-.08f*h/ball_sz(i));
+				b->p=vadd(b->p,vmul(b->hv,h));
+				V3 q=to_dev(b->p),vd=qrot(qconj(DQ),b->hv);
+				if(q.x>x0&&q.x<x1&&q.z>z0&&q.z<z1&&q.y-R<=KEY_TOP&&q.y>KEY_TOP-.012f&&vd.y<0){
+					q.y=KEY_TOP+R; b->p=dev(q);
+					ball_land(i,q.x,q.z,fminf(-vd.y,4));
+					float height=vd.y*vd.y/(2*gy);
+					ball_bounce(b,v3(clampf(vd.x,-2,2),0,clampf(vd.z,-2,2)));
+					b->apex=clampf(height,.025f,.55f);
+					rebound(b,now,gy);continue;
+				}
+				if(b->p.y<R){
+					b->p.y=R; b->hv.y=fabsf(b->hv.y)*set_bounce()*(.88f-.1f*ball_sz(i));
+					if(b->hv.y<.19f)b->hv.y=0;
+					b->hv.x*=.94f;b->hv.z*=.94f;
+				}
+				ball_objects(b,R);
+				if (b->state == BALL_THROWN && room_box_hits(b->p, qident(), v3(R, R, R), 1)) {
+					// into a wall or a table: back to where it was, and off it, axis by axis (whichever way took it in)
+					V3 p1 = b->p, np = p0, hb = v3(R, R, R);
+					np.x = p1.x; if (room_box_hits(np, qident(), hb, 1)) { np.x = p0.x; b->hv.x = -b->hv.x * 0.8f * set_bounce(); }
+					np.z = p1.z; if (room_box_hits(np, qident(), hb, 1)) { np.z = p0.z; b->hv.z = -b->hv.z * 0.8f * set_bounce(); }
+					np.y = p1.y; if (room_box_hits(np, qident(), hb, 1)) { np.y = p0.y; b->hv.y = b->hv.y < 0 && b->hv.y > -0.6f ? 0 : -b->hv.y * 0.45f; b->hv.x *= 0.85f; b->hv.z *= 0.85f; }
+					b->p = np;
+				}
+				if (b->state == BALL_THROWN) {
+					b->rest = vlen(b->hv) < 0.12f ? b->rest + h : 0;
+					if (b->rest > 30 || vlen(vsub(b->p, DEV)) > 14) ball_fly(b, ball_home(i), false);   // (lain still a while, or gone: home)
+					else if (b->rest > 0) b->hv = vmul(b->hv, 1 - fminf(1, 3 * h));   // (rolling to a stop)
+				}
+			} else if (b->state == BALL_FLY) {
+				b->t = fminf(1, b->t + h / 0.4f);
+				float e = 1 - (1 - b->t) * (1 - b->t) * (1 - b->t);
+				b->p = vlerp(b->from, b->to, e);
+				b->p.y += sinf(e * (float)M_PI) * 0.12f;
+				if (b->t >= 1) { b->p = b->to; if (b->toZone) ball_bounce(b, v3(0, 0, 0)); else b->state = BALL_BOWL; }
+			} else if(b->state==BALL_BOUNCE){
+				V3 q=to_dev(b->p);
+				if(b->grid!=SYNC_DIV[W.set[SET_SYNC]]*set_bar())b->land=0;
+				b->v=vadd(b->v,vmul(g,h));
+				q=vadd(q,vmul(b->v,h));
+				if(b->land>0){
+					float t=b->land-b->start,phase=clampf((now-b->start)/t,0,1);
+					q.y=KEY_TOP+R+4*b->apex*phase*(1-phase);
+					b->v.y=4*b->apex*(1-2*phase)/t;
+				}
+				// the keyboard's edges hold it in
+
+				if (q.x < x0 + R) { q.x = x0 + R; b->v.x = fabsf(b->v.x) * 0.9f; }
+				if (q.x > x1 - R) { q.x = x1 - R; b->v.x = -fabsf(b->v.x) * 0.9f; }
+				if (q.z < z0 + R) { q.z = z0 + R; b->v.z = fabsf(b->v.z) * 0.9f; }
+				if (q.z > z1 - R) { q.z = z1 - R; b->v.z = -fabsf(b->v.z) * 0.9f; }
+				if (q.y > KEY_TOP + 1.2f) { q.y = KEY_TOP + 1.2f; b->v.y = -fabsf(b->v.y); }
+				if((b->land>0?now>=b->land:q.y<=KEY_TOP+R)&&b->v.y<=0){
+					q.y=KEY_TOP+R;
+					b->v.x*=.85f;b->v.z*=.85f;
+					if(b->apex<.004f)b->v=v3(0,0,0);
+					else{
+						ball_land(i,q.x,q.z,-b->v.y);
+						rebound(b,now,gy);
+					}
+				}
+				b->p=dev(q);
+			}
 		}
+		ball_contacts(u,out);
+	}
 	// a ball's strike lets go of its key a moment later
 	for (int k = 0; k < FM1_KEYS; k++)
 		if (W.keyBy[k] & BALL_KEYBIT) {
@@ -1318,11 +1545,12 @@ static void balls_shake(V3 dv) {
 		Ball *b = &W.balls[i];
 		if (b->state != BALL_BOUNCE) continue;
 		V3 q = to_dev(b->p);
+		b->land=0;
 		b->v.x = clampf(b->v.x - dv.x * 1.3f, -2.5f, 2.5f);
 		b->v.z = clampf(b->v.z - dv.z * 1.3f, -2.5f, 2.5f);
 		float pop = -dv.y * 1.3f + sqrtf(dv.x * dv.x + dv.z * dv.z) * 0.7f;
 		if (pop > 0) b->v.y = fminf(b->v.y + pop, 3.0f);
-		b->apex = clampf(q.y - KEY_TOP - BALL_R + fmaxf(b->v.y, 0) * fmaxf(b->v.y, 0) / (2 * g), 0.004f, 0.8f);
+		b->apex = clampf(q.y - KEY_TOP - BALL_RAD[i] + fmaxf(b->v.y, 0) * fmaxf(b->v.y, 0) / (2 * g), 0.004f, 0.8f);
 	}
 }
 static bool body_at(V3 p) {   // a grip on the FM-1's body
@@ -1420,46 +1648,53 @@ static void walkers_update(float dt) {
 	}
 }
 static void toys_home(void) {
-	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_BOUNCE || W.balls[i].state == BALL_FLY) ball_fly(&W.balls[i], ball_home(i), false);
+	for(int k=0;k<FM1_KEYS;k++)if(W.keyBy[k]&BALL_KEYBIT){
+		W.keyBy[k]&=~BALL_KEYBIT; W.ballKeyT[k]=0;
+		if(!W.keyBy[k] && W.fw)W.fw->key(k,false,0);
+	}
+	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_BOUNCE || W.balls[i].state == BALL_FLY || W.balls[i].state == BALL_THROWN) ball_fly(&W.balls[i], ball_home(i), false);
 	for (int i = 0; i < NWALKERS; i++) if (W.walkers[i].state == WK_KEYS || W.walkers[i].state == WK_FLY) walker_fly(&W.walkers[i], walker_home(i), false);
 }
 
 // ---------------------------------------------------------------- the pneumatic tube: from the hub screen's back to over the dock
 #define HUB_CART (g_firmware_count - 1)   // (the hub's own cartridge: the last)
 static V3 tube_recv(void) { return vadd(dock_mouth(), v3(0, 0.66f, 0)); }
-// where the capsule is along the tube: home is 0.45 m short of the mouth in the screen's back, so all of it
-// (its round end too) stays behind the screen, inside the housing's pipe
+// Keep the whole cage inside the pipe, even at either end of the run.
 static float ease(float u);
-static float cap_u(void) { return ease(CAP.s) * (tubeLen > 0.9f ? 1 - 0.45f / tubeLen : 1); }
+static float cap_u(void){return (.203f+ease(CAP.s)*(tubeLen-.466f))/tubeLen;}
 static void tube_build(void) {
-	V3 a = tube_recv(), port = hub_port(), t = vadd(port, vmul(hub_back(), 0.55f));   // (t: the elbow behind the screen, then straight in)
+	V3 a = tube_recv(), port = hub_port(), t = vadd(port, vmul(hub_back(), .80f));   // (t: the elbow behind the screen, then straight in)
 	// its run overhead: as high as the room lets it (under the ceiling, clear of what hangs there), but over the screen
-	float lo = fmaxf(a.y, t.y) + 0.40f, yc = lo; int bestN = 1 << 30;
-	float hi = room_get_env() == 0 ? 2.35f : 2.70f;   // (the studio's ceiling is 2.65 m, and not in its collision)
+	float lo = fmaxf(a.y, t.y) + 0.59f, yc = lo; int bestN = 1 << 30;
+	float hi = room_get_env() == 0 ? 2.35f : 2.70f;
 	for (float y = hi; y >= lo - 1e-3f; y -= 0.10f) {
 		V3 m = v3((a.x + t.x) / 2, y, (a.z + t.z) / 2), run = vsub(v3(t.x, y, t.z), v3(a.x, y, a.z));
 		float len = vlen(run);
 		Q4 q = len > 1e-3f ? qaxis(v3(0, 1, 0), atan2f(run.x, run.z)) : qident();
-		int n = room_box_hits(m, q, v3(0.22f, 0.22f, len / 2 + 0.22f), bestN) +
+		int n = room_box_hits(m, q, v3(0.26f, 0.26f, len / 2 + 0.26f), bestN) +
 		        room_box_hits(v3(a.x, (a.y + y) / 2 + 0.1f, a.z), qident(), v3(0.2f, (y - a.y) / 2, 0.2f), bestN);
 		if (n < bestN) { bestN = n; yc = y; }
 		if (n == 0) break;
 	}
 	V3 P[5] = { a, v3(a.x, yc, a.z), v3(t.x, yc, t.z), t, port };
-	V3 raw[48]; int n = 0;
+	V3 raw[80]; int n = 0;
 	raw[n++] = P[0];
 	for (int i = 1; i < 4; i++) {   // the corners rounded
 		V3 in = vsub(P[i], P[i - 1]), out = vsub(P[i + 1], P[i]);
-		float li = vlen(in), lo2 = vlen(out), r = fminf(0.32f, fminf(li, lo2) * 0.45f);
+		float li = vlen(in), lo2 = vlen(out), r = fminf(.414f, fminf(i==1?li-.222f:li*.48f, i==3?lo2-.38f:lo2*.48f));
 		if (li < 1e-3f || lo2 < 1e-3f) { raw[n++] = P[i]; continue; }
 		V3 p0 = vsub(P[i], vmul(in, r / li)), p2 = vadd(P[i], vmul(out, r / lo2));
-		for (int k = 0; k <= 10; k++) {
-			float u = k / 10.0f;
-			raw[n++] = vadd(vadd(vmul(p0, (1 - u) * (1 - u)), vmul(P[i], 2 * u * (1 - u))), vmul(p2, u * u));
+		// Circular fillet approximated by a tangent-matched cubic.
+		float angle=acosf(clampf(vdot(vnorm(in),vnorm(out)),-1,1));
+		float arm=r*(4.f/3.f)*tanf(.25f*angle)/fmaxf(.001f,tanf(.5f*angle));
+		V3 h0=vadd(p0,vmul(vnorm(in),arm)),h1=vsub(p2,vmul(vnorm(out),arm));
+		for(int k=0;k<=20;k++){
+			float u=k/20.f,v=1-u;
+			raw[n++]=vadd(vadd(vmul(p0,v*v*v),vmul(h0,3*v*v*u)),vadd(vmul(h1,3*v*u*u),vmul(p2,u*u*u)));
 		}
 	}
 	raw[n++] = P[4];
-	float L[48]; L[0] = 0;
+	float L[80]; L[0] = 0;
 	for (int i = 1; i < n; i++) L[i] = L[i - 1] + vlen(vsub(raw[i], raw[i - 1]));
 	tubeLen = L[n - 1];
 	for (int j = 0, i = 1; j < TUBE_N; j++) {   // even steps along it
@@ -1468,6 +1703,7 @@ static void tube_build(void) {
 		float seg = L[i] - L[i - 1], u = seg > 1e-5f ? (want - L[i - 1]) / seg : 0;
 		tubeP[j] = vlerp(raw[i - 1], raw[i], clampf(u, 0, 1));
 	}
+	tube_mesh();
 	LOGI("tube: %.1f m, overhead at %.2f m (%d in the way)", tubeLen, yc, bestN);
 }
 static int docked_cart(void) {   // in the dock, or on its way in
@@ -1506,7 +1742,7 @@ static void tube_update(float dt) {
 			wantFw = -1;
 		}
 	}
-	float full = 0.7f + tubeLen / 3.2f, empty = 0.5f + tubeLen / 4.5f;   // (seconds along it)
+	float full = .76f + tubeLen / 2.45f, empty = .62f + tubeLen / 3.1f;   // (seconds along it)
 	Cart *c = CAP.cart >= 0 ? &W.carts[CAP.cart] : NULL;
 	switch (CAP.state) {
 	case CAP_IDLE:
@@ -1545,7 +1781,7 @@ static void tube_update(float dt) {
 	}
 	if (c && c->state == CART_TUBE) {   // riding in the capsule
 		V3 tan, p = tube_at(cap_u(), &tan);
-		Q4 q = qarc(v3(0, 1, 0), tan);
+		Q4 q = tube_rotation(cap_u());
 		if (CAP.state == CAP_UP && CAP.wait > 0) { c->pos = vlerp(c->pos, p, fminf(1, dt * 10)); c->rot = qslerp(c->rot, q, fminf(1, dt * 10)); }
 		else { c->pos = p; c->rot = q; }
 	}
@@ -1577,9 +1813,225 @@ static void hub_hand(int h, float dt, Haptic *hap) {
 	if (!lz) hub_point(h, u, v, over && l.z < 0.30f && l.z > -0.12f);
 }
 
+// moving with real hands (no sticks): an empty hand pointing at the floor, pinched and held, shows where; let go to go there
+static bool in_busy(int h); static bool in_near(int h); static void in_init(void); static void in_place(void);
+static bool stand_held(int h);
+static void in_grab_update(float dt,Haptic *out); static void in_update(float dt, Haptic *out); static void in_draw(void);   // (Meridian, the Loom, the Swarm: instruments.inc)
+static struct { float hold; bool on, ok, armed; V3 at; } TELE[2];
+// a clear way there at waist height (no wall, no table in between), and not too far
+static bool tele_clear(V3 from, V3 to) {
+	V3 d = vsub(to, from); d.y = 0;
+	float L = vlen(d);
+	if (L > 4.5f) return false;
+	for (float t = 0.3f; t < L; t += 0.2f) {
+		V3 p = vadd(v3(from.x, 0.9f, from.z), vmul(d, t / L));
+		if (room_box_hits(p, qident(), v3(0.12f, 0.5f, 0.12f), 1)) return false;
+	}
+	return !room_box_hits(v3(to.x, 0.9f, to.z), qident(), v3(0.2f, 0.5f, 0.2f), 1);
+}
+// A palm-up pinch anchors a short analog walking stick in tracking space.
+// A downward pinch selects a floor target. Tracking loss cancels both.
+static struct {bool walk, blocked, pinch, tracked, started; V3 anchor;} MOVE[2];
+static void mallet_away(int h);
+static void tele_update(float dt){
+	for(int h=0;h<2;h++){
+		const HandIn *H=W.hands+h;
+		bool tracked=H->valid&&H->tracked;
+		bool pinch=tracked&&H->trigger>(MOVE[h].pinch?.37f:.65f);
+		bool fresh=pinch&&!MOVE[h].pinch;
+		if(tracked&&!MOVE[h].tracked){
+			if(!MOVE[h].started&&!W.empty[h])mallet_away(h);
+			MOVE[h].started=true;
+			MOVE[h].blocked=pinch;
+		}
+		MOVE[h].tracked=tracked;
+		MOVE[h].pinch=pinch;
+		if(!tracked||holding(h)||pb_carrying(h)||ball_in(h)>=0||walker_in(h)>=0||
+		   W.grabEnc[h]>=0||W.grabDial[h]>=0||in_busy(h)){
+			memset(TELE+h,0,sizeof TELE[h]);
+			MOVE[h].walk=false;MOVE[h].blocked=pinch;
+			if(moving_hand==h)moving_hand=-1;
+			continue;
+		}
+		if(!pinch)MOVE[h].blocked=false;
+		if(!W.empty[h]||MOVE[h].blocked||(moving_hand>=0&&moving_hand!=h))continue;
+		V3 palm=qrot(H->gripRot,v3(0,-1,0));
+		V3 d=qrot(H->aimRot,v3(0,0,-1));
+		bool direct=near_enc(H,finger(H))>=0||ball_near(finger(H))>=0||dial_near(finger(H))>=0||in_near(h)||pb_hover(h)>=0;
+		if(fresh&&!direct){
+			if(palm.y>.54f){
+				MOVE[h].walk=true; moving_hand=h; MOVE[h].anchor=H->joint[0];
+			}else if(d.y<-.12f && W.laserKind[h]==LZ_NONE){
+				TELE[h].armed=true; moving_hand=h;
+			}
+		}
+		if(MOVE[h].walk){
+			if(!pinch||palm.y<.08f){MOVE[h].walk=false;moving_hand=-1;continue;}
+			V3 delta=vsub(H->joint[0],MOVE[h].anchor); delta.y=0;
+			float len=vlen(delta);
+			if(len>.32f){MOVE[h].walk=false;moving_hand=-1;continue;}
+			float speed=1.18f*clampf((len-.022f)/.095f,0,1);
+			V3 step=vmul(delta,speed*fminf(dt,.045f)/fmaxf(len,.001f));
+			V3 here=gHeadW;
+			float x=room_step(here,0,step.x); here.x+=x;
+			V3 actual=v3(x,0,room_step(here,1,step.z));
+			W.rigPos=vadd(W.rigPos,actual);
+			MOVE[h].anchor=vadd(MOVE[h].anchor,actual);
+			continue;
+		}
+		if(!TELE[h].armed)continue;
+		if(pinch){
+			TELE[h].hold+=dt;
+			TELE[h].on=TELE[h].hold>.075f;
+			float t=H->aimPos.y/fmaxf(-d.y,.05f);
+			V3 target=vadd(H->aimPos,vmul(d,fminf(t,4.3f)));
+			target.y=0;
+			TELE[h].at=TELE[h].hold<=dt?target:vlerp(TELE[h].at,target,1-expf(-dt*22));
+			TELE[h].ok=d.y<-.08f&&tele_clear(gHeadW,TELE[h].at);
+		}else{
+			if(TELE[h].hold>.18f&&TELE[h].ok&&d.y<-.05f&&tele_clear(gHeadW,TELE[h].at))
+				W.rigPos=vadd(W.rigPos,v3(TELE[h].at.x-gHeadW.x,0,TELE[h].at.z-gHeadW.z));
+			memset(TELE+h,0,sizeof TELE[h]); moving_hand=-1;
+		}
+	}
+}
+static void draw_tele(void){
+	for(int h=0;h<2;h++){
+		if(!TELE[h].on&&!MOVE[h].walk)continue;
+		bool walk=MOVE[h].walk;
+		Col c=walk||TELE[h].ok?hexcol(0x78e3ca,1):hexcol(0xec7851,1);
+		V3 center=walk?vadd(MOVE[h].anchor,v3(0,.041f,0)):vadd(TELE[h].at,v3(0,.025f,0));
+		float radius=walk?.105f:.205f;
+		V3 point=walk?vadd(W.hands[h].joint[0],v3(0,.041f,0)):W.hands[h].aimPos;
+		if(walk)point.y=center.y;
+		draw_beam(point,center,c,.005f,.9f);
+		V3 p=vadd(center,v3(radius,0,0));
+		for(int k=1;k<=32;k++){
+			float a=k*.19634954f;
+			V3 next=vadd(center,v3(radius*cosf(a),0,radius*sinf(a)));
+			draw_beam(p,next,c,walk?.004f:.012f,.95f);p=next;
+		}
+		gfx_draw(MESH_CYL,mtrs(walk?point:center,qident(),walk?v3(.026f,.006f,.026f):v3(.08f,.005f,.08f)),c,0,NULL,.83f);
+	}
+}
+// a real hand, joint by joint: knuckles and bones
+static void draw_tracked_hand(const HandIn *H, Col tint) {
+	Col skin = hexcol(0xe6d6c4, 1);
+	static const int chains[5][5] = { { 1, 2, 3, 4, 5 }, { 1, 6, 7, 8, 9 }, { 1, 11, 12, 13, 14 }, { 1, 16, 17, 18, 19 }, { 1, 21, 22, 23, 24 } };
+	static const int tipOf[5] = { 5, 10, 15, 20, 25 };
+	for (int f = 0; f < 5; f++) {
+		for (int k = 1; k < 5; k++) draw_beam(H->joint[chains[f][k - 1]], H->joint[chains[f][k]], skin, k == 1 ? 0.016f : 0.017f, 0.12f);
+		draw_beam(H->joint[chains[f][4]], H->joint[tipOf[f]], skin, 0.015f, 0.12f);
+		for (int k = 2; k < 5; k++) gfx_draw(MESH_SPHERE, mtrs(H->joint[chains[f][k]], qident(), v3(0.019f, 0.019f, 0.019f)), skin, 0, NULL, 0.12f);
+		gfx_draw(MESH_SPHERE, mtrs(H->joint[tipOf[f]], qident(), v3(0.016f, 0.016f, 0.016f)), f == 1 ? tint : skin, 0, NULL, f == 1 ? 0.5f : 0.12f);
+	}
+	gfx_draw(MESH_BOX, mtrs(H->joint[0], H->gripRot, v3(0.07f, 0.022f, 0.075f)), skin, 0, NULL, 0.12f);   // the palm
+	gfx_draw(MESH_SPHERE, mtrs(H->joint[1], qident(), v3(0.04f, 0.03f, 0.04f)), tint, 0, NULL, 0.3f);    // the wrist
+}
+// put a mallet away (back on the rack): on the keys, it lies down there instead
+static void mallet_away(int h) {
+	if (W.empty[h]) return;
+	if (drop_mallet(h)) return;
+	hand_keys_up(h);
+	W.empty[h] = true;
+	for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
+}
+// the palm menu: turn a tracked hand's palm to your face and buttons float over it; poke them with the other hand
+enum { PM_TURNL, PM_TURNR, PM_ROOM, PM_HOME, PM_MALLETS, PM_N };
+static const char *PM_NAME[PM_N] = { "< TURN", "TURN >", "ROOM", "HOME", "MALLETS" };
+#define PM_BW 0.050f
+#define PM_BH 0.036f
+static struct { int hand; float show; V3 c; Q4 q; bool in[PM_N]; float lit[PM_N]; unsigned tex; float open[2]; } PM = { -1 };
+static V3 pm_poker(int o) { const HandIn *H = &W.hands[o]; return H->tracked ? H->joint[10] : W.tip[o]; }
+static void pm_turn(float a) {
+	Q4 rq = qaxis(v3(0, 1, 0), a);
+	W.rigPos = vadd(gHeadW, qrot(rq, vsub(W.rigPos, gHeadW)));
+	W.rigYaw += a;
+}
+static void palm_update(float dt, V3 headS, Q4 headQS, Haptic *out) {
+	int m = -1;
+	for (int h = 0; h < 2; h++) {
+		const HandIn *H = &W.hands[h];
+		if (!H->valid || !H->tracked) continue;
+		V3 palmDir = qrot(H->gripRot, v3(0, -1, 0)), toHead = vnorm(vsub(gHeadW, H->joint[0]));
+		if ((palmDir.y>.68f || vdot(palmDir,toHead)>(PM.hand==h?.4f:.60f)) && H->squeeze<.62f) { m = h; break; }
+	}
+	if (m >= 0) PM.hand = m;
+	if(moving_hand>=0){PM.hand=-1;PM.show=0;memset(PM.in,0,sizeof PM.in);return;}
+	PM.show += ((m >= 0 ? 1.0f : 0.0f) - PM.show) * fminf(1, dt * 10);
+	if (PM.show < 0.05f) { PM.hand = -1; memset(PM.in, 0, sizeof PM.in); }
+	for (int h = 0; h < 2; h++) {   // an open hand lets go of its mallet (a real hand: there's nothing in it to drop)
+		const HandIn *H = &W.hands[h];
+		bool open = H->valid && H->tracked && !W.empty[h] && H->squeeze < 0.12f && H->trigger < 0.25f && PM.hand != h;
+		PM.open[h] = open ? PM.open[h] + dt : 0;
+		if (PM.open[h] > 0.45f) { mallet_away(h); buzz(&out[h], 0.4f, 0.04f); PM.open[h] = 0; }
+	}
+	for (int i = 0; i < PM_N; i++) PM.lit[i] = fmaxf(0, PM.lit[i] - dt * 3);
+	if (PM.hand < 0) return;
+	const HandIn *H = &W.hands[PM.hand];
+	V3 palm = H->joint[0];
+	V3 to = vsub(gHeadW, palm);
+	float yaw = atan2f(to.x, to.z), pitch = atan2f(-to.y, sqrtf(to.x * to.x + to.z * to.z));
+	PM.q = qmul(qaxis(v3(0, 1, 0), yaw), qaxis(v3(1, 0, 0), pitch * 0.6f));
+	PM.c = vadd(palm, vadd(v3(0, 0.11f, 0), vmul(vnorm(to), 0.03f)));
+	if (PM.show < 0.8f) return;
+	int o = 1 - PM.hand;
+	if (!W.hands[o].valid) return;
+	V3 l = qrot(qconj(PM.q), vsub(pm_poker(o), PM.c));
+	for (int i = 0; i < PM_N; i++) {
+		float x = (i - (PM_N - 1) * 0.5f) * (PM_BW + 0.006f);
+		bool in = fabsf(l.x - x) < PM_BW / 2 && fabsf(l.y) < PM_BH / 2 && l.z < 0.015f && l.z > -0.03f;
+		if (in && !PM.in[i]) {
+			PM.lit[i] = 1;
+			buzz(&out[o], 0.45f, 0.03f);
+			switch (i) {
+			case PM_TURNL: pm_turn((float)M_PI / 6); break;
+			case PM_TURNR: pm_turn(-(float)M_PI / 6); break;
+			case PM_ROOM: room_next_env(); break;
+			case PM_HOME: recentre(headS, headQS); break;
+			case PM_MALLETS:
+				if (!W.empty[0] || !W.empty[1]) { mallet_away(0); mallet_away(1); }
+				else for (int h = 0; h < 2; h++) { W.empty[h] = false; for (int k = 0; k < MAX_HEADS; k++) W.head[h][k] = v3(0, 0, 0); }
+				break;
+			}
+		}
+		PM.in[i] = in;
+	}
+}
+static void draw_palm(void) {
+	if (PM.hand < 0 || PM.show < 0.05f) return;
+	enum { TW = 640, TH = 96 };
+	if (!PM.tex) {
+		static uint32_t px[TW * TH];
+		Canvas c = { px, TW, TH };
+		cv_clear(&c, rgb(0x1b2328));
+		for (int i = 0; i < PM_N; i++) {
+			cv_frame(&c, i * 128 + 4, 4, 120, TH - 8, rgb(0x5cc9b5));
+			cv_text(&c, PM_NAME[i], i * 128 + 64, 36, 2, rgb(0xe9dfc6), 1);
+		}
+		PM.tex = gfx_tex_create(TW, TH, px, false);
+	}
+	float a = PM.show;
+	for (int i = 0; i < PM_N; i++) {
+		float x = (i - (PM_N - 1) * 0.5f) * (PM_BW + 0.006f);
+		V3 c = vadd(PM.c, qrot(PM.q, v3(x, 0, 0)));
+		float uv[4] = { i / (float)PM_N, 0, (i + 1) / (float)PM_N, 1 };
+		Col k = PM.lit[i] > 0 ? col(1, 1, 0.6f + 0.4f * (1 - PM.lit[i]), 1) : col(1, 1, 1, 1);
+		gfx_draw(MESH_QUAD, mtrs(c, PM.q, v3(PM_BW * a, PM_BH * a, 1)), k, PM.tex, uv, 0.7f + 0.5f * PM.lit[i]);
+	}
+}
+bool world_hand_empty(int hand) { return hand >= 0 && hand < 2 && W.empty[hand]; }
+
+// the stick turns a knob, a dial or a pedal's knob only while that hand grips (at it, or pointing at it); otherwise a
+// hand resting by a knob by chance takes nothing: the sticks walk and turn
+static bool knob_stick(int h) {
+	const HandIn *H = &W.hands[h];
+	if (!H->valid || H->squeeze <= 0.6f) return false;
+	return W.hoverEnc[h] >= 0 || W.grabEnc[h] >= 0 || W.hoverDial[h] >= 0 || W.grabDial[h] >= 0 || W.laserKind[h] == LZ_DIAL || pb_hover(h) >= 0 || in_busy(h);
+}
+
 // ---------------------------------------------------------------- each frame
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
-	if (room_get_env() != shelfEnv) { shelfEnv = room_get_env(); place_shelf(); place_pc(); place_board(); }
 	room_update(dt);
 	memset(out, 0, sizeof(Haptic) * 2);
 	if (!W.centred) recentre(headPos, headRot);
@@ -1593,25 +2045,43 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		if (lo && !W.lowerWas[h]) { room_next_env(); buzz(&out[h], 0.55f, 0.06f); }
 		W.lowerWas[h] = lo;
 	}
+	if (room_get_env() != shelfEnv) {
+		shelfEnv = room_get_env();
+		place_shelf(); place_pc(); place_board(); in_place();
+		// A room change can put a player who walked to a far wall outside the new room.
+		V3 here = vadd(W.rigPos, qrot(qaxis(v3(0,1,0), W.rigYaw), headPos));
+		memset(TELE,0,sizeof TELE);moving_hand=-1;MOVE[0].walk=MOVE[1].walk=false;
+		if (!tele_clear(here, here)) recentre(headPos, headRot);
+	}
 	// move: the left stick, the way you face; turn: the right stick, unless it's turning a knob
 	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	{
 		const HandIn *L = &stageHands[0];
-		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && W.hoverEnc[0] < 0 && W.grabEnc[0] < 0 && W.laserKind[0] != LZ_WEB && W.laserKind[0] != LZ_SHELF && pb_hover(0) < 0) {
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && !knob_stick(0) && W.laserKind[0] != LZ_WEB && W.laserKind[0] != LZ_SHELF) {
 			float yaw = yaw_of(qmul(rig, headRot));
 			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
-			W.rigPos = vadd(W.rigPos, vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * dt));
+			// Slide along walls with the stick. Physical head tracking is always one-to-one.
+			V3 step = vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * fminf(dt,.06f));
+			V3 here = vadd(W.rigPos, qrot(rig, headPos));
+			float dx=room_step(here,0,step.x);
+			W.rigPos.x+=dx; here.x+=dx;
+			W.rigPos.z+=room_step(here,1,step.z);
 		}
 		const HandIn *R = &stageHands[1];
-		bool snap = R->valid && fabsf(R->stickX) > 0.7f && W.hoverEnc[1] < 0 && W.grabEnc[1] < 0 && pb_hover(1) < 0 && W.laserKind[1] != LZ_SHELF;
-		if (snap && !W.snapWas) {
-			float a = R->stickX > 0 ? -(float)M_PI / 6 : (float)M_PI / 6;
+		// turning: in steps of 30 degrees, one for each flick of the stick (smooth turning makes people sick)
+		float sxr = R->valid ? R->stickX : 0;
+		bool free = !knob_stick(1) && W.laserKind[1] != LZ_SHELF && W.laserKind[1] != LZ_WEB;
+		bool flick = fabsf(sxr) > 0.7f;
+		bool turnOn = flick && !W.snapWas && free;
+		if (fabsf(sxr) < 0.3f) W.snapWas = false;
+		else if (flick) W.snapWas = true;
+		if (turnOn) {
+			float a = -(sxr > 0 ? 1 : -1) * (float)M_PI / 6;
 			V3 headW = vadd(W.rigPos, qrot(rig, headPos));
 			Q4 rq = qaxis(v3(0, 1, 0), a);
 			W.rigPos = vadd(headW, qrot(rq, vsub(W.rigPos, headW)));
 			W.rigYaw += a;
 		}
-		W.snapWas = R->valid && fabsf(R->stickX) > 0.5f;
 		rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	}
 	// the hands, in the world
@@ -1619,13 +2089,32 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		HandIn w = stageHands[h];
 		w.gripPos = vadd(W.rigPos, qrot(rig, w.gripPos)); w.gripRot = qmul(rig, w.gripRot);
 		w.aimPos = vadd(W.rigPos, qrot(rig, w.aimPos)); w.aimRot = qmul(rig, w.aimRot);
+		if (w.tracked) for (int j = 0; j < 26; j++) w.joint[j] = vadd(W.rigPos, qrot(rig, w.joint[j]));
 		W.hands[h] = w;
 	}
 	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
+	tele_update(dt);
+	palm_update(dt, headPos, headRot, out);
+	rig = qaxis(v3(0, 1, 0), W.rigYaw);
+	for (int h = 0; h < 2; h++) {   // (the menu may have turned or moved you: the hands again)
+		HandIn w = stageHands[h];
+		w.gripPos = vadd(W.rigPos, qrot(rig, w.gripPos)); w.gripRot = qmul(rig, w.gripRot);
+		w.aimPos = vadd(W.rigPos, qrot(rig, w.aimPos)); w.aimRot = qmul(rig, w.aimRot);
+		if (w.tracked) for (int j = 0; j < 26; j++) w.joint[j] = vadd(W.rigPos, qrot(rig, w.joint[j]));
+		W.hands[h] = w;
+	}
+	if(moving_hand>=0){
+		HandIn *moving=&W.hands[moving_hand];
+		moving->trigger=moving->squeeze=0;
+		W.laserKind[moving_hand]=LZ_NONE;
+	}
+	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
+	in_grab_update(dt,out);
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
 		Haptic *hap = &out[h];
 		if (!H->valid) {
+			W.squeezeWas[h] = false;
 			W.tipValid[h] = false;
 			// let go of anything it held
 			for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
@@ -1641,7 +2130,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			continue;
 		}
 		V3 tip = vadd(H->aimPos, qrot(H->aimRot, v3(0, 0, -MALLET_LEN)));
-		if (W.empty[h]) tip = vadd(H->aimPos, v3(0, -50, 0));   // (no mallet: nothing of it touches anything)
+		if (W.empty[h]) tip = H->tracked ? H->joint[10] : finger(H);   // (no mallet: the index fingertip plays, a real one or the glove's)
 		// the FM-1 is solid: the heads stop on it (keys pressed all the way), holding the mallet up off the hand's line.
 		// (Only from above: a head that came in from the side or below goes on through, as it did.)
 		float lift = 0;
@@ -1662,19 +2151,21 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		if (!W.tipValid[h]) { W.prevTip[h] = tip; W.tip[h] = tip; W.tipValid[h] = true; }
 		W.prevTip[h] = W.tip[h];
 		W.tip[h] = vadd(tip, W.lift[h]);
-		for (int i = 0; i < MALLETS[W.mallet[h]].n; i++) {
-			V3 hp = vadd(tip, qrot(H->aimRot, v3(head_x(W.mallet[h], i), 0, 0)));
+		for (int i = 0; i < (W.empty[h] ? 1 : MALLETS[W.mallet[h]].n); i++) {
+			V3 hp = W.empty[h] ? tip : vadd(tip, qrot(H->aimRot, v3(head_x(W.mallet[h], i), 0, 0)));
 			W.prevRawHead[h][i] = W.tipValid[h] && W.head[h][i].y != 0 ? W.rawHead[h][i] : hp;
 			W.rawHead[h][i] = hp;
 			hp = vadd(hp, W.lift[h]);
 			W.prevHead[h][i] = W.tipValid[h] && W.head[h][i].y != 0 ? W.head[h][i] : hp;
 			W.head[h][i] = hp;
 		}
-		if (W.empty[h]) for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
-		bool sq = H->squeeze > 0.6f, sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
+		bool localKnob = W.grabEnc[h]>=0 || near_enc(H,tip)>=0;
+		bool sq = H->squeeze > (W.squeezeWas[h]?.39f:.58f) ||
+		          ((localKnob || (H->tracked && (ball_in(h)>=0 || ball_near(finger(H))>=0 || W.grabDial[h]>=0 || dial_near(finger(H))>=0))) && H->trigger > ((W.grabEnc[h]>=0||ball_in(h)>=0)?.40f:.72f)), sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
 		int wk = walker_in(h);
+		if(stand_held(h)){W.laserKind[h]=LZ_NONE;hub_point(h,0,0,false);continue;}
 		if (pb_carrying(h)) {   // carrying a pedal: let go over a slot to set it there
 			W.rayEnc[h] = W.hoverEnc[h] = W.grabEnc[h] = W.hoverDial[h] = W.grabDial[h] = -1;
 			W.laserKind[h] = LZ_NONE;
@@ -1702,27 +2193,31 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			if (sqUp && !laser_drop_cart(h)) release_cart(h);
 		} else {
 			W.hoverEnc[h] = W.grabEnc[h] >= 0 ? W.grabEnc[h] : near_enc(H, tip);
-			W.hoverDial[h] = W.grabDial[h] >= 0 ? W.grabDial[h] : dial_near(H->gripPos) >= 0 ? dial_near(H->gripPos) : dial_near(tip);
+			W.hoverDial[h] = W.grabDial[h] >= 0 ? W.grabDial[h] : dial_near(finger(H)) >= 0 ? dial_near(finger(H)) : dial_near(tip);
 			if (W.hoverDial[h] >= 0) W.hoverEnc[h] = -1;
 			{   // the settings button: a grip at it, or the mallet's head tapping it, opens or shuts the panel
-				bool nearG = vlen(vsub(H->gripPos, panel_btn())) < 0.07f, nearT = vlen(vsub(tip, panel_btn())) < 0.04f;
-				if (nearT && !W.btnNear[h]) { W.panelOpen = !W.panelOpen; buzz(hap, 0.4f, 0.03f); }
+				bool nearG = vlen(vsub(finger(H), panel_btn())) < 0.07f, nearT = vlen(vsub(tip, panel_btn())) < 0.04f;
+				if (nearT && !sqEdge && !W.btnNear[h]) { W.panelOpen = !W.panelOpen; buzz(hap, 0.4f, 0.03f); }
 				W.btnNear[h] = nearT || nearG;
 			}
 			laser_update(h, hap);
 			pc_input(h, dt, hap);
 			W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
-			if (sqEdge) {
+			if (sqEdge && W.hoverEnc[h]>=0 && !in_busy(h) && W.hoverDial[h]<0) {
+				W.grabEnc[h]=W.hoverEnc[h]; W.encMode[h]=0; W.encRoll[h]=0;
+				W.encY[h]=finger(H).y; W.prevUp[h]=qrot(H->gripRot,v3(0,1,0));
+				W.twistAcc[h]=0; buzz(hap,.23f,.015f);
+			} else if (sqEdge && !in_busy(h) && !in_near(h)) {
 				int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.rayEnc[h];
-				int rm = rack_near(H->gripPos);
+				int rm = rack_near(finger(H));
 				if (rm < 0 && W.laserKind[h] == LZ_MALLET) rm = W.laserIdx[h];
 				if (rm >= 0 && rm == W.mallet[h] && !W.empty[h]) rm = 0;   // its own place on the rack: put it back, take the single one
-				int bn = ball_near(H->gripPos);
+				int bn = ball_near(finger(H));
 				if (bn < 0 && W.laserKind[h] == LZ_BALL) bn = W.laserIdx[h];
-				int wn = walker_near(H->gripPos);
+				int wn = walker_near(finger(H));
 				if (wn < 0 && W.laserKind[h] == LZ_WALKER) wn = W.laserIdx[h];
 				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
-				int dr = drop_near(H->gripPos);
+				int dr = drop_near(finger(H));
 				if (drop_mallet(h)) {   // resting on the keys: let go of the mallet, it stays lying there holding them
 					buzz(hap, 0.45f, 0.04f);
 				} else if (dr >= 0) {   // a mallet lying on the keys: take it up (the keys go up)
@@ -1730,12 +2225,12 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					buzz(hap, 0.5f, 0.05f);
 				} else if (pb_grab(h, hap)) {   // a pedal's knob, or a pedal to move
 					W.laserKind[h] = LZ_NONE;
-				} else if (vlen(vsub(H->gripPos, panel_btn())) < 0.07f || W.laserKind[h] == LZ_PANELBTN) {   // the settings button
+				} else if (vlen(vsub(finger(H), panel_btn())) < 0.07f || W.laserKind[h] == LZ_PANELBTN) {   // the settings button
 					W.panelOpen = !W.panelOpen;
 					buzz(hap, 0.4f, 0.03f);
 				} else if (dn >= 0) {   // a dial: hold and twist (CLEAR: sends every ball and walker home)
 					if (dn == SET_CLEAR) { toys_home(); drops_clear(); buzz(hap, 0.5f, 0.05f); }
-					else { W.grabDial[h] = dn; W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0)); W.twistAcc[h] = 0; buzz(hap, 0.3f, 0.02f); }
+					else { W.grabDial[h] = dn; W.encY[h]=finger(H).y; W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0)); W.twistAcc[h] = 0; buzz(hap, 0.3f, 0.02f); }
 				} else if (wn >= 0 && W.hoverEnc[h] < 0) {   // take a walker
 					walker_grab(h, wn);
 					W.laserKind[h] = LZ_NONE;
@@ -1755,6 +2250,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					buzz(hap, 0.5f, 0.05f);
 				} else if (!try_grab_cart(h) && e >= 0) {
 					W.grabEnc[h] = e;
+					W.encMode[h]=0; W.encRoll[h]=0; W.encY[h]=finger(H).y;
 					W.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
 					W.twistAcc[h] = 0;
 					buzz(hap, 0.3f, 0.02f);
@@ -1762,6 +2258,9 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					W.shaking[h] = true;
 					W.shakeP[h] = to_dev(H->gripPos); W.shakeV[h] = v3(0, 0, 0);
 					buzz(hap, 0.3f, 0.03f);
+				} else if (!W.empty[h] && !H->tracked && W.laserKind[h] == LZ_NONE && !in_near(h)) {   // gripping nothing: put the mallet away
+					mallet_away(h);
+					buzz(hap, 0.4f, 0.04f);
 				}
 			}
 			if (sqUp) { W.grabEnc[h] = -1; W.grabDial[h] = -1; W.shaking[h] = false; }
@@ -1771,13 +2270,19 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
 				W.prevUp[h] = up;
 				W.twistAcc[h] += a;
+				float dy=finger(H).y-W.encY[h];
+				int clicks=(int)(dy/.018f);
+				if(clicks){
+					dial_turn(W.grabDial[h],(int)clampf(clicks,-6,6),hap);
+					W.encY[h]=finger(H).y;W.twistAcc[h]=0;
+				}
 				const float det = (float)M_PI / 10;
 				while (W.twistAcc[h] >= det) { W.twistAcc[h] -= det; dial_turn(W.grabDial[h], 1, hap); }
 				while (W.twistAcc[h] <= -det) { W.twistAcc[h] += det; dial_turn(W.grabDial[h], -1, hap); }
 			}
 			{   // the stick turns a dial you're at (or pointing at)
 				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
-				if (dn >= 0 && W.hoverEnc[h] < 0 && fabsf(H->stickX) > 0.55f) {
+				if (dn >= 0 && W.hoverEnc[h] < 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
 					W.stickRepeat[h] -= dt;
 					if (W.stickRepeat[h] <= 0) { dial_turn(dn, H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
 				}
@@ -1786,37 +2291,61 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				V3 fwd = qrot(H->gripRot, v3(0, 0, -1)), up = qrot(H->gripRot, v3(0, 1, 0));
 				float a = atan2f(vdot(vcross(W.prevUp[h], up), fwd), vdot(W.prevUp[h], up));
 				W.prevUp[h] = up;
-				W.twistAcc[h] += a;
+				// Lock to the first deliberate motion to avoid adding roll during a drag.
+				float dy = finger(H).y - W.encY[h];
+				W.encRoll[h]+=a;
+				if (!W.encMode[h]) {
+					if (fabsf(dy)>.012f) W.encMode[h]=1;
+					else if (fabsf(W.encRoll[h])>.14f) W.encMode[h]=2;
+				}
+				if (W.encMode[h]) {
+					W.twistAcc[h] += W.encMode[h]==1 ? dy*25.f : W.encRoll[h];
+					W.encY[h]=finger(H).y; W.encRoll[h]=0;
+				}
 				const float det = (float)M_PI / 10;
 				while (W.twistAcc[h] >= det) { W.twistAcc[h] -= det; turn(W.grabEnc[h], 1, hap); }
 				while (W.twistAcc[h] <= -det) { W.twistAcc[h] += det; turn(W.grabEnc[h], -1, hap); }
 			}
 			// the thumbstick turns the knob you're near (or holding)
-			int e = W.hoverEnc[h];
-			if (e >= 0 && fabsf(H->stickX) > 0.55f) {
+			int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.grabEnc[h];
+			if (e >= 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
 				W.stickRepeat[h] -= dt;
 				if (W.stickRepeat[h] <= 0) { turn(e, H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
 			} else W.stickRepeat[h] = 0;
-			press_keys(h, dt, hap);
-			press_buttons(h, tip, W.prevTip[h], hap);
+			if(W.grabEnc[h]<0 && !in_busy(h)){
+				press_keys(h, dt, hap);
+				press_buttons(h, tip, W.prevTip[h], hap);
+			} else {
+				for(int k=0;k<FM1_KEYS;k++) if(W.keyBy[k]&(1<<h)){
+					W.keyBy[k]&=~(1<<h); if(!W.keyBy[k] && W.fw)W.fw->key(k,false,0);
+				}
+				for(int b=0;b<BTN_COUNT;b++) if(W.btnBy[b]&(1<<h)){
+					W.btnBy[b]&=~(1<<h); if(!W.btnBy[b] && W.fw)W.fw->button(b,false);
+				}
+			}
 			pb_hand(h, sq, sqUp, dt, hap, W.tip[h]);
 			hub_hand(h, dt, hap);
 		}
 		if (!W.hands[h].valid || holding(h) || ball_in(h) >= 0 || walker_in(h) >= 0) hub_point(h, 0, 0, false);
 	}
+	in_update(dt,out);
 	for (int i = 0; i < W.ndrop; i++) W.drops[i].t = fminf(1, W.drops[i].t + dt / 0.25f);
 	drops_sync();
 	W.clock += dt;
 	carts_update(dt);
 	tube_update(dt);
 	hub_frame(dt);
-	balls_update(dt);
+	balls_update(dt,out);
 	walkers_update(dt);
 	pc_update(dt);
 	pb_update(dt);
 	W.panelAnim += ((W.panelOpen ? 1.0f : 0.0f) - W.panelAnim) * fminf(1, dt * 12);
 	// the firmware's frame, its screen and its lights
-	for (int k = 0; k < FM1_KEYS; k++) W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * fminf(1, dt * 30);
+	for (int k = 0; k < FM1_KEYS; k++) {
+		float rate = W.keyBy[k] ? 42 + 65 * W.impact[k] : 26;
+		W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * (1 - expf(-dt * rate));
+		W.impact[k] *= expf(-dt * 9);
+	}
 	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += ((W.btnBy[b] ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
 	Canvas sc = { W.screenPx, SCREEN_W, SCREEN_H };
 	if (W.fw) {
@@ -1843,43 +2372,97 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 
 // the audio thread: the firmware's sound at the world's 32 kHz, at MASTER's level
 #define WORLD_RATE 32000
-void world_audio(int16_t *out, int frames) {
+static float masterGain = -1;
+static void render_audio(int16_t *out,int frames) {
+	memset(out,0,frames*2*sizeof *out);
 	static int16_t src[(4096 + 2) * 2];
-	if (pthread_mutex_trylock(&W.audioLock) != 0) { memset(out, 0, (size_t)frames * 4); return; }
-	const Firmware *f = W.fw;
-	if (!f) { pthread_mutex_unlock(&W.audioLock); memset(out, 0, (size_t)frames * 4); W.rsFw = NULL; return; }
-	if (W.rsFw != f) { W.rsFw = f; W.rsPos = 0; W.rsPrev[0] = W.rsPrev[1] = 0; }
+	bool locked=pthread_mutex_trylock(&W.audioLock)==0;
+	const Firmware *f = locked?W.fw:NULL;
+	if (!f) {   // no cartridge: the room's other instruments still play
+		if(locked){ W.rsFw=NULL; pthread_mutex_unlock(&W.audioLock); }
+		mi_process(out, frames);
+		fx_process(out, frames);
+		agent_process(out,frames);
+		tape_process(out, frames);
+		agent_monitor(out,frames);
+		return;
+	}
+	if (W.rsFw != f) { masterGain = -1; W.rsFw = f; W.rsPos = 0; memset(W.rsPrev, 0, sizeof W.rsPrev); }
 	int rate = f->rate > 0 ? f->rate : WORLD_RATE;
 	if (rate == WORLD_RATE) f->audio(out, frames);
 	else {
-		double step = (double)rate / WORLD_RATE;
+		// Integer phase keeps the source clock exact across variable AAudio callback sizes.
+		// Four carried stereo frames allow cubic interpolation even when no input is due.
 		int done = 0;
 		while (done < frames) {
 			int n_out = frames - done;
-			if ((int)(n_out * step) + 2 > 4000) n_out = (int)(4000 / step);
-			int need = (int)floor(W.rsPos + (n_out - 1) * step) + 1;   // new source frames (source frame 0 is the last one)
-			src[0] = W.rsPrev[0]; src[1] = W.rsPrev[1];
-			f->audio(src + 2, need);
+			int cap = (int)(4000LL * WORLD_RATE / rate);
+			if (n_out > cap) n_out = cap;
+			int end = W.rsPos + n_out * rate, need = end / WORLD_RATE;
+			memcpy(src, W.rsPrev, sizeof W.rsPrev);
+			if (need) { memset(src+8,0,need*4); f->audio(src+8,need); }
 			for (int i = 0; i < n_out; i++) {
-				double p = W.rsPos + i * step;
-				int j = (int)p; float a = (float)(p - j);
+				int phase = W.rsPos + i * rate, j = phase / WORLD_RATE;
+				float a = (phase % WORLD_RATE) / (float)WORLD_RATE;
 				for (int ch = 0; ch < 2; ch++) {
-					float s0 = src[j * 2 + ch], s1 = src[(j + 1) * 2 + ch];
-					out[(done + i) * 2 + ch] = (int16_t)(s0 + (s1 - s0) * a);
+					const int16_t *x = src + j * 2 + ch;
+					float b = x[2], c = x[4], m = 0.5f * (c - x[0]), n = 0.5f * (x[6] - b);
+					float y = b + a * (m + a * (3*(c-b) - 2*m - n + a*(2*(b-c) + m + n)));
+					out[(done+i)*2+ch] = (int16_t)clampf(y, -32768, 32767);
 				}
 			}
-			W.rsPos = W.rsPos + n_out * step - need;
-			W.rsPrev[0] = src[need * 2]; W.rsPrev[1] = src[need * 2 + 1];
+			W.rsPos = end % WORLD_RATE;
+			memcpy(W.rsPrev, src + need * 2, sizeof W.rsPrev);
 			done += n_out;
 		}
 	}
+	bool own=f->ownsMaster;
 	pthread_mutex_unlock(&W.audioLock);
-	if (!f->ownsMaster) {
-		float g = W.master * W.master * 1.6f;   // (a rough taper; 0.75 is about unity)
-		for (int i = 0; i < frames * 2; i++) { float v = out[i] * g; out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v); }
+	if (!own) {
+		float value=atomic_load(&W.master);
+		float g = value * value * 1.6f;   // (a rough taper; 0.75 is about unity)
+		if (masterGain < 0) masterGain = g;
+		for (int i = 0; i < frames; ++i) {
+			masterGain += (g - masterGain) * 0.005f;
+			float l = out[2*i] * masterGain, r = out[2*i+1] * masterGain;
+			// Stereo-linked soft knee leaves quieter signals and the stereo balance intact.
+			float peak = fmaxf(fabsf(l), fabsf(r)), scale = 1;
+			if (peak > 28000) {
+				float excess = peak - 28000;
+				scale = (28000 + 4767 * excess / (4767 + excess)) / peak;
+			}
+			out[2*i] = (int16_t)(l * scale);
+			out[2*i+1] = (int16_t)(r * scale);
+		}
 	}
+	mi_process(out, frames);   // the bed and the Loom in with it, and the Swarm listening to it all
 	fx_process(out, frames);   // then the pedalboard
-	tape_process(out, frames);   // and the tape deck
+	agent_process(out,frames);
+	tape_process(out, frames);
+	agent_monitor(out,frames);   // and the tape deck
+}
+
+// AAudio can request a short tail or a large callback. Feed the DSP complete
+// 32-frame grains, including the last one, and retain unconsumed stereo frames.
+void world_audio(int16_t *out,int frames){
+	static OutputGuard guard={.gain=1,.limit=1};
+	static int16_t tail[64];
+	static int left;
+	while(frames>0){
+		int n;
+		if(left){
+			n=frames<left?frames:left;
+			memcpy(out,tail+2*(32-left),n*4);
+			left-=n;
+		}else if(frames<32){
+			render_audio(tail,32); left=32; continue;
+		}else{
+			n=frames>256?256:frames-frames%32;
+			render_audio(out,n);
+		}
+		guard_process(&guard,out,n);
+		out+=n*2; frames-=n;
+	}
 }
 
 void world_pause(void) {
@@ -1988,12 +2571,18 @@ static void draw_float_tags(void) {
 	gfx_set_cull(false);
 	for (int b = 0; b < BTN_COUNT; b++) {
 		float x, z, w, d; btn_rect(b, &x, &z, &w, &d);
+		bool close=false;
+		for(int h=0;h<2;h++)if(W.hands[h].valid &&
+			vlen(vsub(W.tip[h],dev(v3(x,BTN_TOP,z))))<.104f)close=true;
+		if(!close)continue;
 		uint32_t acc = b == BTN_PLAY ? 0x5cd67a : b == BTN_REC ? 0xe0524a : b >= BTN_OCTDN ? 0x8fa3a8 : 0xf08a5d;
 		// the two rows step up so the back row's tags clear the front row's
 		draw_float_tag(lblFloatBtn[b], BTN_NAME[b], lblDescBtn[b], curBtnDesc[b] ? curBtnDesc[b] : BTN_DESC[b], v3(x, BTN_TOP, z), b < 6 ? 0.17f : 0.07f, acc);
 	}
 	const FwLabels *L = fw_labels(W.fw);
 	for (int e = 0; e < ENC_COUNT; e++) {
+		if(W.hoverEnc[0]!=e && W.hoverEnc[1]!=e && W.rayEnc[0]!=e && W.rayEnc[1]!=e &&
+		   W.grabEnc[0]!=e && W.grabEnc[1]!=e)continue;
 		float crop[4], *cp = NULL;
 		if (L && L->kw && e >= ENC_K1 && e < ENC_K1 + 4) {   // a knob: its part of the firmware's screen, live
 			crop[0] = L->kx + (float)(e - ENC_K1) * L->kstep; crop[1] = L->ky; crop[2] = L->kw; crop[3] = L->kh;
@@ -2007,11 +2596,19 @@ static void draw_float_tags(void) {
 }
 
 static void draw_fm1(void) {
-	Col body = hexcol(0x6c6f74, 1), frame = hexcol(0x2b2d31, 1), well = hexcol(0x3b3537, 1);
+	Col body = hexcol(0x343c43, 1), frame = hexcol(0x141a20, 1), well = hexcol(0x16191b, 1);
+	// A recessed isolator between the plinth and case, above the cable chase.
+	boxq(v3(DEV.x,.675f,DEV.z),qident(),v3(BODY_W-.26f,.052f,BODY_D-.30f),hexcol(0x292c2f,1),0);
 	// the plinth (world) and the body
 	boxq(v3(DEV.x, (DEV.y - 0.25f) / 2, DEV.z), qident(), v3(BODY_W - 0.2f, DEV.y - 0.25f, BODY_D - 0.25f), hexcol(0x14181d, 1), 0);
 	dbox(v3(0, -0.10f, 0), qident(), v3(BODY_W, 0.20f, BODY_D), body, 0);
 	dbox(v3(0, -0.10f, 0), qident(), v3(BODY_W - 0.06f, 0.204f, BODY_D - 0.06f), body, 0);
+	// Walnut end cheeks, a satin front rail and isolating feet.
+	for (int side=-1;side<=1;side+=2) {
+		dbox(v3(side*(BODY_W/2-.017f),-.092f,0),qident(),v3(.036f,.219f,BODY_D+.008f),hexcol(0x855036,1),0);
+		for (int j=0;j<3;j++) dcyl(v3(side*(BODY_W/2-.017f),.018f,j*.52f),qident(),v3(.013f,.003f,.013f),hexcol(0x3b3833,1),0);
+	}
+	dbox(v3(0,-.018f,BODY_D/2+.001f),qident(),v3(BODY_W-.074f,.006f,.003f),hexcol(0xb39a72,1),0);
 	// the recesses: under the left knobs' OCT keys, round the screen, the button field, the keyboard
 	dplate(PX(303), PZ(178), PX(408), PZ(208), 0.0f, frame);
 	dplate(PX(440), PZ(40), PX(578), PZ(193), 0.0f, frame);
@@ -2023,9 +2620,15 @@ static void draw_fm1(void) {
 		bool white = is_white(k);
 		float x0, x1, z0, z1, top; key_rect(k, &x0, &x1, &z0, &z1, &top);
 		float press = W.keyAnim[k] * KEY_TRAVEL, x = (x0 + x1) / 2, z = (z0 + z1) / 2;
-		Col c = white ? hexcol(0x4c4648, 1) : hexcol(0x332e30, 1);
+		Col c = white ? hexcol(0xbdb8a9, 1) : hexcol(0x30383f, 1);
+		float glow = W.impact[k] + 0.13f * W.keyAnim[k];
+		bool amber = (L->keyLit2 & (1u << k)) != 0;
+		c.r += glow * (amber ? 0.36f : 0.02f);
+		c.g += glow * (amber ? 0.11f : 0.26f);
+		c.b += glow * (amber ? 0.04f : 0.22f);
 		dpill(x, z, x1 - x0, z1 - z0, -0.01f, top + 0.01f - press, c, 0);
-		Col led = hexcol(0x1d1a1b, 1); float emit = 0;
+		Col led = hexcol(white?0x656660:0x696f71, 1); float emit = 0;
+		if (glow > 0.01f) { led.g += glow * 0.55f; led.b += glow * 0.44f; emit = fminf(glow, 1); }
 		if (L->keyLit2 & (1u << k)) { led = hexcol(0xf08a5d, 1); emit = 1.0f; }
 		else if (L->keyLit & (1u << k)) { led = hexcol(0x5cc9b5, 1); emit = 0.9f; }
 		dbox(v3(x, top - press + 0.001f, z), qident(), v3(0.012f, 0.004f, (z1 - z0) * 0.55f), led, emit);
@@ -2049,9 +2652,8 @@ static void draw_fm1(void) {
 		const EncPos *p = &ENC_POS[e];
 		bool hot = W.hoverEnc[0] == e || W.hoverEnc[1] == e, grab = W.grabEnc[0] == e || W.grabEnc[1] == e;
 		bool ray = W.rayEnc[0] == e || W.rayEnc[1] == e;
-		if (hot || grab || ray)
-			dcyl(v3(p->x, 0.004f, p->z), qident(), v3(p->r * 2 + 0.035f, 0.008f, p->r * 2 + 0.035f),
-			     grab ? hexcol(0xf08a5d, 1) : hot ? hexcol(0x5cc9b5, 1) : hexcol(0x2f6e66, 1), grab || hot ? 0.9f : 0.5f);
+		dcyl(v3(p->x, 0.004f, p->z), qident(), v3(p->r * 2 + 0.018f, 0.008f, p->r * 2 + 0.018f),
+			     grab ? hexcol(0xf08a5d, 1) : hot ? hexcol(0x5cc9b5, 1) : ray ? hexcol(0x2f6e66, 1) : hexcol(0x14171c, 1), grab || hot ? 0.9f : ray ? 0.5f : 0);
 		Q4 q = qaxis(v3(0, 1, 0), W.encAngle[e]);
 		dcyl(v3(p->x, 0.04f, p->z), q, v3(p->r * 2, 0.08f, p->r * 2), hexcol(0x26282b, 1), 0);
 		for (int i = 0; i < 12; i++) {   // knurls
@@ -2059,10 +2661,10 @@ static void draw_fm1(void) {
 			V3 o = qrot(qi, v3(0, 0, -p->r));
 			dbox(v3(p->x + o.x, 0.035f, p->z + o.z), qi, v3(0.008f, 0.07f, 0.008f), hexcol(0x1c1e20, 1), 0);
 		}
-		dcyl(v3(p->x, 0.082f, p->z), q, v3(p->r * 1.7f, 0.006f, p->r * 1.7f), hexcol(0x9a9da2, 1), 0);
+		dcyl(v3(p->x, 0.082f, p->z), q, v3(p->r * 1.7f, 0.006f, p->r * 1.7f), hexcol(0x484d50, 1), 0);
 		V3 ptr = qrot(q, v3(0, 0, -p->r * 0.5f));
-		dbox(v3(p->x + ptr.x, 0.086f, p->z + ptr.z), q, v3(0.01f, 0.004f, p->r * 0.7f), hexcol(0x1a1a1a, 1), 0);
-		draw_label_flat(lblEnc[e], v3(p->x, 0.002f, p->z - p->r - 0.03f), 0.028f, col(1, 1, 1, 1));
+		dbox(v3(p->x + ptr.x, 0.086f, p->z + ptr.z), q, v3(0.01f, 0.004f, p->r * 0.7f), grab ? hexcol(0xff9554, 1) : hexcol(0xf1dbab, 1), grab ? 1 : 0);
+		draw_label_flat(lblEnc[e], v3(p->x, 0.0045f, p->z + p->r + 0.023f), 0.039f, col(1, 1, 1, 1));
 	}
 	// the screen, flat in its frame
 	dbox(v3(SCR_X, 0.001f, SCR_Z), qident(), v3(SCR_SIZE + 0.03f, 0.004f, SCR_SIZE + 0.03f), hexcol(0x050607, 1), 0);
@@ -2121,48 +2723,87 @@ static void draw_hub(void) {
 	boxq(hc, q, v3(0.50f, 0.40f, 0.12f), frame, 0);
 	boxq(vadd(hc, qrot(q, v3(0, -0.205f, 0))), q, v3(0.40f, 0.008f, 0.08f), teal, 1.0f);
 	Q4 along = qarc(v3(0, 1, 0), hub_back());
-	gfx_draw(MESH_CYL, mtrs(vadd(port, vmul(hub_back(), -0.005f)), along, v3(TUBE_R * 2 + 0.11f, 0.03f, TUBE_R * 2 + 0.11f)), brass, 0, NULL, 0);
-	gfx_draw(MESH_CYL, mtrs(vadd(port, vmul(hub_back(), 0.04f)), along, v3(TUBE_R * 2 + 0.05f, 0.07f, TUBE_R * 2 + 0.05f)), brass, 0, NULL, 0);
-	// the tube's rings (the glass comes last: draw_tube_glass) and the bell over the dock
-	for (float m = 0.15f; m < tubeLen - 0.05f; m += 0.55f) {
-		V3 tan, p = tube_at(m / tubeLen, &tan);
-		Q4 rq = qarc(v3(0, 1, 0), tan);   // an open ring round the glass (16 short pieces), not a plate across it
-		for (int k2 = 0; k2 < 16; k2++) {
-			float a = k2 * (6.2831853f / 16);
-			Q4 sq = qmul(rq, qaxis(v3(0, 1, 0), a));
-			gfx_draw(MESH_BOX, mtrs(vadd(p, qrot(sq, v3(TUBE_R + 0.012f, 0, 0))), sq, v3(0.022f, 0.04f, 0.075f)), brass, 0, NULL, 0);
+	Col enamel=hexcol(0x334149,1),seal=hexcol(0x18212a,1),nickel=hexcol(0xa5aaa1,1);
+	Col signal=CAP.state==CAP_IDLE?teal:hexcol(0xffb866,1);
+	// The loading sleeve masks the handoff at the rear of the cabinet.
+	collar(port,along,.22f,.517f,.44f,enamel,.04f);
+	collar(port,along,.03f,.58f,.052f,brass,.05f);
+	collar(port,along,.392f,.534f,.035f,nickel,.11f);
+	collar(port,along,.422f,.526f,.012f,signal,.93f);
+	for(float m=.53f;m<tubeLen-.52f;m+=.68f){
+		float u=m/tubeLen;V3 p=tube_at(u,NULL);Q4 rot=tube_rotation(u);
+		collar(p,rot,0,.493f,.043f,seal,.06f);
+		collar(p,rot,0,.507f,.024f,nickel,.10f);
+		for(int side=-1;side<=1;side+=2){
+			V3 ear=vadd(p,qrot(rot,v3(side*.255f,0,0)));
+			boxq(ear,rot,v3(.018f,.055f,.038f),brass,0);
 		}
 	}
-	V3 mouth = tube_recv();
-	gfx_draw(MESH_CYL, mtrs(vadd(mouth, v3(0, 0.03f, 0)), qident(), v3(TUBE_R * 2 + 0.05f, 0.07f, TUBE_R * 2 + 0.05f)), brass, 0, NULL, 0);
-	gfx_draw(MESH_CYL, mtrs(vsub(mouth, v3(0, 0.03f, 0)), qident(), v3(TUBE_R * 2 + 0.12f, 0.035f, TUBE_R * 2 + 0.12f)), brass, 0, NULL, 0);
-	bool lit = CAP.state != CAP_IDLE;
-	gfx_draw(MESH_CYL, mtrs(vsub(mouth, v3(0, 0.05f, 0)), qident(), v3(TUBE_R * 2 + 0.10f, 0.008f, TUBE_R * 2 + 0.10f)), lit ? hexcol(0xf08a5d, 1) : teal, 0, NULL, 1.0f);
-	// the capsule: brass ends and a band (its clear body with the glass)
-	V3 tan, cp = tube_at(cap_u(), &tan);
-	Q4 cq = qarc(v3(0, 1, 0), tan);
-	float open = CAP.state == CAP_OPEN ? fminf(1, (0.45f - CAP.wait) / 0.15f) : 0;
-	for (int e = -1; e <= 1; e += 2) {
-		V3 off = v3(e < 0 ? open * 0.20f : 0, e * 0.235f, 0);   // (its lower end swings aside to let the cartridge out)
-		gfx_draw(MESH_SPHERE, mtrs(vadd(cp, qrot(cq, off)), cq, v3(0.30f, 0.10f, 0.30f)), brass, 0, NULL, 0);
+	V3 mouth=tube_recv();
+	collar(mouth,qident(),.061f,.505f,.161f,enamel,.05f);
+	collar(mouth,qident(),.140f,.518f,.018f,nickel,.12f);
+	collar(mouth,qident(),.036f,.516f,.013f,signal,.93f);
+	collar(mouth,qident(),-.013f,.552f,.037f,brass,.09f);
+	collar(mouth,qident(),-.044f,.485f,.028f,seal,0);
+	// A through-bore carriage. All outer edges are inside a 214 mm
+	// sphere. The cartridge slides through the open center on both trips.
+	float u=cap_u();V3 cp=tube_at(u,NULL);Q4 cq=tube_rotation(u);
+	for(int side=-1;side<=1;side+=2){
+		collar(cp,cq,side*.108f,.348f,.019f,seal,.10f);
+		collar(cp,cq,side*.092f,.341f,.014f,brass,.14f);
+		collar(cp,cq,side*.079f,.332f,.008f,signal,.91f);
+		boxq(vadd(cp,qrot(cq,v3(.154f*side,0,0))),cq,v3(.012f,.188f,.037f),nickel,.14f);
 	}
-	gfx_draw(MESH_CYL, mtrs(cp, cq, v3(0.312f, 0.03f, 0.312f)), brass, 0, NULL, 0);
 }
-static void draw_tube_glass(void) {
-	Col glass = col(0.62f, 0.80f, 0.92f, 0.30f);
-	V3 tan, cp = tube_at(cap_u(), &tan);
-	gfx_draw(MESH_CYL, mtrs(cp, qarc(v3(0, 1, 0), tan), v3(0.30f, 0.44f, 0.30f)), col(0.85f, 0.95f, 1.0f, 0.22f), 0, NULL, 0.1f);
-	for (int i = 0; i < TUBE_N - 1;) {   // one piece of glass for each straight run, short ones round the bends
-		V3 d0 = vnorm(vsub(tubeP[i + 1], tubeP[i]));
-		int j = i + 1;
-		while (j < TUBE_N - 1 && vdot(vnorm(vsub(tubeP[j + 1], tubeP[j])), d0) > 0.9995f) j++;
-		if (j - i < 3 && j < TUBE_N - 1) j = i + 3 < TUBE_N - 1 ? i + 3 : TUBE_N - 1;
-		draw_beam(tubeP[i], tubeP[j], glass, TUBE_R * 2, 0.22f);
-		i = j;
+static void draw_tube_glass(void){
+	float u=cap_u();
+	collar(tube_at(u,NULL),tube_rotation(u),0,.327f,.19f,col(.47f,.71f,.76f,.15f),.17f);
+	int mesh=tubeGlass[room_get_env()];
+	if(mesh>0){
+		gfx_set_spec(.88f);
+		gfx_draw(mesh,mident(),col(.45f,.70f,.77f,.235f),0,NULL,.12f);
+		gfx_set_spec(1);
 	}
 }
 
 // a mallet: the shaft from grip to head along q's -z, the crossbar along its x, a head for each
+// a hand (no mallet in it): a gloved hand on the controller, palm down, fingers forward; the grip curls the three
+// lower fingers, the trigger the first, and a hand carrying something holds it in a fist
+static void draw_hand(int h, const HandIn *H, Col tint, bool fist) {
+	float sx = h == 0 ? -1 : 1;   // (the thumb on the inside)
+	Col glove = hexcol(0x48535b, 1), cuff = hexcol(0x202830,1);
+	Q4 q = H->aimRot;   // (the way the controller points: the hand reaches that way)
+	V3 o = H->gripPos;
+	#define HP(x, y, z) vadd(o, qrot(q, v3(x, y, z)))
+	gfx_draw(MESH_BOX, mtrs(HP(0, 0.005f, 0.035f), q, v3(0.082f, 0.030f, 0.090f)), glove, 0, NULL, 0.12f);   // the palm
+	gfx_draw(MESH_BOX, mtrs(HP(0, 0.004f, 0.095f), q, v3(0.070f, 0.040f, 0.040f)), cuff, 0, NULL, 0.25f);    // the cuff
+	float grip = fist ? 1 : clampf(H->squeeze, 0, 1), trig = fist ? 1 : clampf(H->trigger, 0, 1);
+	const float fx[4] = { -0.029f, -0.010f, 0.009f, 0.028f }, fl[4] = { 0.073f, 0.077f, 0.071f, 0.056f };
+	for (int f = 0; f < 4; f++) {   // index (by the thumb) .. little
+		float x = fx[f] * sx, curl = (f == 0 ? trig : grip) * 1.35f + 0.12f;
+		V3 p = HP(x, 0.004f, -0.010f);
+		Q4 fq = q;
+		for (int seg = 0; seg < 3; seg++) {
+			fq = qmul(fq, qaxis(v3(1, 0, 0), -curl * (seg == 0 ? 0.8f : 0.6f)));
+			float len = fl[f] * (seg == 0 ? 0.5f : seg == 1 ? 0.32f : 0.26f);
+			V3 c = vadd(p, qrot(fq, v3(0, 0, -len / 2)));
+			gfx_draw(MESH_BOX, mtrs(c, fq, v3(0.0165f - seg * 0.001f, 0.017f, len + 0.004f)), glove, 0, NULL, 0.12f);
+			p = vadd(p, qrot(fq, v3(0, 0, -len)));
+		}
+	}
+	{   // the thumb: out from the palm's inner side, forward, folding in on a fist
+		Q4 tq = qmul(q, qmul(qaxis(v3(0, 1, 0), sx * (0.55f - grip * 0.45f)), qaxis(v3(0, 0, 1), -sx * 0.5f)));
+		V3 p = HP(-0.040f * sx, -0.002f, 0.030f);
+		for (int seg = 0; seg < 2; seg++) {
+			float len = seg == 0 ? 0.034f : 0.026f;
+			tq = qmul(tq, qaxis(v3(1, 0, 0), -grip * 0.35f));
+			V3 c = vadd(p, qrot(tq, v3(0, 0, -len / 2)));
+			gfx_draw(MESH_BOX, mtrs(c, tq, v3(0.019f, 0.018f, len + 0.004f)), glove, 0, NULL, 0.12f);
+			p = vadd(p, qrot(tq, v3(0, 0, -len)));
+		}
+	}
+	#undef HP
+}
 static void draw_mallet(int kind, V3 grip, Q4 q, Col tint, float glow) {
 	Q4 along = qmul(q, qaxis(v3(1, 0, 0), -(float)M_PI / 2));   // the cylinder's y onto -z
 	V3 mid = vadd(grip, qrot(q, v3(0, 0, -MALLET_LEN * 0.45f))), tip = vadd(grip, qrot(q, v3(0, 0, -MALLET_LEN)));
@@ -2180,13 +2821,14 @@ static void draw_mallet(int kind, V3 grip, Q4 q, Col tint, float glow) {
 static void draw_balls(void) {
 	V3 bw = BOWL;
 	boxq(v3(bw.x, bw.y / 2 - 0.02f, bw.z), qident(), v3(0.09f, bw.y - 0.04f, 0.09f), hexcol(0x3a4047, 1), 0);
-	gfx_draw(MESH_CYL, mtrs(v3(bw.x, bw.y, bw.z), qident(), v3(0.19f, 0.05f, 0.19f)), hexcol(0x2a2420, 1), 0, NULL, 0);
+	gfx_draw(MESH_CYL, mtrs(v3(bw.x, bw.y, bw.z), qident(), v3(0.348f, 0.05f, 0.348f)), hexcol(0x2a2420, 1), 0, NULL, 0);
 	bool any = false;
 	for (int i = 0; i < NBALLS; i++) {
 		const Ball *b = &W.balls[i];
 		bool lit = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_BALL && W.laserIdx[h] == i) || (ball_in(h) < 0 && !holding(h) && ball_near(W.hands[h].gripPos) == i))) lit = true;
-		gfx_draw(MESH_SPHERE, mtrs(b->p, qident(), v3(BALL_R * 2, BALL_R * 2, BALL_R * 2)), hexcol(BALL_COL[i], 1), 0, NULL, lit ? 0.85f : 0.3f);
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_BALL && W.laserIdx[h] == i) || (ball_in(h) < 0 && !holding(h) && ball_near(finger(&W.hands[h])) == i))) lit = true;
+		float d2 = BALL_RAD[i] * 2;
+		gfx_draw(MESH_SPHERE, mtrs(b->p, qident(), v3(d2, d2, d2)), hexcol(BALL_COL[i], 1), 0, NULL, lit ? 0.85f : 0.3f);
 		if (b->state == BALL_BOUNCE) any = true;
 	}
 	if (any) {   // the zone's edge, faintly, while balls bounce in it
@@ -2244,7 +2886,7 @@ static void draw_toys(void) {
 	boxq(v3(t.x, t.y + 0.01f, t.z), qident(), v3(0.11f, 0.02f, 0.26f), hexcol(0x2a2420, 1), 0);
 	for (int i = 0; i < NWALKERS; i++) {
 		bool lit = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_WALKER && W.laserIdx[h] == i) || (walker_in(h) < 0 && ball_in(h) < 0 && !holding(h) && walker_near(W.hands[h].gripPos) == i))) lit = true;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_WALKER && W.laserIdx[h] == i) || (walker_in(h) < 0 && ball_in(h) < 0 && !holding(h) && walker_near(finger(&W.hands[h])) == i))) lit = true;
 		draw_walker(&W.walkers[i], i, lit);
 	}
 	draw_float_tag(lblFloatWalk, "WALKERS", lblDescWalk, "TWIST TO WIND, SET ON KEYS", to_dev(vadd(t, v3(0, 0.12f, 0))), 0.12f, 0xe94f37);
@@ -2288,7 +2930,7 @@ static void draw_rack(void) {
 	for (int i = 0; i < NMALLETS; i++) {
 		bool inHand = (!W.empty[0] && W.mallet[0] == i) || (!W.empty[1] && W.mallet[1] == i);
 		bool near = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && (rack_near(W.hands[h].gripPos) == i || (W.laserKind[h] == LZ_MALLET && W.laserIdx[h] == i))) near = true;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && !holding(h) && (rack_near(finger(&W.hands[h])) == i || (W.laserKind[h] == LZ_MALLET && W.laserIdx[h] == i))) near = true;
 		V3 g = vadd(rack_slot(i), v3(0, 0.05f, 0));
 		draw_mallet(i, g, up, inHand ? hexcol(0x6b7378, 1) : hexcol(0xe9dfc6, 1), near ? 0.9f : 0.15f);
 		draw_label_at(lblMallet[i], vadd(rack_slot(i), v3(-0.06f, -0.16f, 0)), face, 0.045f, col(1, 1, 1, inHand ? 0.45f : 1));
@@ -2308,7 +2950,7 @@ static void draw_beam(V3 from, V3 to, Col c, float r, float glow) {
 static void draw_lasers(void) {
 	for (int h = 0; h < 2; h++) {
 		if (!W.hands[h].valid || W.laserKind[h] == LZ_NONE) continue;
-		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
+		Col tint = h == 0 ? hexcol(0x599e96, 1) : hexcol(0xc47952, 1);
 		draw_beam(W.laserFrom[h], W.laserHit[h], tint, 0.005f, 0.95f);
 		gfx_draw(MESH_SPHERE, mtrs(W.laserHit[h], qident(), v3(0.03f, 0.03f, 0.03f)), tint, 0, NULL, 1.0f);
 		if (W.laserKind[h] == LZ_CART) {   // a frame round the cartridge pointed at
@@ -2326,18 +2968,24 @@ static void draw_hands(void) {
 	for (int i = 0; i < W.ndrop; i++) {   // the mallets left lying on the keys (glowing when a hand can take one)
 		V3 tip; Q4 q; drop_pose(&W.drops[i], &tip, &q);
 		bool near = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && drop_near(W.hands[h].gripPos) == i) near = true;
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && drop_near(finger(&W.hands[h])) == i) near = true;
 		draw_mallet(W.drops[i].kind, dev(vadd(tip, qrot(q, v3(0, 0, MALLET_LEN)))), dq(q), hexcol(0xe9dfc6, 1), near ? 0.9f : 0.15f);
 	}
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
 		if (!H->valid) continue;
-		Col tint = h == 0 ? hexcol(0x5cc9b5, 1) : hexcol(0xf08a5d, 1);
-		if (holding(h) || ball_in(h) >= 0 || walker_in(h) >= 0) {   // a small grip puck while carrying a cartridge, a ball or a walker
-			gfx_draw(MESH_SPHERE, mtrs(H->gripPos, H->gripRot, v3(0.05f, 0.05f, 0.05f)), tint, 0, NULL, 0.3f);
+		Col tint = h == 0 ? hexcol(0x599e96, 1) : hexcol(0xc47952, 1);
+		if (H->tracked) draw_tracked_hand(H, tint);   // (your own hand, as it is)
+		if (holding(h) || ball_in(h) >= 0 || walker_in(h) >= 0) {   // carrying a cartridge, a ball or a walker: a hand round it
+			if (!H->tracked) draw_hand(h, H, tint, true);
 			continue;
 		}
-		if (!W.empty[h]) draw_mallet(W.mallet[h], vadd(H->aimPos, W.lift[h]), H->aimRot, tint, 0.25f);
+		if (!W.empty[h] && !in_busy(h) && W.grabEnc[h]<0) draw_mallet(W.mallet[h], vadd(H->aimPos, W.lift[h]), H->aimRot, tint, 0.25f);
+		else if (!H->tracked) draw_hand(h, H, tint, false);
+		if(in_near(h)||in_busy(h)||W.hoverEnc[h]>=0||W.grabEnc[h]>=0){
+			bool held=in_busy(h)||W.grabEnc[h]>=0;
+			gfx_draw(MESH_SPHERE,mtrs(finger(H),qident(),v3(.013f,.013f,.013f)),hexcol(held?0xffb36b:0x88dcca,1),0,NULL,.86f);
+		}
 		// pointing at a far knob: a thin beam from the head to it (grip to take it)
 		int e = W.grabEnc[h] >= 0 && W.hoverEnc[h] < 0 ? W.grabEnc[h] : W.rayEnc[h];
 		if (e >= 0 && W.hoverEnc[h] < 0) {
@@ -2413,7 +3061,7 @@ static int pc_hits(V3 p, float yaw, V3 stand, int stop) {
 }
 static void place_pc(void) {
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
-	V3 home = v3(2.05f, 0.0f, 0.05f);
+	V3 home = v3(2.08f, 0.0f, 0.84f);
 	float best = 1e9f; int bestHits = 1 << 30; V3 bp = home; float by = atan2f(stand.x - home.x, stand.z - home.z);
 	static const float TURN[5] = { 0, 0.45f, -0.45f, 0.9f, -0.9f };   // facing you, or turned a little (square to a wall)
 	for (int r = 0; r < 14; r++)
@@ -2494,7 +3142,7 @@ static void kb_redraw(void) {
 		cv_text(&c, s, x + w / 2, y + h / 2 - 8 * sc, sc, rgb(0x1d2b3c), 1);
 	}
 	gfx_tex_update(kbTex, KB_TW, KB_TH, kbPx);
-	gfx_tex_mipmap(kbTex);
+
 }
 // which key is at (lx, ly), metres across and up the keyboard from its middle (-1: none)
 static int kb_key_at(float lx, float ly) {
@@ -2628,16 +3276,67 @@ static void pc_update(float dt) {
 	for (int i = 0; i < PC_NBTN; i++) PC.btnFlash[i] = fmaxf(0, PC.btnFlash[i] - dt * 4);
 	if (PC.kbAnim > 0.01f) kb_redraw();
 }
+static unsigned keycapTex,towerTex;
+static void pc_details(void){
+	static uint32_t keys[960*320],tower[256*576];
+	Canvas c={keys,960,320};
+	cv_clear(&c,rgb(0x393835));
+	static const char *rows[][15]={
+		{"ESC","1","2","3","4","5","6","7","8","9","0","-","=","BACK"},
+		{"TAB","Q","W","E","R","T","Y","U","I","O","P","[","]"},
+		{"CAPS","A","S","D","F","G","H","J","K","L",";","'","ENTER"},
+		{"SHIFT","Z","X","C","V","B","N","M",",",".","/","SHIFT"},
+		{"CTRL","ALT","","ALT","CTRL","<",">"}};
+	for(int j=0;j<5;j++){
+		int x=0;
+		for(int k=0;k<14&&rows[j][k];k++){
+			const char *name=rows[j][k];
+			int w=j==4?(k==2?432:k>=5?72:96):!rows[j][k+1]?960-x:k==0?64+j*20:64;
+			int y=j*64;
+			bool dark=strlen(name)>1;
+			cv_rect(&c,x+2,y+2,w-4,61,rgb(0x88877f));
+			cv_rect(&c,x+4,y+2,w-8,55,rgb(0xf6efdb));
+			cv_rect(&c,x+5,y+5,w-10,51,rgb(j==0&&!k?0xc16b42:dark?0xb2b2a7:0xe2dfce));
+			cv_rect(&c,x+8,y+7,w-16,3,rgba(0x524736,38));
+			cv_text(&c,name,x+w/2,y+15,2,rgb(0x333736),1);
+			x+=w;
+		}
+	}
+	keycapTex=gfx_tex_create(960,320,keys,false);
+	c=(Canvas){tower,256,576}; cv_clear(&c,rgb(0xcac9ba));
+	cv_frame(&c,3,3,250,570,rgb(0xe6e5d7));
+	for(int i=0;i<2;i++){
+		int y=26+i*73;
+		cv_rect(&c,18,y,220,69,rgb(0x524f48));
+		cv_rect(&c,20,y+3,216,64,rgb(0xd9d8cb));
+		cv_rect(&c,31,y+13,194,23,rgb(0x3a3c38));
+		if(!i)cv_rect(&c,33,y+15,190,18,rgb(0xc5c4ba));
+		else cv_rect(&c,33,y+18,190,4,rgb(0x141511));
+		cv_text(&c,i?"HD":"CD",40,y+43,1,rgb(0x585858),0);
+		cv_rect(&c,187,y+44,28,12,rgb(0x828076));cv_rect(&c,188,y+45,26,8,rgb(0xf3eeda));
+		cv_rect(&c,64,y+45,12,5,rgb(0x536252));
+	}
+	cv_text(&c,"STUDIO",85,231,2,rgb(0x444948),1);
+	cv_rect(&c,38,265,46,4,rgb(0xb86d37)); cv_rect(&c,86,265,46,4,rgb(0x67857a));
+	cv_text(&c,"486 DX",83,281,1,rgb(0x555751),1);
+	for(int i=0;i<17;i++)for(int j=0;j<3;j++){
+		cv_rect(&c,24+j*71,366+i*10,64,6,rgb(0xe7e3d8));
+		cv_rect(&c,24+j*71,366+i*10,64,4,rgb(0x484943));
+	}
+	towerTex=gfx_tex_create(256,576,tower,false);
+}
+
 static void pc_init(void) {
+	pc_details();
 	kb_layout();
 	memset(kbPx, 0, sizeof kbPx);
 	kbTex = gfx_tex_create(KB_TW, KB_TH, kbPx, false);
 	static uint32_t sp[512 * 64];
 	Canvas c = { sp, 512, 64 };
-	cv_clear(&c, rgb(0xcfc6ad));
+	cv_clear(&c, rgb(0xaba99f));
 	for (int i = 0; i < PC_NBTN; i++) {
 		int x = i * 128 + 6, w = 116;
-		cv_rect(&c, x, 8, w, 48, rgb(0x9d957f)); cv_rect(&c, x + 2, 10, w - 4, 44, rgb(0xddd5bd));
+		cv_rect(&c, x, 8, w, 48, rgb(0x9d957f)); cv_rect(&c, x + 2, 10, w - 4, 44, rgb(0xe5e4d8));
 		cv_text(&c, PC_BTN_NAME[i], x + w / 2, 24, 1, rgb(0x3a352b), 1);
 	}
 	pcStripTex = gfx_tex_create(512, 64, sp, false);
@@ -2646,15 +3345,30 @@ static void pc_init(void) {
 // ---- drawing
 static void pbox(V3 l, V3 s, uint32_t hex, float emit) { gfx_draw(MESH_BOX, mtrs(pc_w(l), pcRot, s), hexcol(hex, 1), 0, NULL, emit); }
 static void draw_pc(void) {
-	const uint32_t beige = 0xd8cfb4, beige2 = 0xc4bb9f, wood = 0x6b4a2f;
+	const uint32_t beige = 0xd5d4c6, beige2 = 0xb2b1a6, wood = 0x715039;
 	// the desk
-	pbox(v3(0, PC_DESK_H - 0.02f, 0), v3(1.16f, 0.04f, 0.64f), wood, 0);
+	pbox(v3(0, PC_DESK_H - 0.02f, .05f), v3(1.16f, 0.04f, 0.76f), wood, 0);
+	pbox(v3(PC_SCR_C.x,.753f,-.04f),v3(.44f,.026f,.39f),beige2,0);
+	pbox(v3(0,.62f,-.27f),v3(1.08f,.16f,.034f),0x553a29,0);
 	for (int k = 0; k < 4; k++) pbox(v3(k & 1 ? 0.53f : -0.53f, (PC_DESK_H - 0.04f) / 2, k & 2 ? 0.27f : -0.27f), v3(0.05f, PC_DESK_H - 0.04f, 0.05f), 0x4a3320, 0);
 	// the CRT: its bezel, its body, the tube's back
-	pbox(v3(PC_SCR_C.x, 1.055f, 0.15f), v3(0.62f, 0.58f, 0.04f), beige, 0);
+	pbox(v3(PC_SCR_C.x, 1.055f, 0.15f), v3(0.591f, 0.58f, 0.04f), beige, 0);
 	pbox(v3(PC_SCR_C.x, 1.055f, -0.03f), v3(0.58f, 0.54f, 0.34f), beige2, 0);
 	pbox(v3(PC_SCR_C.x, 1.08f, -0.31f), v3(0.40f, 0.36f, 0.24f), beige2, 0);
-	pbox(v3(PC_SCR_C.x, PC_SCR_C.y, 0.162f), v3(PC_SCR_W + 0.03f, PC_SCR_H + 0.03f, 0.008f), 0x2a2c2e, 0);   // the dark rim round the glass
+	pbox(v3(0,.735f,.432f),v3(1.16f,.009f,.006f),0xb08257,0);
+	pbox(v3(0,.707f,.432f),v3(1.16f,.009f,.006f),0x402f25,0);
+	pbox(v3(-.05f,1.055f,.124f),v3(.587f,.575f,.008f),0x585953,0);
+	pbox(v3(-.05f,1.105f,.1705f),v3(.523f,.399f,.001f),0x292e31,0);
+	for(int j=-1;j<=1;j+=2){
+		pbox(v3(-.05f+j*.271f,1.105f,.175f),v3(.023f,.432f,.014f),beige2,0);
+		pbox(v3(-.05f,1.105f+j*.206f,.175f),v3(.522f,.015f,.014f),beige2,0);
+		pbox(v3(-.05f+j*.28f,1.105f,.177f),v3(.022f,.429f,.012f),beige,0);
+		pbox(v3(-.05f,1.105f+j*.219f,.177f),v3(.582f,.017f,.012f),beige,0);
+		for(int i=0;i<14;i++)pbox(v3(-.05f+j*.290f,1.218f,.091f-i*.017f),v3(.002f,.108f,.008f),0x55574f,0);
+	}
+	for(int i=0;i<8;i++)pbox(v3(-.307f+i*.012f,.785f,.171f),v3(.009f,.004f,.002f),0x585952,0);
+	pbox(v3(.216f,.800f,.173f),v3(.033f,.023f,.007f),0x6c6b63,0);
+	pbox(v3(.216f,.801f,.177f),v3(.029f,.017f,.005f),0xeae5dc,0);
 	// the screen: the browser, live (until it's up: a dark glass and a word)
 	unsigned wt = web_tex();
 	M4 sm = mtrs(pc_w(PC_SCR_C), pcRot, v3(PC_SCR_W, PC_SCR_H, 1));
@@ -2670,22 +3384,41 @@ static void draw_pc(void) {
 			if (lit) gfx_draw(MESH_QUAD, mtrs(pc_w(vadd(pc_btn_l(i), v3(0, -0.026f, 0.001f))), pcRot, v3(PC_SCR_W / PC_NBTN - 0.02f, 0.006f, 1)), hexcol(0x5cc9b5, 1), 0, NULL, 1.0f);
 		}
 	}
-	pbox(v3(PC_SCR_C.x + 0.26f, 0.80f, 0.172f), v3(0.012f, 0.012f, 0.004f), web_loading() ? 0xf0b040 : 0x5cd67a, 1.0f);   // the power light
-	// the tower beside it: a floppy slot, a light
-	pbox(v3(0.43f, PC_DESK_H + 0.23f, -0.05f), v3(0.20f, 0.46f, 0.46f), beige, 0);
-	pbox(v3(0.43f, PC_DESK_H + 0.36f, 0.181f), v3(0.13f, 0.012f, 0.004f), 0x2a2c2e, 0);
-	pbox(v3(0.43f, PC_DESK_H + 0.30f, 0.181f), v3(0.13f, 0.012f, 0.004f), 0x2a2c2e, 0);
-	pbox(v3(0.48f, PC_DESK_H + 0.08f, 0.181f), v3(0.012f, 0.012f, 0.004f), 0x5cd67a, 1.0f);
-	// the beige keyboard (tap it: the glass one) and the mouse
-	{
-		bool lit = PC.kbOpen;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && W.laserKind[h] == LZ_PCKB) lit = true;
-		pbox(v3(-0.05f, PC_DESK_H + 0.012f, 0.33f), v3(0.46f, 0.025f, 0.16f), lit ? 0xe6dcc0 : beige, lit ? 0.3f : 0);
-		for (int r = 0; r < 4; r++)
-			for (int k = 0; k < 13; k++)
-				pbox(v3(-0.05f - 0.198f + k * 0.033f + (r & 1) * 0.008f, PC_DESK_H + 0.028f, 0.28f + r * 0.032f), v3(0.027f, 0.010f, 0.026f), 0xb3aa90, 0);
+	pbox(v3(PC_SCR_C.x + 0.233f, 0.80f, 0.172f), v3(.008f,.005f,.004f), web_loading() ? 0xf0b040 : 0x5cd67a, 1.0f);   // the power light
+	// Removable front bezel, two drive bays, a recessed switch and status lights.
+	pbox(v3(.43f,.97f,-.05f),v3(.20f,.46f,.46f),beige2,0);
+	pbox(v3(.43f,.97f,.159f),v3(.202f,.459f,.004f),0x42443e,0);
+	pbox(v3(.43f,.97f,.173f),v3(.204f,.46f,.021f),beige,0);
+	gfx_draw(MESH_QUAD,mtrs(pc_w(v3(.43f,.97f,.184f)),pcRot,v3(.201f,.456f,1)),col(1,1,1,1),towerTex,NULL,.12f);
+	Q4 face=qmul(pcRot,qaxis(v3(1,0,0),1.5707963f));
+	for(int i=0;i<2;i++){
+		float w=i?.024f:.031f;
+		gfx_draw(MESH_CYL,mtrs(pc_w(v3(.482f,.995f,.185f+i*.003f)),face,v3(w,.005f,w)),hexcol(i?0x9e9f97:0x454640,1),0,NULL,.05f);
+		pbox(v3(.471f+i*.018f,.96f,.185f),v3(.008f,.005f,.003f),i?0xf1a459:0x89bf78,i&& !web_loading()?.04f:.84f);
 	}
-	pbox(v3(0.32f, PC_DESK_H + 0.015f, 0.33f), v3(0.06f, 0.03f, 0.10f), beige, 0);
+	bool lit=PC.kbOpen;
+	for(int h=0;h<2;h++)if(W.hands[h].valid&&W.laserKind[h]==LZ_PCKB)lit=true;
+	pbox(v3(-.05f,.751f,.33f),v3(.46f,.022f,.16f),lit?0xece8d8:beige,lit?.18f:0);
+	pbox(v3(-.05f,.762f,.327f),v3(.436f,.005f,.14f),0x323330,0);
+	Q4 top=qmul(pcRot,qaxis(v3(1,0,0),-1.5707963f));
+	for(int i=0;i<5;i++){
+		float z=.273f+i*.027f,y=.771f-i*.001f;
+		pbox(v3(-.05f,y-.004f,z),v3(.43f,.009f,.026f),0x99998f,0);
+		float uv[]={0,i*.2f,1,(i+1)*.2f};
+		gfx_draw(MESH_QUAD,mtrs(pc_w(v3(-.05f,y+.001f,z)),top,v3(.431f,.027f,1)),col(1,1,1,1),keycapTex,uv,.18f);
+	}
+	pbox(v3(.325f,.742f,.324f),v3(.218f,.004f,.192f),0x293c40,0);
+	gfx_draw(MESH_SPHERE,mtrs(pc_w(v3(.316f,.755f,.335f)),pcRot,v3(.068f,.041f,.110f)),hexcol(beige2,1),0,NULL,.04f);
+	for(int j=-1;j<=1;j+=2)
+		gfx_draw(MESH_SPHERE,mtrs(pc_w(v3(.316f+j*.015f,.757f,.306f)),pcRot,v3(.029f,.028f,.056f)),hexcol(beige,1),0,NULL,.08f);
+	for(int j=0;j<2;j++){
+		V3 prev=pc_w(j?v3(.316f,.754f,.29f):v3(-.215f,.753f,.26f));
+		for(int i=1;i<=12;i++){
+			float u=i/12.f;
+			V3 cur=pc_w(v3(j?.315f-.048f*sinf(u*4):-.215f-.16f*sinf(u*2.5f),.747f+.012f*sinf(u*3.14f),.265f-u*.52f));
+			draw_beam(prev,cur,hexcol(0x88867e,1),.005f,0);prev=cur;
+		}
+	}
 }
 static void draw_glass(void) {   // last: it's see-through
 	if (PC.kbAnim < 0.01f) return;
@@ -2729,8 +3462,8 @@ void world_debug_pc(int openKb, const char *type) {
 #define DK_H 0.08f
 enum { DK_REW, DK_STOP, DK_PLAY, DK_REC, DK_SAVE, DK_ARM0 };
 #define DK_BTNS (DK_ARM0 + TAPE_TRACKS)
-#define PFACE_W 160
-#define PFACE_H 288
+#define PFACE_W 320
+#define PFACE_H 576
 typedef struct { int slot; V3 p; Q4 q; V3 from; Q4 fromQ; float t; int carry; float knob[FX_KNOBS]; bool on; } Pedal;
 static struct {
 	V3 pos; float yaw; Q4 yq, tq; V3 topC;
@@ -2742,7 +3475,7 @@ static struct {
 	int lblFloat, lblDesc;
 	char path[300];
 } PB;
-static uint32_t pfacePx[1024 * PFACE_H];
+static uint32_t pfacePx[2048 * PFACE_H];
 static V3 dk_world(V3 l); static V3 dk_knob_local(int t); static void dk_hand(int h, V3 tipW, V3 prevW, Haptic *hap);
 static int dk_btn_near(V3 gripW); static void dk_press(int b, Haptic *hap); static V3 dk_btn_local(int b); static void dk_init(void); static void dk_update(float dt);
 static void draw_deck(void); static V3 dk_jack(bool out); static float dk_level_get(int t); static void dk_level_set(int t, float v);
@@ -2849,29 +3582,61 @@ static void pb_load(void) {
 	fclose(f);
 }
 // the pedals' faces: paint, name, the knobs' names under them
+static unsigned cabCloth;
 static void pb_faces(void) {
-	Canvas c = { pfacePx, 1024, PFACE_H };
-	cv_clear(&c, rgb(0x202020));
-	for (int p = 0; p < FX_PEDALS; p++) {
-		const FxInfo *I = &FX_INFO[p];
-		int x0 = p * PFACE_W;
-		uint32_t paint = I->color, ink = I->ink;
-		cv_rect(&c, x0, 0, PFACE_W, PFACE_H, rgb(paint));
-		cv_frame(&c, x0 + 6, 6, PFACE_W - 12, PFACE_H - 12, rgba(ink, 110));
-		for (int k = 0; k < I->nknob; k++) {
-			V3 l = pb_knob_local(p, k);
-			int u = x0 + (int)((l.x / PED_W + 0.5f) * PFACE_W), v = (int)(((l.z + 0.027f) / PED_D + 0.5f) * PFACE_H);
-			cv_text(&c, I->knob[k], u, v, 1, rgb(ink), 1);
+	Canvas c={pfacePx,2048,PFACE_H};
+	unsigned seed=971;
+	for(int p=0;p<FX_PEDALS;p++){
+		const FxInfo *I=FX_INFO+p;
+		int x=p*PFACE_W;
+		uint32_t paint=I->color,ink=I->ink;
+		cv_rect(&c,x,0,320,576,rgb(paint));
+		for(int i=0;i<47000;i++){
+			seed=seed*1664525u+1013904223u;
+			cv_rect(&c,x+((seed>>8)%320),(seed>>17)%576,1,1,rgba(seed&1?0xffffff:0,17));
 		}
-		int nv = (int)((0.012f / PED_D + 0.5f) * PFACE_H);
-		cv_text(&c, I->name, x0 + PFACE_W / 2, nv, cv_text_w(I->name, 2) <= PFACE_W - 16 ? 2 : 1, rgb(ink), 1);
-		cv_rect(&c, x0 + 20, nv + 36, PFACE_W - 40, 2, rgba(ink, 140));
-		if (p == FX_NEBULA) for (int i = 0; i < 40; i++) {   // (a few stars)
-			int sx = x0 + 12 + (i * 37) % (PFACE_W - 24), sy = 14 + (i * 61) % (PFACE_H - 28);
-			cv_rect(&c, sx, sy, 2, 2, rgba(0xffffff, 60 + (i * 23) % 120));
+		cv_frame(&c,x+4,4,312,568,rgba(0xffffff,95));
+		cv_frame(&c,x+9,9,302,558,rgba(0,90));
+		for(int j=0;j<4;j++){
+			int u=x+(j&1?299:21),v=j&2?553:23;
+			cv_disc(&c,u,v,9,rgb(0x363432));cv_disc(&c,u,v-1,7,rgb(0xb4afa5));
+			cv_line(&c,u-4,v+3,u+4,v-5,rgb(0x3c3834));cv_line(&c,u-4,v-5,u+4,v+3,rgb(0x3c3834));
 		}
+		for(int k=0;k<I->nknob;k++){
+			V3 l=pb_knob_local(p,k);
+			int u=x+160+l.x*320/PED_W,v=288+l.z*576/PED_D;
+			cv_disc(&c,u,v+4,41,rgba(0,140));
+			for(int i=0;i<=10;i++){
+				float a=(i-5)*.471239f, r=i%5?44:47;
+				cv_line(&c,u+39*sinf(a),v-39*cosf(a),u+r*sinf(a),v-r*cosf(a),rgb(ink));
+				if(i%5==0)cv_disc(&c,u+r*sinf(a),v-r*cosf(a),2.5,rgb(ink));
+			}
+			cv_text(&c,I->knob[k],u,v+40,strlen(I->knob[k])>5?1:2,rgb(ink),1);
+		}
+		int stripe=I->nknob==4?284:236;
+		cv_rect(&c,x+14,stripe,292,64,rgb(ink));
+		cv_text(&c,I->name,x+160,stripe+5,4,rgb(paint),1);
+		cv_rect(&c,x+14,stripe+69,292,3,rgb(ink));
+		char model[28];snprintf(model,sizeof model,"FM  /  FX  0%d",p+1);
+		cv_text(&c,model,x+160,stripe+79,1,rgb(ink),1);
+		cv_disc(&c,x+160,400,20,rgb(0x15181a));
+		cv_disc(&c,x+160,400,16,rgb(0xa6a39a));
+		cv_disc(&c,x+160,491,61,rgba(0,110));
+		cv_disc(&c,x+160,490,57,rgb(0xbab4a8));
+		cv_disc(&c,x+160,490,54,rgb(0x363635));
+		cv_text(&c,"IN",x+56,483,2,rgb(ink),1);
+		cv_text(&c,"OUT",x+260,483,2,rgb(ink),1);
 	}
-	PB.faceTex = gfx_tex_create(1024, PFACE_H, pfacePx, false);
+	PB.faceTex=gfx_tex_create(2048,PFACE_H,pfacePx,false);
+	static uint32_t weave[512*320];
+	Canvas cloth={weave,512,320};
+	for(int y=0;y<320;y++)for(int x=0;x<512;x++){
+		int t=(y%7<3?19:0)+((x+y/7*3)%6<3?30:0);
+		weave[512*y+x]=rgb(0x312c25+t*0x010101);
+	}
+	cv_frame(&cloth,4,4,504,312,rgb(0xc0a777));
+	cv_rect(&cloth,347,24,136,44,rgb(0x171813));cv_text(&cloth,"FM / 12",415,33,2,rgb(0xe2cd9f),1);
+	cabCloth=gfx_tex_create(512,320,weave,false);
 }
 static void pb_init(void) {
 	for (int i = 0; i < FX_SLOTS; i++) PB.slot[i] = i < FX_PEDALS ? i : -1;
@@ -2889,6 +3654,8 @@ static void pb_init(void) {
 	PB.lblFloat = label_add("PEDALBOARD", 0xf4ecd8); PB.lblDesc = label_add_sc("GRIP A PEDAL TO MOVE IT", 0xa9bcc0, 1);
 	dk_init();
 	place_board();
+	in_init();
+	in_place();
 }
 
 // the hand's grip at a pedal's knob (or the mallet's head): pedal*8 + knob, or -1
@@ -2924,8 +3691,15 @@ static int pb_pedal_near(V3 gripW) {
 static bool pb_carrying(int h) { return PB.carry[h] >= 0; }
 // squeeze: take a knob or a pedal (true if it did)
 // the laser at a pedal: a knob (pedal*8 + knob; the deck's FX_PEDALS*8 + track), a footswitch (100 + pedal), a deck button (200 + b)
+#include "loop_bridge.inc"
 static int pb_laser_idx[2] = { -1, -1 };
 static void pb_laser(V3 o, V3 d, float *best, int *kind, int *idx) {
+	V3 l=loop_local(o),dir=qrot(qconj(loop_rot()),d);
+	if(dir.z<-.005f){
+		float t=-l.z/dir.z;
+		int id=loop_pick(vadd(l,vmul(dir,t)));
+		if(t>.025f&&t<*best&&id>=0){*best=t;*kind=LZ_PEDAL;*idx=300+id;}
+	}
 	for (int p = 0; p <= FX_PEDALS; p++) {
 		if (p < FX_PEDALS && PB.ped[p].carry >= 0) continue;
 		int nk = p < FX_PEDALS ? FX_INFO[p].nknob : TAPE_TRACKS;
@@ -2948,6 +3722,7 @@ static void pb_laser(V3 o, V3 d, float *best, int *kind, int *idx) {
 }
 // pull the trigger (or squeeze) with the laser on it: a footswitch or button presses; a knob is held: twist (or the stick)
 static bool pb_laser_act(int h, int i, Haptic *hap) {
+	if(i>=300){loop_press(i-300,hap);return true;}
 	if (i >= 200) { dk_press(i - 200, hap); return true; }
 	if (i >= 100) {
 		int p = i - 100;
@@ -2964,15 +3739,15 @@ static int pb_hover(int h) { return PB.hoverP[h]; }
 static bool pb_grab(int h, Haptic *hap) {
 	const HandIn *H = &W.hands[h];
 	if (W.laserKind[h] == LZ_PEDAL) return pb_laser_act(h, W.laserIdx[h], hap);
-	int db = dk_btn_near(H->gripPos);
+	int db = dk_btn_near(finger(H));
 	if (db >= 0) { dk_press(db, hap); return true; }   // (a deck button, squeezed at)
-	int kn = pb_knob_near(H->gripPos, W.empty[h] ? v3(0, -99, 0) : W.tip[h]);   // (at the hand, or at the mallet's head)
+	int kn = pb_knob_near(finger(H), W.empty[h] ? v3(0, -99, 0) : W.tip[h]);   // (at the hand, or at the mallet's head)
 	if (kn >= 0) {
 		PB.knobH[h] = kn; PB.twist[h] = 0; PB.prevUp[h] = qrot(H->gripRot, v3(0, 1, 0));
 		buzz(hap, 0.3f, 0.02f);
 		return true;
 	}
-	int p = pb_pedal_near(H->gripPos);
+	int p = pb_pedal_near(finger(H));
 	if (p < 0) return false;
 	PB.carry[h] = p; PB.ped[p].carry = h;
 	PB.ped[p].from = qrot(qconj(H->gripRot), vsub(PB.ped[p].p, H->gripPos));   // (held where it was taken)
@@ -3025,7 +3800,7 @@ static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW) {
 	if (trigEdge && lz) { if (pb_laser_act(h, W.laserIdx[h], hap) && W.laserIdx[h] < 100) PB.byTrig[h] = true; }
 	bool holdingKnob = PB.byTrig[h] ? trig : sq;
 	if (PB.knobH[h] >= 0 && ((PB.byTrig[h] && trigUp) || (!PB.byTrig[h] && sqUp))) { PB.knobH[h] = -1; PB.byTrig[h] = false; pb_save(); }
-	int hv = PB.knobH[h] >= 0 ? PB.knobH[h] : pb_knob_near(H->gripPos, W.empty[h] ? v3(0, -99, 0) : tipW);
+	int hv = PB.knobH[h] >= 0 ? PB.knobH[h] : pb_knob_near(finger(H), W.empty[h] ? v3(0, -99, 0) : tipW);
 	if (hv < 0 && lz && W.laserIdx[h] < 100) hv = W.laserIdx[h];
 	PB.hoverP[h] = hv;
 	if (PB.knobH[h] >= 0 && holdingKnob) {   // twist the wrist
@@ -3037,18 +3812,19 @@ static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW) {
 		while (PB.twist[h] >= det) { PB.twist[h] -= det; pb_turn(hv / 8, hv % 8, 0.03f, hap); }
 		while (PB.twist[h] <= -det) { PB.twist[h] += det; pb_turn(hv / 8, hv % 8, -0.03f, hap); }
 	}
-	if (hv >= 0 && fabsf(H->stickX) > 0.55f) {   // the stick
+	if (hv >= 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {   // the stick (while you grip: else it's yours to walk and turn)
 		PB.repeat[h] -= dt;
 		if (PB.repeat[h] <= 0) { pb_turn(hv / 8, hv % 8, H->stickX > 0 ? 0.03f : -0.03f, hap); PB.repeat[h] = fabsf(H->stickX) > 0.95f ? 0.05f : 0.14f; }
 	} else PB.repeat[h] = 0;
 	// a footswitch struck from above with the mallet's head
 	int in = -1;
-	if (!W.empty[h]) for (int p = 0; p < FX_PEDALS; p++) {
+	float radius=W.empty[h]?.009f:TIP_R;
+	for (int p = 0; p < FX_PEDALS; p++) {
 		if (PB.ped[p].carry >= 0) continue;
 		V3 l = pb_local(p, tipW), lp = pb_local(p, PB.prevTip[h]);
 		float top = PED_H / 2 + 0.014f;
-		if (fabsf(l.x) < PB_FOOT_R + 0.018f && fabsf(l.z - PB_FOOT_Z) < PB_FOOT_R + 0.018f && l.y - TIP_R < top && l.y + TIP_R > top - 0.08f) {
-			if (PB.foot[h] == p || lp.y - TIP_R >= top - 0.003f) in = p;
+		if (fabsf(l.x) < PB_FOOT_R + 0.018f && fabsf(l.z - PB_FOOT_Z) < PB_FOOT_R + 0.018f && l.y - radius < top && l.y + radius > top - 0.08f) {
+			if (PB.foot[h] == p || lp.y - radius >= top - 0.003f) in = p;
 		}
 	}
 	if (in >= 0 && PB.foot[h] != in) {
@@ -3058,6 +3834,7 @@ static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW) {
 		pb_save();
 	}
 	PB.foot[h] = in;
+	loop_touch(h,tipW,hap);
 	dk_hand(h, tipW, PB.prevTip[h], hap);
 	PB.prevTip[h] = tipW;
 }
@@ -3073,7 +3850,7 @@ static void pb_hand_lost(int h) {
 	PB.knobH[h] = PB.hoverP[h] = PB.foot[h] = -1;
 }
 static void pb_update(float dt) {
-	dk_update(dt);
+	dk_update(dt);loop_face(dt);
 	for (int p = 0; p < FX_PEDALS; p++) {
 		Pedal *e = &PB.ped[p];
 		if (e->carry >= 0 || e->t >= 1) { if (e->carry < 0) pb_slot_pose(e->slot, &e->p, &e->q); continue; }
@@ -3193,6 +3970,7 @@ static int dk_btn_near(V3 gripW) {
 static void dk_init(void) {
 	for (int t = 0; t < TAPE_TRACKS; t++) DK.level[t] = 0.8f;
 	DK.btn[0] = DK.btn[1] = -1;
+	agent_init();
 	tape_init(WORLD_RATE, W.dataDir);
 	dk_face();
 }
@@ -3325,6 +4103,7 @@ static void cord_coil(V3 c, V3 next) {
 }
 static V3 pb_jack(int p, bool out) { return pb_world(p, v3(out ? 0.045f : -0.045f, 0.004f, -PED_D / 2 - 0.012f)); }
 static void draw_pedalboard(void) {
+	draw_looper();
 	Col frame = hexcol(0x1c1d20, 1), felt = hexcol(0x2b2a2e, 1);
 	// the stand and the board
 	gfx_draw(MESH_BOX, mtrs(vadd(PB.pos, qrot(PB.yq, v3(0, (PB_TOPY - 0.05f) / 2, 0))), PB.yq, v3(PB_W - 0.06f, PB_TOPY - 0.05f, PB_D * 0.82f)), frame, 0, NULL, 0);
@@ -3340,9 +4119,11 @@ static void draw_pedalboard(void) {
 		Pedal *e = &PB.ped[p];
 		const FxInfo *I = &FX_INFO[p];
 		bool near = false;
-		for (int h = 0; h < 2; h++) if (W.hands[h].valid && (PB.carry[h] == p || (PB.carry[h] < 0 && PB.knobH[h] < 0 && pb_pedal_near(W.hands[h].gripPos) == p))) near = true;
-		gfx_draw(MESH_BOX, mtrs(e->p, e->q, v3(PED_W, PED_H, PED_D)), hexcol(I->color, 1), 0, NULL, near ? 0.25f : 0);
-		float uv[4] = { (float)(p * PFACE_W) / 1024, 0, (float)((p + 1) * PFACE_W) / 1024, 1 };
+		for (int h = 0; h < 2; h++) if (W.hands[h].valid && (PB.carry[h] == p || (PB.carry[h] < 0 && PB.knobH[h] < 0 && pb_pedal_near(finger(&W.hands[h])) == p))) near = true;
+		boxq(pb_world(p,v3(0,-.026f,0)),e->q,v3(.148f,.008f,.268f),hexcol(0x191a1b,1),0);
+		boxq(pb_world(p,v3(0,-.020f,0)),e->q,v3(.150f,.003f,.270f),hexcol(0x777369,1),0);
+		gfx_draw(MESH_BOX, mtrs(pb_world(p,v3(0,.006f,0)), e->q, v3(PED_W, .048f, PED_D)), hexcol(I->color, 1), 0, NULL, near ? 0.25f : 0);
+		float uv[4] = { (float)(p * PFACE_W) / 2048, 0, (float)((p + 1) * PFACE_W) / 2048, 1 };
 		gfx_draw(MESH_QUAD, mtrs(pb_world(p, v3(0, PED_H / 2 + 0.0008f, 0)), qmul(e->q, qaxis(v3(1, 0, 0), -(float)M_PI / 2)), v3(PED_W, PED_D, 1)),
 		         col(1, 1, 1, 1), PB.faceTex, uv, near ? 0.35f : 0.12f);
 		for (int k = 0; k < I->nknob; k++) {
@@ -3351,19 +4132,24 @@ static void draw_pedalboard(void) {
 			for (int h = 0; h < 2; h++) if (PB.hoverP[h] == p * 8 + k) kn = true;
 			Col kc = kn ? hexcol(0xf4ecd8, 1) : hexcol(0x18181a, 1);
 			gfx_draw(MESH_CYL, mtrs(pb_world(p, vadd(l, v3(0, 0.011f, 0))), e->q, v3(PB_KNOB_R * 2, 0.022f, PB_KNOB_R * 2)), kc, 0, NULL, kn ? 0.3f : 0);
+			gfx_draw(MESH_CYL,mtrs(pb_world(p,vadd(l,v3(0,.0218f,0))),e->q,v3(.027f,.0012f,.027f)),hexcol(kn?0xd4cbb9:0x343639,1),0,NULL,.12f);
 			Q4 kq = qmul(e->q, qaxis(v3(0, 1, 0), -(e->knob[k] - 0.5f) * 1.5f * (float)M_PI));
 			V3 tick = vadd(pb_world(p, vadd(l, v3(0, 0.0225f, 0))), qrot(kq, v3(0, 0, -PB_KNOB_R * 0.55f)));
 			gfx_draw(MESH_BOX, mtrs(tick, kq, v3(0.004f, 0.002f, PB_KNOB_R * 0.9f)), kn ? hexcol(0x18181a, 1) : hexcol(0xf4ecd8, 1), 0, NULL, 0.4f);
 		}
 		bool pressed = false;
 		for (int h = 0; h < 2; h++) if (PB.foot[h] == p) pressed = true;
-		gfx_draw(MESH_CYL, mtrs(pb_world(p, v3(0, PED_H / 2 + (pressed ? 0.004f : 0.007f), PB_FOOT_Z)), e->q, v3(PB_FOOT_R * 2, 0.014f, PB_FOOT_R * 2)), hexcol(0xb8bcc2, 1), 0, NULL, 0.05f);
+		gfx_draw(MESH_CYL,mtrs(pb_world(p,v3(0,.035f,PB_FOOT_Z)),e->q,v3(.026f,.009f,.026f)),hexcol(0x706f6b,1),0,NULL,0);
+		float sy=pressed?.037f:.041f;
+		gfx_draw(MESH_CYL,mtrs(pb_world(p,v3(0,sy,PB_FOOT_Z)),e->q,v3(.042f,.006f,.042f)),hexcol(0xc8c5b9,1),0,NULL,.10f);
+		gfx_draw(MESH_CYL,mtrs(pb_world(p,v3(0,sy+.003f,PB_FOOT_Z)),e->q,v3(.036f,.002f,.036f)),hexcol(0x93938f,1),0,NULL,.12f);
 		gfx_draw(MESH_SPHERE, mtrs(pb_world(p, v3(0, PED_H / 2 + 0.002f, 0.052f)), e->q, v3(0.011f, 0.008f, 0.011f)),
 		         e->on ? hexcol(0xff3b2f, 1) : hexcol(0x3a1512, 1), 0, NULL, e->on ? 1.0f : 0);
 		for (int j = 0; j < 2; j++) gfx_draw(MESH_BOX, mtrs(pb_jack(p, j), e->q, v3(0.016f, 0.016f, 0.026f)), hexcol(0x9a9da2, 1), 0, NULL, 0);
 	}
 	// the amp
 	V3 ap = pb_amp_pos();
+	gfx_draw(MESH_QUAD,mtrs(vadd(ap,qrot(PB.yq,v3(0,.16f,.134f))),PB.yq,v3(.418f,.267f,1)),col(1,1,1,1),cabCloth,NULL,.1f);
 	Col tolex = hexcol(0x161616, 1);
 	gfx_draw(MESH_BOX, mtrs(vadd(ap, qrot(PB.yq, v3(0, 0.20f, 0))), PB.yq, v3(0.46f, 0.40f, 0.26f)), tolex, 0, NULL, 0);
 	gfx_draw(MESH_BOX, mtrs(vadd(ap, qrot(PB.yq, v3(0, 0.16f, 0.131f))), PB.yq, v3(0.42f, 0.27f, 0.004f)), hexcol(0x3b3328, 1), 0, NULL, 0);
@@ -3444,8 +4230,15 @@ static void draw_pedalboard(void) {
 	draw_float_tag(PB.lblFloat, "PEDALBOARD", PB.lblDesc, "GRIP A PEDAL TO MOVE IT", to_dev(vadd(PB.topC, qrot(PB.tq, v3(0, 0.02f, -PB_D / 2)))), 0.30f, 0xd8a12a);
 }
 
+#include "instruments.inc"
+static bool stand_held(int h){return standMove.hand==h;}
+
 void world_render(void) {
 	room_draw();
+	room_contact(pcPos,pcRot,2.05f,1.25f);
+	room_contact(PB.pos,PB.yq,PB_W*1.65f,PB_D*2);
+	if (IN.placed) for(int i=0;i<IN_N;i++)
+		room_contact(IN.pos[i],IN.q[i],i==IN_SWARM?.93f:1.86f,i==IN_LOOM?.78f:1.03f);
 	draw_fm1();
 	draw_monitor();
 	draw_float_tags();
@@ -3457,7 +4250,47 @@ void world_render(void) {
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_pc();
 	draw_hands();
+	in_draw();
 	draw_lasers();
+	draw_tele();
+	draw_palm();
 	draw_tube_glass();
 	draw_glass();
+}
+
+// Resolve a sphere against a prop in the prop's own rotated coordinate system.
+static void ball_box(Ball *b,float r,V3 center,Q4 rot,V3 size){
+	V3 d=vsub(b->p,center);
+	float bound=r+.5f*(size.x+size.y+size.z);
+	if(vdot(d,d)>bound*bound)return;
+	V3 p=qrot(qconj(rot),d),h=vmul(size,.5f);
+	V3 near=v3(clampf(p.x,-h.x,h.x),clampf(p.y,-h.y,h.y),clampf(p.z,-h.z,h.z));
+	V3 n=vsub(p,near);
+	float l=vlen(n);
+	if(l>=r)return;
+	if(l<.00001f){
+		float x=h.x-fabsf(p.x),y=h.y-fabsf(p.y),z=h.z-fabsf(p.z);
+		n=x<y&&x<z?v3(p.x<0?-1:1,0,0):y<z?v3(0,p.y<0?-1:1,0):v3(0,0,p.z<0?-1:1);
+		l=-fminf(x,fminf(y,z));
+	}else n=vmul(n,1/l);
+	n=qrot(rot,n);
+	b->p=vadd(b->p,vmul(n,r-l));
+	float vn=vdot(b->hv,n);
+	if(vn>=0)return;
+	V3 tangent=vsub(b->hv,vmul(n,vn));
+	b->hv=vsub(vmul(tangent,.96f),vmul(n,vn<-.20f?vn*.78f*set_bounce():0));
+}
+static void ball_objects(Ball *b,float r){
+	ball_box(b,r,dev(v3(0,-.10f,0)),DQ,v3(BODY_W,.20f,BODY_D));
+	ball_box(b,r,pc_w(v3(0,.72f,.05f)),pcRot,v3(1.16f,.04f,.76f));
+	ball_box(b,r,pc_w(v3(-.05f,1.055f,-.028f)),pcRot,v3(.62f,.58f,.40f));
+	ball_box(b,r,pc_w(v3(.43f,.97f,-.05f)),pcRot,v3(.20f,.46f,.46f));
+	ball_box(b,r,in_w(IN_BED,v3(0,.79f,-.04f)),IN.q[IN_BED],v3(1.12f,.10f,.48f));
+	ball_box(b,r,in_w(IN_BED,BED_PANEL_C),qmul(IN.q[IN_BED],bed_panel_q()),v3(1.08f,.05f,.25f));
+	ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
+	ball_box(b,r,PB.topC,PB.tq,v3(PB_W,.035f,PB_D));
+	ball_box(b,r,vadd(pb_amp_pos(),v3(0,.20f,0)),PB.yq,v3(.46f,.4f,.26f));
+	for(int p=0;p<FX_PEDALS;p++)ball_box(b,r,PB.ped[p].p,PB.ped[p].q,v3(PED_W,PED_H,PED_D));
+	for(int i=0;i<W.ncart;i++)if(W.carts[i].state==CART_HELD)
+		ball_box(b,r,W.carts[i].pos,W.carts[i].rot,v3(CART_W,CART_H,CART_D));
 }

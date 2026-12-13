@@ -3,11 +3,13 @@
 #include <android_native_app_glue.h>
 #include <android/log.h>
 #include <aaudio/AAudio.h>
+#include <dlfcn.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <jni.h>
-#include <pthread.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -25,6 +27,9 @@
 
 // ---------------------------------------------------------------- EGL
 static bool perfExt;   // XR_EXT_performance_settings is there
+static bool handExt;   // XR_EXT_hand_tracking is there: put the controllers down and your own hands play
+static XrHandTrackerEXT handTracker[2];
+static PFN_xrLocateHandJointsEXT locateJoints;
 static EGLDisplay eglDpy; static EGLConfig eglCfg; static EGLContext eglCtx; static EGLSurface eglSurf;
 static bool egl_init(void) {
 	eglDpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -45,20 +50,37 @@ static bool egl_init(void) {
 
 // ---------------------------------------------------------------- audio
 static AAudioStream *stream;
+static atomic_int audioFault, audioBlocks, audioPeak;
+static float startGain;
 static aaudio_data_callback_result_t on_audio(AAudioStream *s, void *ud, void *data, int32_t frames) {
 	(void)s; (void)ud;
-	world_audio((int16_t *)data, frames);
+	int16_t *pcm=data;
+	world_audio(pcm,frames);
+	int peak=0;
+	for(int i=0;i<frames;i++){
+		if(startGain<1.f)startGain=fminf(1.f,startGain+1.f/640.f);
+		for(int c=0;c<2;c++){
+			int j=2*i+c;
+			pcm[j]=(int16_t)(pcm[j]*startGain);
+			int v=abs((int)pcm[j]); if(v>peak)peak=v;
+		}
+	}
+	if(peak>atomic_load(&audioPeak))atomic_store(&audioPeak,peak);
+	atomic_fetch_add(&audioBlocks,1);
 	return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
-static void audio_open(void);
-static void *audio_restart(void *a) { (void)a; if (stream) { AAudioStream_close(stream); stream = NULL; } audio_open(); return NULL; }
-static void on_audio_error(AAudioStream *s, void *ud, aaudio_result_t err) {
-	(void)s; (void)ud;
-	if (err == AAUDIO_ERROR_DISCONNECTED) { pthread_t t; pthread_create(&t, NULL, audio_restart, NULL); pthread_detach(t); }
+// Only the app thread opens or closes a stream, including recovery after a route change.
+static void on_audio_error(AAudioStream *s,void *ud,aaudio_result_t err){
+	(void)s; (void)ud; atomic_store(&audioFault,err);
+}
+static void audio_close(void){
+	if(stream){ AAudioStream_requestStop(stream); AAudioStream_close(stream); stream=NULL; }
 }
 static void audio_open(void) {
 	AAudioStreamBuilder *b;
 	if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return;
+	void (*setPackage)(AAudioStreamBuilder *,const char *)=dlsym(RTLD_DEFAULT,"AAudioStreamBuilder_setPackageName");
+	if(setPackage)setPackage(b,"com.aveycole.giantfm1");
 	AAudioStreamBuilder_setSampleRate(b, 32000);
 	AAudioStreamBuilder_setChannelCount(b, 2);
 	AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
@@ -72,10 +94,33 @@ static void audio_open(void) {
 	aaudio_result_t r = AAudioStreamBuilder_openStream(b, &s);
 	AAudioStreamBuilder_delete(b);
 	if (r != AAUDIO_OK) { LOG("audio: %s", AAudio_convertResultToText(r)); return; }
-	AAudioStream_setBufferSizeInFrames(s, AAudioStream_getFramesPerBurst(s) * 2);
+	AAudioStream_setBufferSizeInFrames(s, AAudioStream_getFramesPerBurst(s) * 3);
+	startGain=0;
+	atomic_store(&audioBlocks,0);atomic_store(&audioPeak,0);
 	if (AAudioStream_requestStart(s) != AAUDIO_OK) { AAudioStream_close(s); return; }
 	stream = s;
 	LOG("audio: %d Hz", AAudioStream_getSampleRate(s));
+}
+
+static void audio_service(bool active){
+	static double check,retry;
+	static int last;
+	struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);
+	double now=ts.tv_sec+ts.tv_nsec*1e-9;
+	int fault=atomic_exchange(&audioFault,0);
+	if(!active||fault){
+		if(fault) LOG("audio route: %s",AAudio_convertResultToText(fault));
+		audio_close();retry=0;
+		if(!active)return;
+	}
+	if(!stream && now>=retry){audio_open();retry=now+1;check=now+2;last=0;}
+	if(stream && now>=check){
+		int blocks=atomic_load(&audioBlocks);
+		int peak=atomic_exchange(&audioPeak,0);
+		if(peak || blocks==last) LOG("audio: %d callbacks, peak %d, xruns %d",blocks-last,peak,AAudioStream_getXRunCount(stream));
+		if(blocks==last)audio_close();
+		last=blocks;check=now+2;
+	}
 }
 
 // ---------------------------------------------------------------- OpenXR
@@ -139,6 +184,17 @@ static bool input_init(void) {
 	XrSessionActionSetsAttachInfo at = { XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
 	at.countActionSets = 1; at.actionSets = &aset;
 	CHK(xrAttachSessionActionSets(sess, &at));
+	if (handExt) {   // the hands themselves
+		PFN_xrCreateHandTrackerEXT create = NULL;
+		xrGetInstanceProcAddr(inst, "xrCreateHandTrackerEXT", (PFN_xrVoidFunction *)&create);
+		xrGetInstanceProcAddr(inst, "xrLocateHandJointsEXT", (PFN_xrVoidFunction *)&locateJoints);
+		for (int h = 0; h < 2 && create && locateJoints; h++) {
+			XrHandTrackerCreateInfoEXT ci = { XR_TYPE_HAND_TRACKER_CREATE_INFO_EXT };
+			ci.hand = h == 0 ? XR_HAND_LEFT_EXT : XR_HAND_RIGHT_EXT; ci.handJointSet = XR_HAND_JOINT_SET_DEFAULT_EXT;
+			if (XR_FAILED(create(sess, &ci, &handTracker[h]))) handTracker[h] = XR_NULL_HANDLE;
+		}
+		LOG("hand tracking: %s", handTracker[0] && handTracker[1] ? "on" : "not available");
+	}
 	return true;
 }
 
@@ -150,7 +206,7 @@ static bool xr_init(struct android_app *app) {
 		li.applicationVM = app->activity->vm; li.applicationContext = app->activity->clazz;
 		initLoader((const XrLoaderInitInfoBaseHeaderKHR *)&li);
 	}
-	const char *ext[3] = { XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME };
+	const char *ext[4] = { XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME, XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME };
 	uint32_t next = 2;
 	{   // the CPU's level asked for, where the runtime has it: the FM-1 emulator (hub firmwares) wants all it can get
 		uint32_t n = 0;
@@ -158,7 +214,10 @@ static bool xr_init(struct android_app *app) {
 		XrExtensionProperties *props = calloc(n ? n : 1, sizeof *props);
 		for (uint32_t i = 0; i < n; i++) props[i].type = XR_TYPE_EXTENSION_PROPERTIES;
 		if (n && XR_SUCCEEDED(xrEnumerateInstanceExtensionProperties(NULL, n, &n, props)))
-			for (uint32_t i = 0; i < n; i++) if (!strcmp(props[i].extensionName, XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME)) { ext[next++] = XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME; perfExt = true; }
+			for (uint32_t i = 0; i < n; i++) {
+				if (!strcmp(props[i].extensionName, XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME)) { ext[next++] = XR_EXT_PERFORMANCE_SETTINGS_EXTENSION_NAME; perfExt = true; }
+				if (!strcmp(props[i].extensionName, XR_EXT_HAND_TRACKING_EXTENSION_NAME)) { ext[next++] = XR_EXT_HAND_TRACKING_EXTENSION_NAME; handExt = true; }
+			}
 		free(props);
 	}
 	XrInstanceCreateInfoAndroidKHR ai = { XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR };
@@ -271,6 +330,45 @@ static void poll_xr_events(void) {
 static V3 xv(XrVector3f v) { return v3(v.x, v.y, v.z); }
 static Q4 xq(XrQuaternionf q) { return q4(q.x, q.y, q.z, q.w); }
 
+// a tracked hand as a controller: the palm for the grip; for the aim, a ray from the shoulder through the hand (a
+// hand with a mallet: the way the fist points); pinch (thumb and index) for the trigger, a fist for the grip
+static float ramp(float x, float a, float b) { float u = (x - a) / (b - a); return u < 0 ? 0 : u > 1 ? 1 : u; }
+static bool read_tracked(int h, XrTime t, V3 headP, Q4 headQ, HandIn *o) {
+	if (!handTracker[h] || !locateJoints) return false;
+	XrHandJointLocationEXT jl[XR_HAND_JOINT_COUNT_EXT];
+	XrHandJointLocationsEXT locs = { XR_TYPE_HAND_JOINT_LOCATIONS_EXT };
+	locs.jointCount = XR_HAND_JOINT_COUNT_EXT; locs.jointLocations = jl;
+	XrHandJointsLocateInfoEXT li = { XR_TYPE_HAND_JOINTS_LOCATE_INFO_EXT };
+	li.baseSpace = stage; li.time = t;
+	if (XR_FAILED(locateJoints(handTracker[h], &li, &locs)) || !locs.isActive) return false;
+	const XrSpaceLocationFlags need = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+	if ((jl[XR_HAND_JOINT_PALM_EXT].locationFlags & need) != need) return false;
+	o->tracked = true; o->valid = true;
+	for (int j = 0; j < XR_HAND_JOINT_COUNT_EXT && j < 26; j++) o->joint[j] = xv(jl[j].pose.position);
+	V3 palm = o->joint[XR_HAND_JOINT_PALM_EXT];
+	Q4 pq = xq(jl[XR_HAND_JOINT_PALM_EXT].pose.orientation);   // (-z toward the fingers, +y out of the back of the hand)
+	o->gripPos = palm; o->gripRot = pq;
+	V3 thumb = o->joint[XR_HAND_JOINT_THUMB_TIP_EXT], index = o->joint[XR_HAND_JOINT_INDEX_TIP_EXT];
+	o->trigger = 1 - ramp(vlen(vsub(thumb, index)), 0.015f, 0.040f);
+	float curl = 0;   // middle, ring and little fingertips to the palm
+	const int tips[3] = { XR_HAND_JOINT_MIDDLE_TIP_EXT, XR_HAND_JOINT_RING_TIP_EXT, XR_HAND_JOINT_LITTLE_TIP_EXT };
+	for (int k = 0; k < 3; k++) curl += 1 - ramp(vlen(vsub(o->joint[tips[k]], palm)), 0.045f, 0.085f);
+	o->squeeze = curl / 3;
+	if (!world_hand_empty(h)) {   // holding a mallet: it goes out of the fist the way the fingers point, tipped down a little
+		o->aimRot = qmul(pq, qaxis(v3(1, 0, 0), -0.35f));
+		o->aimPos = vadd(palm, qrot(pq, v3(0, 0, 0.02f)));
+	} else {   // pointing: from the shoulder (about) through the knuckles
+		float yaw = atan2f(-qrot(headQ, v3(0, 0, -1)).x, -qrot(headQ, v3(0, 0, -1)).z);
+		Q4 yq = qaxis(v3(0, 1, 0), yaw);
+		V3 shoulder = vadd(headP, qrot(yq, v3(h == 0 ? -0.17f : 0.17f, -0.20f, 0.05f)));
+		V3 knuckle = o->joint[XR_HAND_JOINT_INDEX_PROXIMAL_EXT];
+		V3 d = vnorm(vsub(knuckle, shoulder));
+		o->aimPos = knuckle;
+		o->aimRot = qmul(qaxis(v3(0, 1, 0), atan2f(-d.x, -d.z)), qaxis(v3(1, 0, 0), asinf(d.y < -1 ? -1 : d.y > 1 ? 1 : d.y)));
+	}
+	return true;
+}
+
 static void read_hands(XrTime t, HandIn out[2], V3 *headP, Q4 *headQ) {
 	memset(out, 0, sizeof(HandIn) * 2);
 	if (focused) {
@@ -299,6 +397,10 @@ static void read_hands(XrTime t, HandIn out[2], V3 *headP, Q4 *headQ) {
 		XrActionStateBoolean b = { XR_TYPE_ACTION_STATE_BOOLEAN };
 		gi.action = aLower; xrGetActionStateBoolean(sess, &gi, &b); out[h].btnLower = b.currentState;
 		gi.action = aUpper; xrGetActionStateBoolean(sess, &gi, &b); out[h].btnUpper = b.currentState;
+		// the hand itself, whenever the headset tracks it: it does only when the controllers are set down, and a controller
+		// lying on the floor still reports a pose (so the hand goes first, not the controller)
+		if (focused) { HandIn th; memset(&th, 0, sizeof th); if (read_tracked(h, t, *headP, *headQ, &th)) out[h] = th; }
+		{ static int was[2] = { -1, -1 }; int now = out[h].tracked ? 1 : 0; if (now != was[h]) { LOG("hand %d: %s", h, now ? "tracked hand" : "controller"); was[h] = now; } }
 	}
 }
 
@@ -401,7 +503,6 @@ void android_main(struct android_app *app) {
 		web_bind(app->activity->vm, app->activity->clazz);
 		hub_bind(app->activity->vm, app->activity->clazz);
 		world_init(dir);
-		audio_open();
 	}
 	while (!app->destroyRequested) {
 		int events; struct android_poll_source *src;
@@ -413,11 +514,12 @@ void android_main(struct android_app *app) {
 		}
 		if (app->destroyRequested || !inst) continue;
 		poll_xr_events();
+		audio_service(running && focused && resumed && !quit);
 		if (quit) { ANativeActivity_finish(app->activity); quit = false; }
 		if (running) frame();
 	}
 	world_pause();
-	if (stream) { AAudioStream_requestStop(stream); AAudioStream_close(stream); stream = NULL; }
+	audio_close();
 	if (sess) xrDestroySession(sess);
 	if (inst) xrDestroyInstance(inst);
 	(*app->activity->vm)->DetachCurrentThread(app->activity->vm);
