@@ -54,6 +54,8 @@ static void push(Ev e) {
 static std::atomic<float> loomMute(0), lvBed(0), lvLoom(0), lvSwarm(0), lvIn(0);
 
 // ------------------------------------------------------------- the bed
+static plaits::Voice kit[8];
+alignas(16) static char kitMem[8][16384];
 static plaits::Voice bedVoice[MI_BED_VOICES];
 static char bedMem[MI_BED_VOICES][16384];
 struct BedV { int key; float note, vel, env; bool gate, trig; unsigned age; int attackFrames; };
@@ -119,6 +121,10 @@ extern "C" void mi_init(void) {
 		stmlib::BufferAllocator a(bedMem[v], sizeof bedMem[v]);
 		bedVoice[v].Init(&a);
 		bedV[v] = BedV{ -1, 60, 0, 0, false, false, 0, 0 };
+	}
+	for(int i=0;i<8;i++){
+		stmlib::BufferAllocator allocator(kitMem[i],sizeof kitMem[i]);
+		kit[i].Init(&allocator);
 	}
 	loom.Init(loomReverb);
 	loom.set_polyphony(4);
@@ -239,11 +245,25 @@ static float peak(const float *x, int n, float was) {
 	return fmaxf(m, was * 0.97f);
 }
 
-extern "C" void mi_process(int16_t *io, int frames) {
+static std::atomic<unsigned> bypass{0};
+extern "C" void mi_route(int channel, int connected) {
+	if ((unsigned)channel >= 4) return;
+	if (connected) bypass.fetch_and(~(1u << channel));
+	else bypass.fetch_or(1u << channel);
+}
+static int16_t sample16(float x) {
+	return !isfinite(x) ? 0 : (int16_t)fminf(32767, fmaxf(-32768, x));
+}
+extern "C" void mi_process(int16_t *io, int frames) { mi_split(io, frames, nullptr); }
+extern "C" void mi_split(int16_t *io, int frames, float *dry) {
+	// All four sends ramp over 10 ms. Keep the Swarm's sidechain pre-fader.
+	static float send[4] = {1,1,1,1};
+	const unsigned mask = dry ? bypass.load() : 0;
+	if (dry) memset(dry,0,2*frames*sizeof(float));
 	if (!inited) return;
 	bedUpdates.receive(bedSet); loomUpdates.receive(loomSet); swarmUpdates.receive(swarmSet);
 	events();
-	static float mix[2 * 4096];
+	static float mix[2 * 4096], swarmSend[4096];
 	static float b48[2 * 24], b32[2 * 32];
 	if (frames > 4096) frames = 4096;
 	memset(mix, 0, sizeof(float) * 2 * frames);
@@ -264,18 +284,25 @@ extern "C" void mi_process(int16_t *io, int frames) {
 		memcpy(loomQ + loomQn * 2, b32, sizeof(float) * 2 * n); loomQn += n;
 	}
 	int nb = bedQn < frames ? bedQn : frames, nl = loomQn < frames ? loomQn : frames;
-	for (int i = 0; i < nb * 2; i++) mix[i] += bedQ[i];
-	for (int i = 0; i < nl * 2; i++) mix[i] += loomQ[i];
+	for (int i=0;i<frames;i++) {
+		for(int k=0;k<4;k++){
+			float target=(mask & (1u<<k)) ? 0.f : 1.f;
+			send[k]+=fminf(1.f/320,fmaxf(-1.f/320,target-send[k]));
+		}
+		swarmSend[i]=send[2];
+		for(int c=0;c<2;c++){
+			int j=2*i+c;
+			float bed=i<nb?bedQ[j]*32767:0, loom=i<nl?loomQ[j]*32767:0;
+			mix[j]=io[j]+bed+loom;
+			float wet=io[j]*send[3]+bed*send[0]+loom*send[1];
+			if(dry) dry[j]=mix[j]-wet;
+			io[j]=sample16(wet);
+		}
+	}
 	pb = peak(bedQ, nb * 2, lvBed.load()); pl = peak(loomQ, nl * 2, lvLoom.load());
 	memmove(bedQ, bedQ + nb * 2, sizeof(float) * 2 * (bedQn - nb)); bedQn -= nb;
 	memmove(loomQ, loomQ + nl * 2, sizeof(float) * 2 * (loomQn - nl)); loomQn -= nl;
 	lvBed.store(pb); lvLoom.store(pl);
-	// the room so far, the bed and the Loom in it
-	for (int i = 0; i < frames * 2; i++) {
-		float v = io[i] + mix[i] * 32767;
-		io[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
-	}
-	// the Swarm: all of it in; its grains (and whatever it lets through dry) out
 	SwarmSet s = swarmSet;
 	clouds::Parameters *P = swarm.mutable_parameters();
 	P->position = s.position; P->size = s.size; P->pitch = s.pitch; P->density = s.density; P->texture = s.texture;
@@ -285,11 +312,14 @@ extern "C" void mi_process(int16_t *io, int frames) {
 	static clouds::ShortFrame in[32], out[32];
 	for (int i = 0; i < frames; i += 32) {
 		int n = frames - i < 32 ? frames - i : 32;
-		for (int j = 0; j < n; j++) { in[j].l = io[(i + j) * 2]; in[j].r = io[(i + j) * 2 + 1]; pin = fmaxf(pin, fabsf(in[j].l) / 32768.0f); }
+		for (int j = 0; j < n; j++) { in[j].l = sample16(mix[(i + j) * 2]); in[j].r = sample16(mix[(i + j) * 2 + 1]); pin = fmaxf(pin, fabsf(in[j].l) / 32768.0f); }
 		for (int j = n; j < 32; j++) in[j].l = in[j].r = 0;
 		swarm.Process(in, out, 32);
 		for (int j = 0; j < n; j++) {
-			float l = io[(i + j) * 2] + out[j].l * s.wet, r = io[(i + j) * 2 + 1] + out[j].r * s.wet;
+			float sendLevel=swarmSend[i+j], left=out[j].l*s.wet, right=out[j].r*s.wet;
+			int idx=2*(i+j);
+			if(dry){dry[idx]+=left*(1-sendLevel);dry[idx+1]+=right*(1-sendLevel);}
+			float l=io[idx]+left*sendLevel, r=io[idx+1]+right*sendLevel;
 			psw = fmaxf(psw, fabsf(out[j].l) / 32768.0f * s.wet);
 			io[(i + j) * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
 			io[(i + j) * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
@@ -297,4 +327,50 @@ extern "C" void mi_process(int16_t *io, int frames) {
 	}
 	swarm.Prepare();
 	lvIn.store(pin); lvSwarm.store(psw);
+}
+
+// Dedicated voices keep the sequencer independent of Meridian's voice allocator.
+struct DrumVoice {
+	plaits::Patch patch;
+	float gain,env,fall;
+	bool hit;
+	int blocks;
+};
+static DrumVoice drum[8];
+static Down kitDown={{},{},1.0};
+extern "C" void mi_drum_hit(int track,int machine,const unsigned char *p,float velocity){
+	static const int engine[]={21,22,23,23,10,20,10,14};
+	static const int notes[]={36,49,69,65,43,68,55,48};
+	DrumVoice &v=drum[track];
+	v.patch={};
+	v.patch.engine=engine[machine];
+	v.patch.note=notes[machine]+(p[0]-64)*.375f;
+	v.patch.decay=p[1]/127.f; v.patch.harmonics=p[2]/127.f;
+	v.patch.timbre=p[3]/127.f; v.patch.morph=machine<4?v.patch.decay:.45f;
+	v.patch.lpg_colour=.55f;
+	v.gain=.30f*velocity*p[4]/127.f;
+	v.fall=expf(-.0005f/(.022f+.56f*v.patch.decay*v.patch.decay));
+	v.hit=true;v.env=1;v.blocks=0;
+	if(track==2)drum[3].fall=.85f;
+}
+extern "C" void mi_drum_block(float *stereo){
+	float raw[48]={}; plaits::Voice::Frame fr[24];
+	if(inited)for(int k=0;k<8;k++){
+		DrumVoice &v=drum[k];
+		if(v.env<.0006f)continue;
+		plaits::Modulations mod={};
+		mod.trigger_patched=true; mod.trigger=v.hit?1:0;
+		kit[k].Render(v.patch,mod,fr,24);
+		v.hit=false;
+		float amp=v.gain*v.env*fminf(1.f,++v.blocks*.45f);
+		float pan=(k%3-1)*.12f;
+		for(int j=0;j<24;j++){
+			float a=amp*fr[j].out/32768.f;
+			raw[j*2]+=a*(1-pan);raw[j*2+1]+=a*(1+pan);
+		}
+		v.env*=v.fall;
+	}
+	int count;
+	down_run(&kitDown,raw,24,stereo,&count);
+	for(int j=0;j<32;j++)stereo[j]*=32768.f;
 }

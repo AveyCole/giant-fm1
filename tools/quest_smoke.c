@@ -180,9 +180,62 @@ static void tube_checks(void){
 	printf("Room %d swept cartridge and seal clearance %.1f mm\n",room_get_env(),1000*worst);
 	assert(worst>.010f);
 }
+static void pulse_checks(void){
+ Haptic hp={0};int16_t io[512];float dry[512];int peak=0;
+ V3 step=pulse_world(pulse_key(3)),dial=pulse_world(pulse_key(24));
+ pulse_grip(0,true,true,step,&hp);pulse_grip(1,true,true,dial,&hp);
+ pulse_grip(1,true,false,pulse_world(vadd(pulse_key(24),v3(.05f,0,0))),&hp);
+ pulse_grip(1,false,false,dial,&hp);pulse_grip(0,false,false,step,&hp);
+ Lane *l=rack.beat[0].lane;
+ assert(l->step[3].mask==1&&l->step[3].p[0]>64&&l->step[3].vel&&l->p[0]==64);
+ pulse_grip(0,true,true,step,&hp);pulse_action(1,P_CLEAR,&hp);pulse_grip(0,false,false,step,&hp);
+ assert(!l->step[3].mask&&l->step[3].vel);
+ l->step[3].vel=0;
+ rack.run=true;rack.chain=true;edited=true;publish_beat();
+ for(int i=0;i<256;i++){
+  memset(io,0,sizeof io);memset(dry,0,sizeof dry);
+  pulse_audio(io,dry,256);
+  for(int j=0;j<512;j++)if(abs(io[j])>peak)peak=abs(io[j]);
+ }
+ printf("Pulse locked step, clear, pattern chain, peak %d head %d\n",peak,atomic_load(&playhead));
+ assert(peak>500&&atomic_load(&playhead)==64);
+ rack.run=false;rack.chain=false;rack.dry=true;edited=true;publish_beat();
+ for(int k=0;k<8;k++){
+  pulse_pad(k,116);float max=0;
+  for(int j=0;j<100;j++){
+   memset(io,0,sizeof io);memset(dry,0,sizeof dry);pulse_audio(io,dry,256);
+   for(int a=0;a<512;a++){max=fmaxf(max,fabsf(dry[a]));if(j>2)assert(!io[a]);}
+  }
+  assert(max>100);
+ }
+ rack.dry=false;edited=true;publish_beat();puts("Pulse pads and independent FX bypass passed");
+}
 static void equipment_checks(void){
+	for(int k=0;k<5;k++)for(int mode=0;mode<2;mode++){
+		V3 plug=patch_tip(k);
+		reach(plug,0,mode);reach(plug,1,mode);reach(plug,1,mode);
+		assert(direct[k]==!mode && standMove.hand<0);
+		reach(plug,0,mode);
+	}
+	puts("All five patch connections and release passed");
 	memset(hands,0,sizeof hands);tick();
 	V3 start=IN.pos[IN_SWARM];
+	for(int k=0;k<MOVE_COUNT;k++){
+		if(k==IN_SWARM)continue;
+		V3 orig=stand_pos(k),offset=v3(0,0,0);
+		for(int axis=0;axis<4;axis++){
+			offset=qrot(stand_rot(k),v3(axis<2?(axis?-.24f:.24f):0,0,axis>=2?(axis==2?.24f:-.24f):0));
+			if(stand_fits(k,vadd(orig,offset)))break;
+		}
+		assert(stand_fits(k,vadd(orig,offset)));
+		V3 grip=k==0?v3(.33f,.724f,.223f):k==1?v3(.56f,.69f,0):k==IN_DRUM?v3(.35f,.786f,.30f):v3(.35f,.365f,.185f);
+		V3 pt=vadd(orig,qrot(stand_rot(k),grip));
+		reach(pt,0,1);reach(pt,1,1);assert(standMove.hand==0&&standMove.kind==k);
+		for(int j=0;j<14;j++)reach(vadd(pt,offset),1,1);
+		reach(vadd(pt,offset),0,1);assert(vlen(vsub(stand_pos(k),vadd(orig,offset)))<.01f);
+		stand_set(k,orig);standMove.custom[0][k]=false;
+	}
+	puts("Meridian, Loom and pedalboard relocation passed");
 	for(int mode=0;mode<2;mode++){
 		V3 base=IN.pos[IN_SWARM],at=vadd(base,v3(.13f,mode?.84f:.05f,0));
 		reach(at,0,mode);reach(at,1,mode);
@@ -213,6 +266,13 @@ static void equipment_checks(void){
 	PB.prevTip[0]=loop_at(vadd(pt,v3(0,0,.1f)));
 	loop_touch(0,loop_at(pt),buzzes);
 	agent_process(mix,256);agent_view(0,&v);assert(v.state==AL_RECORDING);
+	for(int i=0;i<60;i++)agent_process(mix,256);
+	agent_cmd(0,AL_REC);agent_process(mix,256);
+	V3 handle=loop_at(v3((217-512)/1100.f,86/1100.f,.012f));
+	reach(handle,0,1);reach(handle,1,1);assert(edit.hand==0);
+	handle=vadd(handle,qrot(loop_rot(),v3(.15f,0,0)));
+	reach(handle,1,1);reach(handle,0,1);agent_process(mix,256);agent_view(0,&v);
+	assert(v.start>3000&&v.start<5000&&v.end==v.frames);
 	agent_cmd(0,AL_CLEAR);agent_process(mix,256);
 	W.panelOpen=true;
 	for(int j=0;j<25;j++)tick();
@@ -281,6 +341,19 @@ int main(){
  glViewport(0,0,800,500);gfx_set_encode(1);world_init("/data/local/tmp/gfm_scene");
 
  tick();
+	mi_route(3,0);
+	int16_t check[256];float dry[256];
+	int prev=8000;
+	for(int i=0;i<4;i++){
+		for(int j=0;j<256;j++)check[j]=8000;
+		mi_split(check,128,dry);
+		for(int j=0;j<256;j+=2){
+			assert(abs(check[j]-prev)<30 && fabsf(dry[j]+check[j]-8000)<2);
+			prev=check[j];
+		}
+	}
+	assert(prev==0);mi_route(3,1);
+	puts("FX send fade and dry sum passed");
  for(int i=0;i<2;i++){
 	V3 knob=world_target(TGT_ENCODER,0);
 	reach(knob,0,i);reach(knob,1,i);assert(buzzes[0].amp>0);
@@ -304,6 +377,7 @@ int main(){
  equipment_checks();
  interactions();
  stress();
+ pulse_checks();
  for(int e=0;e<6;e++){
 	room_set_env(e);tick();tube_checks();
 	for(int j=0;j<64;j++){

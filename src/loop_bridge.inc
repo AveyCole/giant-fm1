@@ -11,6 +11,43 @@ static V3 loop_center(void){return vadd(PB.pos,qrot(PB.yq,v3(-.04f,.985f,-.188f)
 static Q4 loop_rot(void){return qmul(PB.yq,qaxis(v3(1,0,0),-.49f));}
 static V3 loop_at(V3 l){return vadd(loop_center(),qrot(loop_rot(),l));}
 static V3 loop_local(V3 p){return qrot(qconj(loop_rot()),vsub(p,loop_center()));}
+static struct {int hand,bank,edge,start,end,frames;bool held[2],ray;} edit={.hand=-1};
+static bool trim_input(int h){
+	const HandIn *H=W.hands+h;
+	bool down=H->valid&&(H->trigger>.48f||H->squeeze>.50f);
+	bool fresh=down&&!edit.held[h];edit.held[h]=down;
+	if(edit.hand>=0&&edit.hand!=h)return false;
+	if(!down){
+		if(edit.hand!=h)return false;
+		if(H->valid)agent_trim(edit.bank,edit.start,edit.end);
+		edit.hand=-1;bridge.refresh=0;return true;
+	}
+	if(!fresh&&edit.hand!=h)return false;
+	V3 l=loop_local(finger(H));
+	bool ray=edit.hand>=0?edit.ray:fabsf(l.z)>.094f;
+	if(ray){
+		V3 o=loop_local(H->aimPos),d=qrot(qconj(loop_rot()),qrot(H->aimRot,v3(0,0,-1)));
+		if(d.z>-.07f||o.z<0||-o.z/d.z>LASER_MAX)return edit.hand==h;
+		l=vadd(o,vmul(d,-o.z/d.z));
+	}
+	float x=512+l.x*1100,y=208-l.y*1100;
+	if(edit.hand<0){
+		int i=y>246;
+		if(fabsf(y-122-168*i)>41||x<192||x>883)return false;
+		LoopView v;agent_view(i,&v);
+		if(!v.layers||!v.frames||(v.state!=AL_PLAYING&&v.state!=AL_STOPPED))return false;
+		float a=fabsf(x-217-640.f*v.start/v.frames),b=fabsf(x-217-640.f*v.end/v.frames);
+		if(fminf(a,b)>42)return false;
+		edit.hand=h;edit.bank=i;edit.edge=b<a;edit.frames=v.frames;
+		edit.start=v.start;edit.end=v.end;edit.ray=ray;
+		hand_keys_up(h);
+	}
+	int frame=lroundf(clampf((x-217)/640,0,1)*edit.frames);
+	if(edit.edge)edit.end=(int)clampf(frame,edit.start+AL_RATE/20,edit.frames);
+	else edit.start=(int)clampf(frame,0,edit.end-AL_RATE/20);
+	bridge.refresh=0;
+	return true;
+}
 static int loop_pick(V3 p){
     float x=512+p.x*1100,y=208-p.y*1100;
     if(x<12||x>=1012||y<8||y>=408)return -1;
@@ -101,7 +138,21 @@ static void loop_face(float dt){
             if(h)cv_rect(&c,217+5*j,y+40-h,4,2*h,rgb(tint));
         }
         if(b->frames>0)cv_rect(&c,217+640*b->pos/b->frames,y+4,3,74,rgb(rec?0xff7654:0xfaf3d7));
-        snprintf(msg,sizeof msg,"%5.2fs",b->frames/(double)AL_RATE);
+        bool editing=edit.hand>=0&&edit.bank==i;
+        int start=editing?edit.start:b->start,end=editing?edit.end:b->end;
+        if(b->layers&&b->frames){
+            int a=217+640*start/b->frames,z=217+640*end/b->frames;
+            cv_rect(&c,217,y, a-217,82,rgba(0x030508,193));
+            cv_rect(&c,z,y,857-z,82,rgba(0x030508,193));
+            for(int j=0;j<2;j++){
+                int xx=j?z:a,yy=y+(j?43:2);
+                uint32_t color=rgb(editing&&edit.edge==j?0xffffff:tint);
+                cv_rect(&c,xx-2,y,4,82,color);
+                cv_rect(&c,xx-17,yy,34,37,color);
+                cv_text(&c,j?"E":"S",xx,yy+3,2,rgb(0x151b1c),1);
+            }
+        }
+        snprintf(msg,sizeof msg,"%5.2fs",(end-start)/(double)AL_RATE);
         cv_text(&c,msg,993,y+10,2,rgb(0xe4e9e4),2);
         snprintf(msg,sizeof msg,"%d%%",10*b->level);cv_text(&c,msg,993,y+44,2,rgb(tint),2);
         char bars[12]="FREE";

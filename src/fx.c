@@ -28,11 +28,15 @@ static inline float expmap(float v, float lo, float hi) { return lo * powf(hi / 
 // ---- a delay line: write one sample a time, read back a fractional number of samples
 typedef struct { float *b; int n, w; } Line;
 static float lineRead(const Line *l, float d) {   // d samples ago (1 .. n-2)
-	float p = (float)l->w - d;
-	while (p < 0) p += l->n;
-	int i = (int)p; float a = p - i;
-	int j = i + 1 >= l->n ? 0 : i + 1;
-	return l->b[i] + (l->b[j] - l->b[i]) * a;
+	// Wrap integer indices only. A fractional position just below zero
+	// can round up to exactly n when adding the buffer length as a float.
+	uint32_t bits;memcpy(&bits,&d,sizeof bits);
+	if((bits&0x7f800000u)==0x7f800000u)return 0;
+	d=clampf_(d,1.f,l->n-2.f);
+	int whole=(int)d, i=l->w-whole;
+	if(i<0)i+=l->n;
+	int j=i?i-1:l->n-1;
+	return l->b[i]+(d-whole)*(l->b[j]-l->b[i]);
 }
 static inline void lineWrite(Line *l, float v) { l->b[l->w] = v; if (++l->w >= l->n) l->w = 0; }
 
@@ -94,7 +98,7 @@ static void phaser(float *L, float *R, int n, const float *k) {
 static float dlB[2][DL_N]; static Line dlL[2] = { { dlB[0], DL_N, 0 }, { dlB[1], DL_N, 0 } };
 static float dlTime = 0.4f, dlLp[2];
 static void delay(float *L, float *R, int n, const float *k, float on) {
-	float target = expmap(k[0], 0.03f, 1.5f) * SR, fb = k[1] * 1.02f, mix = k[2];
+	float target = expmap(k[0], 0.03f, 1.5f) * SR, fb = k[1] * .95f, mix = k[2];
 	float dry = mix < 0.5f ? 1 : 2 * (1 - mix), wet = fminf(1, 2 * mix);
 	for (int i = 0; i < n; i++) {
 		dlTime += (target - dlTime) * 0.0004f;
@@ -113,7 +117,7 @@ static void delay(float *L, float *R, int n, const float *k, float on) {
 static float tpB[TP_N]; static Line tpL = { tpB, TP_N, 0 };
 static float tpTime = 0.3f, tpLp, tpHp, tpHpX, tpW, tpF;
 static void tape(float *L, float *R, int n, const float *k, float on) {
-	float target = expmap(k[0], 0.06f, 0.8f) * SR, fb = k[1] * 1.08f, wob = k[2], mix = k[3];
+	float target = expmap(k[0], 0.06f, 0.8f) * SR, fb = k[1] * .95f, wob = k[2], mix = k[3];
 	float dry = mix < 0.5f ? 1 : 2 * (1 - mix), wet = fminf(1, 2 * mix) * 0.9f;
 	float a = 1 - expf(-6.2831853f * 3200 / SR), hp = 1 - 6.2831853f * 140 / SR;
 	for (int i = 0; i < n; i++) {
@@ -131,57 +135,51 @@ static void tape(float *L, float *R, int n, const float *k, float on) {
 	}
 }
 
-// ---- NEBULA: a huge, slowly moving reverb. Four diffusers, then eight delay lines feeding each other (a Householder
-// mix: no energy lost but what DECAY takes), each line darkened and its length gently swept (MOD)
-#define NB_LINES 8
-#define NB_N 16384
-static float nbB[NB_LINES][NB_N]; static Line nbL[NB_LINES];
-static float nbApB[4][2048]; static Line nbAp[4];
-static float nbLp[NB_LINES], nbLen[NB_LINES], nbPh[NB_LINES];
-static const float NB_MS[NB_LINES] = { 37.1f, 43.7f, 53.3f, 61.9f, 71.1f, 79.7f, 89.3f, 97.9f };
-static const float NB_RATE[NB_LINES] = { 0.11f, 0.17f, 0.23f, 0.29f, 0.37f, 0.43f, 0.53f, 0.61f };
-static const int NB_AP[4] = { 142, 107, 379, 277 };
-static void nebula(float *L, float *R, int n, const float *k, float on) {
-	float mix = k[0], size = 0.35f + k[2] * k[2] * 2.4f, modD = k[3] * k[3] * 48;
-	float t60 = k[1] >= 0.985f ? 1e9f : expmap(k[1] / 0.985f, 0.6f, 70.0f);   // (all the way up: it holds forever)
-	float dry = mix < 0.5f ? 1 : 2 * (1 - mix), wet = fminf(1, 2 * mix);
-	float damp = 1 - expf(-6.2831853f * expmap(1 - k[1], 4500, 11000) / SR);
-	float g[NB_LINES];
-	for (int j = 0; j < NB_LINES; j++) g[j] = t60 > 1e8f ? 1.0f : powf(10, -3 * (NB_MS[j] * 0.001f * size) / t60);
-	for (int i = 0; i < n; i++) {
-		float x = 0.5f * (L[i] + R[i]) * on * 0.6f;
-		for (int a = 0; a < 4; a++) {   // diffusion: the attack smeared into a wash
-			float d = lineRead(&nbAp[a], (float)NB_AP[a]);
-			float v = x + 0.65f * d;
-			lineWrite(&nbAp[a], v + DENORM);
-			x = d - 0.65f * v;
+// NEBULA: parallel damped combs and two fixed diffusers per channel.
+// Size crossfades early reflections at the input. Modulation affects
+// stereo width only. No moving delays or cross-coupling in feedback.
+enum { ROOM_MASK=4095 };
+static struct {
+	float comb[8][4096],lp[8],ap[4][512],early[4096],phase;
+	unsigned write;
+} roomFx;
+
+static void nebula(float *L,float *R,int n,const float *k,float on){
+	static const unsigned length[8]={1151,1277,1531,1613,1907,2017,2281,2473};
+	static const unsigned diffuser[4]={167,223,347,419};
+	float mix=k[0]*on, size=k[2], feedback=.34f+.565f*k[1];
+	if(on<.0001f)mix=0;
+	for(int i=0;i<n;i++){
+		unsigned w=roomFx.write++;
+		float in=.5f*(L[i]+R[i])*on;
+		roomFx.early[w&ROOM_MASK]=in;
+		float source=.48f*in+.31f*((1-size)*roomFx.early[(w-293)&ROOM_MASK]
+			+size*roomFx.early[(w-1597)&ROOM_MASK]);
+		float wet[2]={0};
+		for(int j=0;j<8;j++){
+			float tap=roomFx.comb[j][(w-length[j])&ROOM_MASK];
+			roomFx.lp[j]+=.46f*(tap-roomFx.lp[j]);
+			roomFx.comb[j][w&ROOM_MASK]=soft(source+feedback*roomFx.lp[j]);
+			wet[j&1]+=.25f*tap;
 		}
-		float y[NB_LINES], s = 0;
-		for (int j = 0; j < NB_LINES; j++) {
-			float target = NB_MS[j] * 0.001f * size * SR;
-			nbLen[j] += (target - nbLen[j]) * 0.00005f;
-			nbPh[j] += NB_RATE[j] / SR; if (nbPh[j] >= 1) nbPh[j] -= 1;
-			float v = lineRead(&nbL[j], nbLen[j] + modD * (1 + sinf(6.2831853f * nbPh[j])) + 2);
-			nbLp[j] += (v - nbLp[j]) * damp;
-			y[j] = nbLp[j] * g[j];
-			s += y[j];
+		for(int j=0;j<4;j++){
+			float tap=roomFx.ap[j][(w-diffuser[j])&511];
+			float v=wet[j&1]+.52f*tap;
+			roomFx.ap[j][w&511]=v;
+			wet[j&1]=tap-.52f*v;
 		}
-		s *= 2.0f / NB_LINES;
-		float oL = 0, oR = 0;
-		for (int j = 0; j < NB_LINES; j++) {
-			lineWrite(&nbL[j], y[j] - s + x + DENORM);
-			oL += (j & 1) ? -y[j] : y[j];
-			oR += (j & 2) ? -y[j] : y[j];
-		}
-		float d = 1 + (dry - 1) * on;
-		L[i] = L[i] * d + oL * 0.32f * wet; R[i] = R[i] * d + oR * 0.32f * wet;
+		roomFx.phase+=.17f/SR;
+		if(roomFx.phase>=1)roomFx.phase-=1;
+		float side=.12f*k[3]*sinf(6.2831853f*roomFx.phase)*(wet[0]-wet[1]);
+		float dry=1.f-mix*mix;
+		L[i]=L[i]*dry+mix*soft(wet[0]+side);
+		R[i]=R[i]*dry+mix*soft(wet[1]-side);
 	}
 }
 
 void fx_init(int rate) {
 	SR = (float)rate;
-	for (int j = 0; j < NB_LINES; j++) { nbL[j] = (Line){ nbB[j], NB_N, 0 }; nbLen[j] = NB_MS[j] * 0.001f * SR; nbPh[j] = j * 0.13f; }
-	for (int a = 0; a < 4; a++) nbAp[a] = (Line){ nbApB[a], 2048, 0 };
+	memset(&roomFx,0,sizeof roomFx);
 	for (int p = 0; p < FX_PEDALS; p++) for (int k = 0; k < FX_KNOBS; k++) knobT[p][k] = knob[p][k] = FX_INFO[p].def[k];
 	dlTime = expmap(FX_INFO[FX_DELAY].def[0], 0.03f, 1.5f) * SR;
 	tpTime = expmap(FX_INFO[FX_TAPE].def[0], 0.06f, 0.8f) * SR;

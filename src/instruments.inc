@@ -4,7 +4,7 @@
 //   THE SWARM a cloud that listens to the room: reach in and its grains follow your hand; a fist holds it (Clouds)
 #include "mi.h"
 
-enum { IN_BED, IN_LOOM, IN_SWARM, IN_N };
+enum { IN_BED, IN_LOOM, IN_SWARM, IN_DRUM, IN_N };
 static struct {
 	V3 pos[IN_N]; Q4 q[IN_N]; float yaw[IN_N];
 	// the bed
@@ -53,7 +53,7 @@ static void in_send(void) {
 	mi_loom_params(model, IN.fader[0], IN.fader[2], IN.fader[1], 4);
 }
 static void in_init(void) {
-	mi_init();
+	mi_init();pulse_init();
 	IN.engine = 8; IN.octave = 0;
 	float k0[5] = { 0.5f, 0.5f, 0.5f, 0.55f, 0.5f };
 	memcpy(IN.knob, k0, sizeof k0);
@@ -75,7 +75,7 @@ static void rect_of(V3 p, Q4 q, float x0, float x1, float z0, float z1, float r[
 }
 static bool rect_hit(const float a[4], const float b[4]) { return a[1] > b[0] && a[0] < b[1] && a[3] > b[2] && a[2] < b[3]; }
 static const float IN_FOOT[IN_N][4] = {   // x0 x1 z0 z1 (with room to stand at it, toward +z)
-	{ -0.58f, 0.58f, -0.32f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f } };
+	{ -0.58f, 0.58f, -0.32f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f }, {-.61f,.61f,-.35f,.88f} };
 static int in_hits(int k, V3 p, float yaw, V3 stand, int stop, const bool *placed) {
 	Q4 q = qaxis(v3(0, 1, 0), yaw);
 	float me[4], o[4];
@@ -95,45 +95,76 @@ static int in_hits(int k, V3 p, float yaw, V3 stand, int stop, const bool *place
 	if (n < stop) n += sight_hits(stand, vadd(p, qrot(q, v3(0, 1.0f, 0.2f))), stop);
 	return n;
 }
+enum { MOVE_BOARD=IN_N, MOVE_COUNT };
 static struct {
-	int hand;
-	V3 offset,home,last,saved[6]; bool valid,custom[6];
+	int hand,kind;
+	V3 offset,home,last,saved[ENV_COUNT][MOVE_COUNT];
+	bool valid,custom[ENV_COUNT][MOVE_COUNT];
 } standMove={.hand=-1};
-
-static bool stand_near(V3 point){
+static V3 stand_pos(int k){return k==MOVE_BOARD?PB.pos:IN.pos[k];}
+static Q4 stand_rot(int k){return k==MOVE_BOARD?PB.yq:IN.q[k];}
+static void stand_set(int k,V3 p){
+	if(k!=MOVE_BOARD){IN.pos[k]=p;return;}
+	PB.pos=p;pb_frame();
+	for(int j=0;j<FX_PEDALS;j++)if(PB.ped[j].carry<0){
+		pb_slot_pose(PB.ped[j].slot,&PB.ped[j].p,&PB.ped[j].q);
+		PB.ped[j].t=1;
+	}
+}
+static void pulse_reset(void);
+static int stand_target(V3 point){
+	V3 drum=in_l(IN_DRUM,point);
+	if(fabsf(fabsf(drum.x)-.35f)<.119f&&fabsf(drum.y-.786f)<.05f&&fabsf(drum.z-.30f)<.064f)return IN_DRUM;
 	V3 l=in_l(IN_SWARM,point);
 	float r=hypotf(l.x,l.z);
-	return (l.y>-.07f&&l.y<.135f&&r<.29f) ||
-	       (l.y>=.135f&&l.y<.805f&&r<.105f) ||
-	       (fabsf(l.y-.835f)<.073f&&r<.26f);
+	if((l.y>-.07f&&l.y<.135f&&r<.29f)||(l.y>=.135f&&l.y<.805f&&r<.105f)||
+	   (fabsf(l.y-.835f)<.073f&&r<.26f))return IN_SWARM;
+	l=in_l(IN_BED,point);
+	if((fabsf(l.x)<.52f&&fabsf(l.z-.223f)<.062f&&fabsf(l.y-.724f)<.052f)||
+	   (fabsf(fabsf(l.x)-.48f)<.065f&&l.y>0&&l.y<.76f&&(fabsf(l.z-.16f)<.07f||fabsf(l.z+.26f)<.07f)))return IN_BED;
+	l=in_l(IN_LOOM,point);
+	if(fabsf(fabsf(l.x)-LOOM_POST)<.069f&&l.y>0&&l.y<1.76f&&fabsf(l.z)<(l.y<.1f?.25f:.082f))return IN_LOOM;
+	l=qrot(qconj(PB.yq),vsub(point,PB.pos));
+	if(!pb_carrying(0)&&!pb_carrying(1)&&
+	   ((fabsf(l.x)<PB_W*.5f&&fabsf(l.z-.18f)<.069f&&l.y>.03f&&l.y<.424f)||
+	   (fabsf(fabsf(l.x+.04f)-.415f)<.052f&&fabsf(l.z+.15f)<.067f&&l.y>.56f&&l.y<.80f)))return MOVE_BOARD;
+	return -1;
 }
-static bool stand_fits(V3 p){
-	if(room_box_hits(vadd(p,v3(0,.89f,0)),qident(),v3(.37f,.88f,.37f),1))return false;
-	V3 d=vsub(p,DEV);
-	if(fabsf(d.x)<BODY_W/2+.34f && fabsf(d.z)<BODY_D/2+.34f)return false;
-	d=qrot(qconj(pcRot),vsub(p,pcPos));
-	if(fabsf(d.x)<.89f&&fabsf(d.z)<.72f)return false;
-	d=qrot(qconj(PB.yq),vsub(p,PB.pos));
-	if(fabsf(d.x)<PB_W/2+.9f&&d.z>-.68f&&d.z<.50f)return false;
-	d=qrot(qconj(shelfRot),vsub(p,shelfPos));
-	if(fabsf(d.x)<HUB_HW*shelfScale+.34f&&fabsf(d.z)<.47f)return false;
-	for(int k=IN_BED;k<=IN_LOOM;k++){
-		d=in_l(k,p);
-		if(fabsf(d.x)<.97f&&fabsf(d.z)<.58f)return false;
+static V3 footprint(int k){
+	if(k==MOVE_BOARD)return v3(PB_W/2+.59f,.66f,.34f);
+	if(k==IN_DRUM)return v3(.597f,.55f,.345f);
+	if(k==IN_BED)return v3(.54f,.51f,.31f);
+	if(k==IN_LOOM)return v3(.62f,.91f,.25f);
+	return v3(.38f,.86f,.38f);
+}
+static bool stand_fits(int k,V3 p){
+	V3 size=footprint(k);Q4 q=stand_rot(k);
+	if(room_box_hits(vadd(p,v3(0,size.y,0)),q,size,1))return false;
+	float me[4],o[4];
+	rect_of(p,q,-size.x,size.x,-size.z,size.z,me);
+	rect_of(DEV,qident(),-BODY_W/2-.06f,BODY_W/2+.06f,-BODY_D/2-.06f,BODY_D/2+.06f,o);
+	if(rect_hit(me,o))return false;
+	rect_of(pcPos,pcRot,-.62f,.62f,-.46f,.48f,o);if(rect_hit(me,o))return false;
+	rect_of(shelfPos,shelfRot,-HUB_HW*shelfScale,HUB_HW*shelfScale,-.35f,.17f,o);if(rect_hit(me,o))return false;
+	rect_of(BOWL,qident(),-.19f,.19f,-.19f,.19f,o);if(rect_hit(me,o))return false;
+	for(int j=0;j<MOVE_COUNT;j++)if(j!=k){
+		V3 s=footprint(j);
+		rect_of(stand_pos(j),stand_rot(j),-s.x,s.x,-s.z,s.z,o);
+		if(rect_hit(me,o))return false;
 	}
 	return true;
 }
 static void in_place(void) {
-	standMove.hand=-1;
+	pulse_reset();standMove.hand=-1; patchHand[0]=patchHand[1]=-1;
 	for(int h=0;h<2;h++) IN.hover[h]=IN.nearThread[h]=IN.grabT[h]=IN.grab[h]=-1;
 	memset(IN.headPrevOk,0,sizeof IN.headPrevOk);
 	memset(IN.bedTouch,-1,sizeof IN.bedTouch); memset(IN.bedGap,0,sizeof IN.bedGap);
 	memset(IN.ballSeen,0,sizeof IN.ballSeen);
 	for(int i=0;i<25;i++) if(IN.keyDown[i]) {mi_bed_off(i);IN.keyDown[i]=0;}
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
-	static const float HOME[IN_N][2] = { { -2.4f, 1.72f }, { 2.24f, 2.20f }, { 0.0f, 2.70f } };
+	static const float HOME[IN_N][2] = { { -2.4f, 1.72f }, { 2.24f, 2.20f }, { 0.0f, 2.70f }, { -1.34f,3.04f } };
 	static const float TURN[5] = { 0, 0.45f, -0.45f, 0.9f, -0.9f };
-	static const int ORDER[IN_N] = { IN_LOOM, IN_BED, IN_SWARM };
+	static const int ORDER[IN_N] = { IN_LOOM, IN_BED, IN_SWARM, IN_DRUM };
 	bool done[IN_N] = { false };
 	for (int oi = 0; oi < IN_N; oi++) {
 		int k = ORDER[oi];
@@ -158,11 +189,12 @@ static void in_place(void) {
 			float yaw=k==IN_LOOM?-(float)M_PI/2:-(float)M_PI;
 			if(in_hits(k,stable,yaw,stand,1,done)==0){bp=stable;by=yaw;bestHits=0;}
 		}
-		if(k==IN_SWARM && standMove.custom[room_get_env()] && stand_fits(standMove.saved[room_get_env()])){
-			bp=standMove.saved[room_get_env()]; by=atan2f(stand.x-bp.x,stand.z-bp.z);
-		}
 		IN.pos[k] = bp; IN.yaw[k] = by; IN.q[k] = qaxis(v3(0, 1, 0), by); done[k] = true;
-		LOGI("%s: at (%.2f, %.2f) facing %.0f deg, %d in the way", k == IN_BED ? "meridian" : k == IN_LOOM ? "loom" : "swarm", bp.x, bp.z, by * 57.29578f, bestHits);
+		LOGI("%s: at (%.2f, %.2f) facing %.0f deg, %d in the way", k == IN_BED ? "meridian" : k == IN_LOOM ? "loom" : k==IN_DRUM?"pulse":"swarm", bp.x, bp.z, by * 57.29578f, bestHits);
+	}
+	for(int k=0;k<MOVE_COUNT;k++){
+		int e=room_get_env();
+		if(standMove.custom[e][k]&&stand_fits(k,standMove.saved[e][k]))stand_set(k,standMove.saved[e][k]);
 	}
 	IN.placed = true;
 }
@@ -259,7 +291,7 @@ static void swarm_face(void) {
 // ---------------------------------------------------------------- playing them
 // the points that strike: each mallet head, or a real hand's fingertip
 static bool can_strike(int h){
-	return standMove.hand!=h && W.hands[h].valid && ball_in(h)<0 && !holding(h) && walker_in(h)<0 && !pb_carrying(h);
+	return !trimming[h]&&standMove.hand!=h && W.hands[h].valid && ball_in(h)<0 && !holding(h) && walker_in(h)<0 && !pb_carrying(h);
 }
 static int in_points(int h, V3 *p, V3 *pp, int *id) {
 	const HandIn *H = &W.hands[h];
@@ -285,7 +317,9 @@ static void in_points_keep(void) {
 // the hand's grip, for knobs and wheels: a fist (or a controller's grip), or a real hand's pinch
 static bool in_gripping(const HandIn *H) { return H->squeeze > .56f || H->trigger > .68f; }
 static V3 in_grip_at(const HandIn *H) { return finger(H); }
-static bool in_busy(int h) { return standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
+#include "pulse_panel.inc"
+static void pulse_reset(void){panel.held[0]=panel.held[1]=-1;}
+static bool in_busy(int h) { return panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0 || IN.wasIn[h]; }
 
 
 // A single contact owns one key. The raised key wins in the overlap,
@@ -530,35 +564,57 @@ static int in_target(V3 at){
 	return knob;
 }
 static void move_stand(int h,V3 at,bool down,float dt,Haptic *out){
+	int k=standMove.kind;
 	if(down){
 		V3 dst=vadd(at,standMove.offset);
 		dst.y=clampf(dst.y,0,.28f);
-		IN.pos[IN_SWARM]=vlerp(IN.pos[IN_SWARM],dst,1-expf(-35*dt));
+		stand_set(k,vlerp(stand_pos(k),dst,1-expf(-35*dt)));
 		dst.y=0;
-		standMove.valid=stand_fits(dst);
+		standMove.valid=stand_fits(k,dst);
 		if(standMove.valid)standMove.last=dst;
 	}else{
 		V3 place=W.hands[h].valid?standMove.last:standMove.home;
-		IN.pos[IN_SWARM]=place;
+		stand_set(k,place);
 		int env=room_get_env();
-		standMove.saved[env]=place; standMove.custom[env]=true;
+		standMove.saved[env][k]=place; standMove.custom[env][k]=true;
 		standMove.hand=-1;
 		float yaw=atan2f(gHeadW.x-place.x,gHeadW.z-place.z);
-		IN.yaw[IN_SWARM]=yaw;IN.q[IN_SWARM]=qaxis(v3(0,1,0),yaw);
+		if(k==IN_SWARM){IN.yaw[k]=yaw;IN.q[k]=qaxis(v3(0,1,0),yaw);}
 		buzz(out+h,.32f,.02f);
 	}
+}
+static int patch_target(V3 at){
+	for(int k=0;k<5;k++){
+		V3 l=qrot(qconj(PB.yq),vsub(at,patch_point(k,.265f)));
+		if(hypotf(l.x,l.y)<.054f && l.z>-.076f && l.z<.093f)return k;
+	}
+	return -1;
 }
 static void in_grab_update(float dt,Haptic *out){
 	for(int h=0;h<2;h++){
 		const HandIn *H=&W.hands[h];
 		V3 at=finger(H);
-		bool allowed=H->valid && !holding(h) && !pb_carrying(h) && ball_in(h)<0 && walker_in(h)<0 && W.grabEnc[h]<0 && W.grabDial[h]<0;
+		bool allowed=!trimming[h] && H->valid && !holding(h) && !pb_carrying(h) && ball_in(h)<0 && walker_in(h)<0 && W.grabEnc[h]<0 && W.grabDial[h]<0;
 		bool g=allowed && (IN.pressed[h]?(H->squeeze>.35f || H->trigger>.4f):in_gripping(H));
 		bool fresh=g&&!IN.pressed[h];
 		IN.pressed[h]=g;
-		if(fresh&&standMove.hand<0&&stand_near(at)&&IN.grabT[h]<0){
-			standMove.hand=h;standMove.valid=true;
-			standMove.home=standMove.last=IN.pos[IN_SWARM];
+		if(pulse_grip(h,g,fresh,at,out+h))continue;
+		if(!g)patchHand[h]=-1;
+		int plug=patch_target(at);
+		if(fresh && plug>=0 && IN.grabT[h]<0 && standMove.hand<0){
+			if(patchHand[1-h]!=plug){
+				patchHand[h]=plug;
+				direct[plug]=!direct[plug];
+				if(plug!=4)mi_route(plug,!direct[plug]);
+				buzz(out+h,.42f,.027f);
+			}
+			continue;
+		}
+		if(patchHand[h]>=0)continue;
+		int target=stand_target(at);
+		if(fresh&&standMove.hand<0&&target>=0&&IN.grabT[h]<0){
+			standMove.hand=h;standMove.kind=target;standMove.valid=true;
+			standMove.home=standMove.last=stand_pos(target);
 			standMove.offset=vsub(standMove.home,at);
 			hand_keys_up(h);buzz(out+h,.35f,.028f);
 		}
@@ -609,12 +665,13 @@ static bool in_near(int h){
 	if(!IN.placed)return false;
 	V3 at=finger(&W.hands[h]);
 	V3 l=in_l(IN_LOOM,at);
-	return stand_near(at) || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
+	return pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
 }
 
 static void in_update(float dt, Haptic *out) {
 	if (!IN.placed) return;
 
+	pulse_update(dt,out);
 	bed_update(dt, out);
 	loom_update(dt, out);
 	swarm_update(dt, out);
@@ -730,16 +787,17 @@ static void draw_swarm(void) {
 	gfx_draw(MESH_CYL, mtrs(in_w(k, v3(0, 0.02f, 0)), q, v3(0.46f, 0.04f, 0.46f)), hexcol(0x22262e, 1), 0, NULL, 0.1f);
 	gfx_draw(MESH_CYL, mtrs(in_w(k, v3(0, 0.42f, 0)), q, v3(0.05f, 0.80f, 0.05f)), hexcol(0x3a4250, 1), 0, NULL, 0.1f);
 	bool hover=false;
-	for(int h=0;h<2;h++)if(W.hands[h].valid&&stand_near(finger(W.hands+h)))hover=true;
-	Col grip=hexcol(standMove.hand>=0?(standMove.valid?0x70e0b9:0xf28b55):hover?0xffd6a2:0xaaa69c,1);
+	for(int h=0;h<2;h++)if(W.hands[h].valid&&stand_target(finger(W.hands+h))==k)hover=true;
+	bool carried=standMove.hand>=0&&standMove.kind==k;
+	Col grip=hexcol(carried?(standMove.valid?0x70e0b9:0xf28b55):hover?0xffd6a2:0xaaa69c,1);
 	gfx_draw(MESH_CYL,mtrs(in_w(k,v3(0,.047f,0)),q,v3(.437f,.014f,.437f)),grip,0,NULL,.37f);
 	gfx_draw(MESH_CYL,mtrs(in_w(k,v3(0,.056f,0)),q,v3(.405f,.012f,.405f)),hexcol(0x25292f,1),0,NULL,.07f);
 	gfx_draw(MESH_CYL,mtrs(in_w(k,v3(0,.75f,0)),q,v3(.074f,.11f,.074f)),grip,0,NULL,.30f);
-	if(standMove.hand>=0){
+	if(carried){
 		V3 floor=IN.pos[k];floor.y=.014f;
 		gfx_draw(MESH_CYL,mtrs(floor,q,v3(.50f,.004f,.50f)),grip,0,NULL,.72f);
 	}
-	Col ring = hover||standMove.hand>=0?grip:IN.frozen ? hexcol(0x9fe6ff, 1) : hexcol(0x9ab8ff, 1);
+	Col ring = hover||carried?grip:IN.frozen ? hexcol(0x9fe6ff, 1) : hexcol(0x9ab8ff, 1);
 	for (int s = 0; s < 24; s++) {   // a ring under it, and a faint one round it
 		float a0 = s * 6.2831853f / 24, a1 = (s + 1) * 6.2831853f / 24;
 		draw_beam(in_w(k, v3(cosf(a0) * 0.20f, 0.84f, sinf(a0) * 0.20f)), in_w(k, v3(cosf(a1) * 0.20f, 0.84f, sinf(a1) * 0.20f)), ring, 0.008f, 0.6f);
@@ -758,8 +816,77 @@ static void draw_swarm(void) {
 	V3 tp = in_w(k, v3(0, 0.62f, 0.05f));
 	gfx_draw(MESH_QUAD, mtrs(tp, q, v3(0.30f, 0.075f, 1)), col(1, 1, 1, 1), IN.swTex, NULL, 0.6f);
 }
+static void draw_grips(void){
+	for(int k=0;k<MOVE_COUNT;k++){
+		if(k==IN_SWARM)continue;
+		bool active=standMove.hand>=0&&standMove.kind==k,near=false;
+		for(int h=0;h<2;h++)if(W.hands[h].valid&&stand_target(finger(W.hands+h))==k)near=true;
+		Col tint=hexcol(active?(standMove.valid?0x70e0b9:0xf28b55):near?0xffd7a0:0xb4a48c,1);
+		Q4 q=stand_rot(k);V3 p=stand_pos(k);
+		for(int side=-1;side<=1;side+=2){
+			V3 l=k==IN_BED?v3(side*.33f,.724f,.223f):k==IN_LOOM?v3(side*LOOM_POST,.69f,0):k==IN_DRUM?v3(side*.35f,.786f,.30f):v3(side*.35f,.365f,.185f);
+			V3 size=k==IN_LOOM?v3(.071f,.13f,.093f):v3(.21f,.033f,.045f);
+			boxq(vadd(p,qrot(q,l)),q,size,tint,active||near?.7f:.15f);
+			if(k!=IN_LOOM)for(int j=-1;j<=1;j+=2)
+				boxq(vadd(p,qrot(q,vadd(l,v3(j*.09f,k==IN_BED?.03f:0,-.027f)))),q,v3(.026f,k==IN_BED?.078f:.03f,.072f),hexcol(0x464541,1),0);
+		}
+		if(active){
+			p.y=.014f;V3 sz=footprint(k);
+			for(int side=-1;side<=1;side+=2){
+				boxq(vadd(p,qrot(q,v3(0,0,side*sz.z))),q,v3(2*sz.x,.006f,.015f),tint,.85f);
+				boxq(vadd(p,qrot(q,v3(side*sz.x,0,0))),q,v3(.015f,.006f,2*sz.z),tint,.85f);
+			}
+		}
+	}
+}
+static void draw_patch(void){
+	static const char *names[]={"MERIDIAN","LOOM","SWARM","FM-1","PULSE"};
+	static unsigned labels[5][2];
+	Q4 q=PB.yq;
+	V3 front=qrot(q,v3(0,0,1));
+	Col steel=hexcol(0xb3aca0,1),black=hexcol(0x191b20,1);
+	boxq(vadd(PB.pos,qrot(q,v3(0,.319f,.178f))),q,v3(.564f,.124f,.066f),black,0);
+	for(int k=0;k<5;k++){
+		Col tint=patch_color(k);
+		bool dry=direct[k];
+		unsigned *tex=&labels[k][dry];
+		if(!*tex){
+			uint32_t px[160*48];Canvas c={px,160,48};
+			cv_clear(&c,rgb(0x191b20));
+			cv_text(&c,names[k],80,3,2,rgb(0xede6d4),1);
+			cv_text(&c,dry?"DRY":"FX",80,26,2,rgb(dry?0xffb268:0x68e1ba),1);
+			*tex=gfx_tex_create(160,48,px,false);
+		}
+		gfx_draw(MESH_QUAD,mtrs(vadd(patch_point(k,.212f),v3(0,.056f,0)),q,v3(.112f,.038f,1)),col(1,1,1,1),*tex,NULL,.68f);
+		V3 tip=patch_tip(k);
+		pb_seg(patch_point(k,.211f),patch_point(k,.223f),.025f,steel);
+		pb_seg(patch_point(k,.223f),patch_point(k,.225f),.014f,black);
+		if(dry)pb_seg(vsub(tip,vmul(front,.075f)),vsub(tip,vmul(front,.04f)),.006f,steel);
+		pb_seg(vsub(tip,vmul(front,.044f)),tip,.019f,tint);
+		pb_seg(vsub(tip,vmul(front,.012f)),tip,.020f,black);
+		if(k==3)continue; // FM-1 uses the longer path around the plinth.
+		int source=k==4?IN_DRUM:k;
+		V3 local=k==4?v3(.37f,.944f,-.32f):k==IN_BED?v3(.38f,.79f,-.28f):k==IN_LOOM?v3(LOOM_POST,.63f,-.04f):v3(0,.43f,-.025f);
+		V3 jack=in_w(source,local),back=qrot(IN.q[source],v3(0,0,-1)),end=vadd(jack,vmul(back,.055f));
+		pb_seg(jack,end,.015f,tint);
+		cord_begin();
+		V3 a=cord_drape(end,back,false),b=cord_floor_at(tip,front);
+		V3 mid=vlerp(a,b,.5f);
+		mid=vadd(mid,vmul(front,.09f*(k+1)));
+		for(int i=1;i<9;i++){
+			float t=i/9.f;
+			cord_add(vlerp(vlerp(a,mid,t),vlerp(mid,b,t),t));
+		}
+		cord_drape(tip,front,true);
+		cord_draw(tint);
+	}
+}
+#include "pulse_draw.inc"
 static void in_draw(void) {
 	if (!IN.placed) return;
+	pulse_draw();
+	draw_grips();
+	draw_patch();
 	draw_bed();
 	draw_loom();
 	draw_swarm();

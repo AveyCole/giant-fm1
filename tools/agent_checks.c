@@ -41,5 +41,16 @@ int main(void){
     cmd(0,AL_AUTO);cmd(0,AL_DUB);run(48*AL_RATE*7,2000);
     assert(see(0).layers==AL_LAYERS&&see(0).state==AL_PLAYING);
     puts("Auto overdub, undo, clear, click isolation, 48 second cycle and layer cap passed");
+    cmd(0,AL_CLEAR);cmd(0,AL_AUTO);cmd(0,AL_TIME);
+    cmd(0,AL_REC);run(3200,1000);run(3200,3000);run(3200,5000);cmd(0,AL_REC);run(256,0);
+    assert(agent_trim(0,3200,6400));run(3200,0);
+    assert(see(0).pos==3200&&pcm[0]==2400);
+    cmd(0,AL_DUB);run(3200,1000);assert(see(0).layers==2);
+    assert(agent_trim(0,0,9600));run(256,0);assert(pcm[510]==3200);
+    run(3200,0);assert(pcm[510]==4000);
+    run(3200,0);assert(pcm[510]==800);
+    assert(!agent_trim(0,2100,2000));
+    cmd(0,AL_UNDO);run(3200,0);assert(pcm[510]==2400);
+    puts("Trim, overdub window, widening, original audio and undo passed");
     return 0;
 }

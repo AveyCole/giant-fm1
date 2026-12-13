@@ -9,8 +9,13 @@ extern "C" {
 #endif
 
 void mi_init(void);
+void mi_drum_hit(int track,int machine,const unsigned char *param,float velocity);
+void mi_drum_block(float *stereo); // 16 stereo frames at 32 kHz
 // the audio thread, 32 kHz stereo: adds the bed and the Loom to io, then the Swarm takes in all of it (and gives
 // back its grains mixed in)
+// Channels 0..3 are Meridian, Loom, Swarm return and FM-1.
+void mi_route(int channel, int connected);
+void mi_split(int16_t *io, int frames, float *dry);
 void mi_process(int16_t *io, int frames);
 
 // the bed: 4 voices of Plaits

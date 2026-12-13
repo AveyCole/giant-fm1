@@ -1816,6 +1816,8 @@ static void hub_hand(int h, float dt, Haptic *hap) {
 // moving with real hands (no sticks): an empty hand pointing at the floor, pinched and held, shows where; let go to go there
 static bool in_busy(int h); static bool in_near(int h); static void in_init(void); static void in_place(void);
 static bool stand_held(int h);
+static bool trim_input(int h);
+static bool trimming[2];
 static void in_grab_update(float dt,Haptic *out); static void in_update(float dt, Haptic *out); static void in_draw(void);   // (Meridian, the Loom, the Swarm: instruments.inc)
 static struct { float hold; bool on, ok, armed; V3 at; } TELE[2];
 // a clear way there at waist height (no wall, no table in between), and not too far
@@ -1846,7 +1848,7 @@ static void tele_update(float dt){
 		}
 		MOVE[h].tracked=tracked;
 		MOVE[h].pinch=pinch;
-		if(!tracked||holding(h)||pb_carrying(h)||ball_in(h)>=0||walker_in(h)>=0||
+		if(trimming[h]||!tracked||holding(h)||pb_carrying(h)||ball_in(h)>=0||walker_in(h)>=0||
 		   W.grabEnc[h]>=0||W.grabDial[h]>=0||in_busy(h)){
 			memset(TELE+h,0,sizeof TELE[h]);
 			MOVE[h].walk=false;MOVE[h].blocked=pinch;
@@ -2093,6 +2095,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		W.hands[h] = w;
 	}
 	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
+	for(int h=0;h<2;h++)trimming[h]=!in_busy(h)&&ball_in(h)<0&&!holding(h)&&!pb_carrying(h)&&walker_in(h)<0&&trim_input(h);
 	tele_update(dt);
 	palm_update(dt, headPos, headRot, out);
 	rig = qaxis(v3(0, 1, 0), W.rigYaw);
@@ -2165,7 +2168,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
 		int wk = walker_in(h);
-		if(stand_held(h)){W.laserKind[h]=LZ_NONE;hub_point(h,0,0,false);continue;}
+		if(trimming[h]||stand_held(h)){W.laserKind[h]=LZ_NONE;hub_point(h,0,0,false);continue;}
 		if (pb_carrying(h)) {   // carrying a pedal: let go over a slot to set it there
 			W.rayEnc[h] = W.hoverEnc[h] = W.grabEnc[h] = W.hoverDial[h] = W.grabDial[h] = -1;
 			W.laserKind[h] = LZ_NONE;
@@ -2373,6 +2376,18 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 // the audio thread: the firmware's sound at the world's 32 kHz, at MASTER's level
 #define WORLD_RATE 32000
 static float masterGain = -1;
+#include "pulse.inc"
+// render_audio delivers at most 256 frames. Sum dry sources before looping.
+static void route_board(int16_t *out,int frames){
+	float dry[512];
+	mi_split(out,frames,dry);
+	pulse_audio(out,dry,frames);
+	fx_process(out,frames);
+	for(int j=0;j<2*frames;j++){
+		float x=out[j]+dry[j];
+		out[j]=isfinite(x)?(int16_t)clampf(x,-32768,32767):0;
+	}
+}
 static void render_audio(int16_t *out,int frames) {
 	memset(out,0,frames*2*sizeof *out);
 	static int16_t src[(4096 + 2) * 2];
@@ -2380,8 +2395,7 @@ static void render_audio(int16_t *out,int frames) {
 	const Firmware *f = locked?W.fw:NULL;
 	if (!f) {   // no cartridge: the room's other instruments still play
 		if(locked){ W.rsFw=NULL; pthread_mutex_unlock(&W.audioLock); }
-		mi_process(out, frames);
-		fx_process(out, frames);
+		route_board(out,frames);
 		agent_process(out,frames);
 		tape_process(out, frames);
 		agent_monitor(out,frames);
@@ -2435,8 +2449,7 @@ static void render_audio(int16_t *out,int frames) {
 			out[2*i+1] = (int16_t)(r * scale);
 		}
 	}
-	mi_process(out, frames);   // the bed and the Loom in with it, and the Swarm listening to it all
-	fx_process(out, frames);   // then the pedalboard
+	route_board(out,frames);
 	agent_process(out,frames);
 	tape_process(out, frames);
 	agent_monitor(out,frames);   // and the tape deck
@@ -2466,6 +2479,7 @@ void world_audio(int16_t *out,int frames){
 }
 
 void world_pause(void) {
+	beat_file(true);
 	pb_save();
 	// a cartridge's work is kept when the app goes away: halt saves it, boot loads it
 	if (W.fw) {
@@ -4101,6 +4115,17 @@ static void cord_coil(V3 c, V3 next) {
 	}
 	cord_add(vadd(vmul(c, 0.5f), vmul(next, 0.5f)));
 }
+// Four captive leads, ordered like the audio sends in mi_split.
+static bool direct[5];
+static int patchHand[2]={-1,-1};
+static V3 patch_point(int k,float z){
+	return vadd(PB.pos,qrot(PB.yq,v3((k-2.f)*.111f,.30f,z)));
+}
+static V3 patch_tip(int k){return patch_point(k,direct[k]?.319f:.267f);}
+static Col patch_color(int k){
+	static const unsigned colors[]={0xf2b351,0x57cbb3,0x99aafa,0xe97a60,0xd494fb};
+	return hexcol(colors[k],1);
+}
 static V3 pb_jack(int p, bool out) { return pb_world(p, v3(out ? 0.045f : -0.045f, 0.004f, -PED_D / 2 - 0.012f)); }
 static void draw_pedalboard(void) {
 	draw_looper();
@@ -4167,10 +4192,10 @@ static void draw_pedalboard(void) {
 	V3 fmJack = dev(v3(side * (BODY_W / 2 - 0.25f), -0.10f, -BODY_D / 2 - 0.012f)), fmBack = qrot(DQ, v3(0, 0, -1));
 	gfx_draw(MESH_BOX, mtrs(fmJack, dq(qident()), v3(0.018f, 0.018f, 0.03f)), hexcol(0x9a9da2, 1), 0, NULL, 0);
 	V3 back = qrot(PB.tq, v3(0, 0, -1));
-	int firstP = -1, lastP = -1;
-	for (int s2 = 0; s2 < FX_SLOTS; s2++) { int p = PB.slot[s2]; if (p < 0 || PB.ped[p].carry >= 0) continue; if (firstP < 0) firstP = p; lastP = p; }
-	V3 firstIn = firstP >= 0 ? pb_jack(firstP, false) : dk_jack(false);
-	// FM-1 -> the first pedal
+	int lastP = -1;
+	for (int s2 = 0; s2 < FX_SLOTS; s2++) { int p = PB.slot[s2]; if (p < 0 || PB.ped[p].carry >= 0) continue; lastP = p; }
+	V3 firstIn=patch_tip(3);
+	// FM-1 to front patch panel
 	cord_begin();
 	V3 f0 = cord_drape(fmJack, fmBack, false);
 	V3 wp[8]; int nw = 0;
@@ -4186,7 +4211,7 @@ static void draw_pedalboard(void) {
 			wp[nw++] = vadd(PB.pos, qrot(PB.yq, v3(xe, 0, zb)));
 		}
 	}
-	V3 rise = cord_floor_at(firstIn, back);
+	V3 rise = cord_floor_at(firstIn, vmul(back,-1));
 	V3 coilC = vadd(rise, qrot(PB.yq, v3(0.0f, 0, -0.17f)));
 	{   // (into the coil at its edge, from the side the cord comes from)
 		V3 d = vsub(wp[nw - 1], coilC); float l = sqrtf(d.x * d.x + d.z * d.z);
@@ -4194,8 +4219,8 @@ static void draw_pedalboard(void) {
 		cord_floor(wp, nw, entry);
 	}
 	cord_coil(coilC, rise);
-	cord_drape(firstIn, back, true);
-	cord_draw(cord);
+	cord_drape(firstIn, vmul(back,-1), true);
+	cord_draw(patch_color(3));
 	// pedal to pedal, over the board's back edge
 	int prevP = -1;
 	for (int s2 = 0; s2 < FX_SLOTS; s2++) {
@@ -4231,7 +4256,7 @@ static void draw_pedalboard(void) {
 }
 
 #include "instruments.inc"
-static bool stand_held(int h){return standMove.hand==h;}
+static bool stand_held(int h){return standMove.hand==h||panel.held[h]>=0;}
 
 void world_render(void) {
 	room_draw();
@@ -4288,6 +4313,7 @@ static void ball_objects(Ball *b,float r){
 	ball_box(b,r,in_w(IN_BED,v3(0,.79f,-.04f)),IN.q[IN_BED],v3(1.12f,.10f,.48f));
 	ball_box(b,r,in_w(IN_BED,BED_PANEL_C),qmul(IN.q[IN_BED],bed_panel_q()),v3(1.08f,.05f,.25f));
 	ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
+	ball_box(b,r,pulse_world(v3(0,-.036f,0)),pulse_rot(),v3(1.16f,.134f,.62f));
 	ball_box(b,r,PB.topC,PB.tq,v3(PB_W,.035f,PB_D));
 	ball_box(b,r,vadd(pb_amp_pos(),v3(0,.20f,0)),PB.yq,v3(.46f,.4f,.26f));
 	for(int p=0;p<FX_PEDALS;p++)ball_box(b,r,PB.ped[p].p,PB.ped[p].q,v3(PED_W,PED_H,PED_D));

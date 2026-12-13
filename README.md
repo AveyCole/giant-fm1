@@ -14,6 +14,20 @@ The monitor mix has a stereo peak ceiling of half digital full scale, with addit
 
 For app-only Quest builds with an existing trusted GiantFM1.apk, use `./build.ps1 -ReuseQuestCartridges`. The default build still recompiles the cartridges.
 
+## Pulse
+
+Pulse uses eight independent Mutable Instruments Plaits voices. Grab either front handle to move it. Pinch or squeeze controls at the panel. The beat starts stopped, with a starter groove in A and blank patterns in B, C and D. The four patterns save locally when the app pauses.
+
+- Press RUN to start or stop. Select a track on the middle row. VOICE cycles its sound. MUTE toggles the current track or hold MUTE and press a track. BPM changes the shared Agent Looper and toy tempo. The transports start independently.
+- Tap a numbered step to toggle it. Hold a step with one hand and turn or slide a knob with the other. Purple marks a step with locks. Hold the step and press CLR to remove its locks while keeping the hit. Hold CLR first and tap a step to erase the entire hit.
+- PITCH, DECAY, COLOR, SHAPE and LEVEL change the sound. CHANCE sets probability. RATCHET divides a step into one to four hits. EVERY plays the hit once per one to four passes. Adjust these without holding a step to edit the track defaults.
+- PADS switches the step row to performance. The first eight pads play tracks and the last eight play a scale on the selected track. Strike with a finger or mallet for velocity. REC starts live entry onto the current step. Press REC again to stop recording.
+- LEN cycles one to four pages of 16 steps. PAGE changes the visible page. PTN switches patterns. LINK plays A through D in order. COPY and PASTE duplicate a full pattern. SWG cycles swing and FILL adds a rotating five-hit rhythm to empty steps of the current track and page.
+
+## Pedalboard inputs
+
+Pinch or grip a colored plug on the front of the board to pull it out to DRY. Pinch it again to reconnect FX. Meridian, Loom, Swarm, FM-1 and Pulse are independent. Dry sound still reaches Agent Looper and tape. Swarm samples the pre-pedal FM-1, Meridian and Loom mix and its own cable routes the grains. Existing echo and reverb tails can ring out. Connections start in FX on launch.
+
 ## Agent Looper on Quest
 
 The panel over the pedals captures the stereo instrument mix **after effects and before tape playback**. Touch its pads with a finger or mallet, or point and pull the trigger. Turn on CLICK for a monitor-only beat during recording. The tempo buttons also change the toy tempo.
@@ -22,7 +36,8 @@ The panel over the pedals captures the stereo instrument mix **after effects and
 2. Tap REC. In free mode tap END to start playback. In timed mode the take finishes automatically. PLAY restarts a stopped bank from its beginning.
 3. Tap DUB for a full pass. AUTO continues overdubbing at cycle boundaries. Ending a partial overdub discards that incomplete pass. UNDO cancels the current take or removes the last completed layer. Tap CLEAR twice within two seconds to erase a bank.
 4. Bank B can record LIVE, FROM A or a balanced LIVE+A mix. Record A first for the last two options. ON A LOOP waits for A to restart before starting B. A paused bank must be playing for the boundary to arrive.
-5. To keep a performance, record it onto the four-track deck and use SAVE. The two loop banks are in memory until exit.
+5. Drag S or E on a recorded waveform with a pinch, grip or trigger. Release to set the start or end for every layer in that bank. Drag back out to restore the original range. Overdubs follow the selected range.
+6. To keep a performance, record it onto the four-track deck and use SAVE. The two loop banks are in memory until exit.
 
 This Quest version uses the room's 32 kHz stereo engine, with eight layers per bank and up to 48 seconds per cycle. It omits desktop audio device selection, MIDI, independent layer editing, pitch and time stretching, WAV import and individual bank export.
 
@@ -40,7 +55,7 @@ The FM-1 needs a cartridge from the Firmware Hub. Meridian and the Loom can be p
 |---|---|
 | Meridian glissando | Keep a fingertip or mallet on the front of the keys and slide sideways. Slide farther back to include raised keys. |
 | FM-1 and Meridian knobs | Place the index fingertip on a control. Grip, pull the trigger or pinch, then drag vertically or twist. The first motion selects the gesture until release. |
-| Swarm | Pinch or grip the floor base, stem or upper rim. Move by hand, stick or the other hand's palm walk. Teal marks a clear spot. Release to set down or release on amber to use the last clear spot. Positions are remembered per room during the session. |
+| Moving equipment | Pinch or grip Meridian's front handles, the Loom's side rails, the Swarm's floor base, stem or upper rim, or the pedalboard's front handles or looper posts. Move by hand, stick or the other hand's palm walk. Teal marks a clear spot. Release to set down or release on amber to use the last clear spot. Positions are remembered per room during the session. |
 | Loom | Sweep across the twelve strings or grab a highlighted string, pull sideways or toward you, then release. Drag the four faders horizontally. The voice fader selects one of six models. |
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip). Harder strikes play louder (velocity, where the firmware reads it; on the others the volume follows your strikes). The FM-1 is solid: a mallet stops on the keys and holds them down while it rests there |
 | Grip while a mallet rests on keys | let go of it: it lies there holding them down until you grip it again (or CLEAR in SETTINGS) |
@@ -55,7 +70,7 @@ The FM-1 needs a cartridge from the Firmware Hub. Meridian and the Loom can be p
 | Grip a mallet on the rack (right of the FM-1) | swap to it: thirds, fifths, octaves, triads or seventh chords, a head per note |
 | The old PC (on a desk, your right if there's room) | a web browser, for looking up firmware tutorials: point the laser at its screen and pull the trigger (or grip) to touch, drag to scroll, right stick scrolls; or tap the glass with a mallet. Videos play on it |
 | BACK / HOME / RELOAD / KEYBOARD (under the PC's screen) | the browser's buttons; KEYBOARD (or tapping a text box, or the beige keyboard) pops up a glass keyboard over the desk, played with the laser or the mallets |
-| The pedalboard (behind you, a cord running to it along the floor from the FM-1's back) | six effects the FM-1 plays through, left to right as they sit: DRIVE, CHORUS, PHASER, DELAY, TAPE ECHO and NEBULA (a huge, slowly moving reverb; DECAY all the way up holds forever), on into the amp. Grip a pedal to lift it and let go over a slot to move it (onto another pedal: they swap), so the chain is in any order. Grip a knob (with your hand or the mallet's head at it) and twist, or point the stick; strike a footswitch with a fingertip or mallet to switch it on or off. Or use the laser: point at a knob and hold the trigger (or grip) and twist, or push the stick; pull the trigger at a footswitch or a deck button to press it. Saved as you go |
+| The pedalboard (behind you, a cord running to it along the floor from the FM-1's back) | six effects the FM-1 plays through, left to right as they sit: DRIVE, CHORUS, PHASER, DELAY, TAPE ECHO and NEBULA (a damped stereo reverb with finite decay and a smooth bypass), on into the amp. Grip a pedal to lift it and let go over a slot to move it (onto another pedal: they swap), so the chain is in any order. Grip a knob (with your hand or the mallet's head at it) and twist, or point the stick; strike a footswitch with a fingertip or mallet to switch it on or off. Or use the laser: point at a knob and hold the trigger (or grip) and twist, or push the stick; pull the trigger at a footswitch or a deck button to press it. Saved as you go |
 | The four-track tape deck (the board's left end) | records what comes out of the pedals. ARM the tracks to record on, REC (nothing armed: the first empty track), PLAY, STOP (twice: back to the start), REW; the tracks play back under what you play, so you can record over them. Each track's knob sets its level. SAVE writes a mix and each track as WAV files (32 kHz stereo) to `Android/data/com.aveycole.giantfm1/files/recordings` on the headset (open it over USB). Strike the buttons with a mallet or squeeze at them |
 | Left stick / right stick | walk / snap turn |
 | A / X | next environment (Studio, Poolrooms, Liminal, Loft 16, Interior 20, Old Factory) |
