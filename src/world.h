@@ -10,7 +10,8 @@ typedef struct {
 	Q4    gripRot, aimRot;
 	float trigger, squeeze;
 	float stickX, stickY;
-	bool  btnLower, btnUpper, menu;   // A / X and B / Y
+	bool  btnLower, btnUpper, menu, toss, tap;   // A / X and B / Y
+	uint8_t drumTarget;  // one-based avatar zone under the desktop cursor
 	bool  tracked;              // a real hand (hand tracking), not a controller: then joint[] holds it
 	V3    joint[26];            // XR_EXT_hand_tracking's joints (0 palm, 1 wrist, 2-5 thumb .. 21-25 little), as gripPos
 } HandIn;

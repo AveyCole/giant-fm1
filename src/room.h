@@ -15,3 +15,7 @@ int room_box_hits(V3 c, Q4 q, V3 h, int stop);
 
 void room_contact(V3 pos,Q4 yaw,float width,float depth);
 float room_step(V3 head,int axis,float delta);
+
+bool room_changing(void);
+int room_target(void);
+void room_transition_to(int e);

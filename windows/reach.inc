@@ -8,12 +8,14 @@ bool sizing(void){return startCard.open;}
 static int deskTarget;
 int desktop_target(void){return deskTarget;}
 void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
- deskTarget=0;
+ deskTarget=0;h->drumTarget=0;
  Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
  V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,look),v3(0,0,-1));
  h->valid=true;h->aimRot=h->gripRot=look;h->trigger=press;
  h->aimPos=h->gripPos=vadd(eye,vmul(qrot(look,v3(0,0,-1)),.15f));
- if(startCard.open||ray_box(o,d,hub_c(),hub_q(),v3(.64f*shelfScale,.41f*shelfScale,.03f))>=0||ray_box(o,d,pc_w(PC_SCR_C),pcRot,v3(.34f,.30f,.025f))>=0)return;
+ if(startCard.open)return;
+ float hubDist=ray_box(o,d,hub_c(),hub_q(),v3(.64f*shelfScale,.41f*shelfScale,.03f));
+ float pcDist=ray_box(o,d,pc_w(PC_SCR_C),pcRot,v3(.34f,.30f,.025f));
  V3 hit;float best=5.8f;
  // Hit the actual tilted panel or vertical string plane before horizontal keys.
  for(int n=0;n<3;n++){
@@ -69,10 +71,23 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
     }
    }
  }
+ float limit=best;
+ if(hubDist>=0)limit=fminf(limit,hubDist);
+ if(pcDist>=0)limit=fminf(limit,pcDist);
+ int drum=drum_trace(o,d,.026f,&limit);
+ if(drum){
+  deskTarget=1;h->drumTarget=drum;h->trigger=0;
+  return;
+ }
+ if(hubDist>=0||pcDist>=0)return;
  if(best<5.8f){
    // A mallet strike already follows the contact path. Do not also grip
    // whatever the virtual wrist crosses on the way down.
    h->trigger=0;
+   if(press&&vlen(vsub(hit,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R){
+     h->gripPos=h->aimPos=qrot(qconj(rig),vsub(hit,W.rigPos));
+     h->trigger=.55f;return;
+   }
    if(W.empty[1]){
      hit.y-=TIP_R-.009f;
      h->gripPos=vsub(qrot(qconj(rig),vsub(hit,W.rigPos)),qrot(look,v3(-.024f,-.013f,-.088f)));

@@ -10,7 +10,7 @@ static int room_random(void *p,int n){return getrandom(p,n,0)==n;}
 #endif
 #include <stdio.h>
 #define ROOM_PORT 39742
-enum { ROOM_HELLO=1,ROOM_OFFER,ROOM_CONFIRM,ROOM_READY,ROOM_SOUND,ROOM_MOVE,ROOM_EXIT };
+enum { ROOM_HELLO=1,ROOM_OFFER,ROOM_CONFIRM,ROOM_READY,ROOM_SOUND,ROOM_MOVE,ROOM_EXIT,ROOM_SCENE };
 static char roomIP[16],roomPass[33];
 static const char roomHex[]="0123456789ABCDEF";
 static atomic_int roomCount,roomSeat;
@@ -21,7 +21,8 @@ typedef struct {
  uint8_t local[16],remote[16];
  uint64_t sent,received;
  uint32_t last;
- int active,filled;
+ uint32_t lanID,modern;
+ int active; JamCursor cursor;
  JamRing queue;
 } RoomLink;
 typedef struct {uint8_t nonce[24],mac[16],body[1041];} RoomWire;
@@ -64,15 +65,16 @@ static void room_mix(JamSocket fd,RoomLink *links,uint8_t *key,JamPacket *own,in
  for(int j=0;j<512;j++)sum[j]=own->pcm[j];
  for(int i=1;i<8;i++)if(links[i].active){
   RoomLink *l=links+i;
-  if(jam_count(&l->queue)>=2)l->filled=1;
-  while(jam_count(&l->queue)>5)jam_get(&l->queue,source+i);
-  if(l->filled&&!jam_get(&l->queue,source+i))l->filled=0;
+  jam_block(&l->queue,&l->cursor,source+i);
   for(int j=0;j<512;j++)sum[j]+=source[i].pcm[j];
  }
  for(int i=0;i<8;i++)if(!i||links[i].active){
   for(int j=0;j<512;j++)mix.pcm[j]=(sum[j]-source[i].pcm[j])/(count>1?count-1:1);
-  if(i)room_send(fd,links+i,key,ROOM_SOUND,mix.pcm,1024);
-  else jam_put(&jamRx,&mix);
+  if(i&&!key){
+   mix.tag=J_AUDIO;mix.id=links[i].lanID;mix.seq=++links[i].sent;
+   sendto(fd,(char*)&mix,sizeof mix,0,(struct sockaddr*)&links[i].addr,sizeof links[i].addr);
+  }else if(i)room_send(fd,links+i,key,ROOM_SOUND,mix.pcm,1024);
+  else {mix.seq=0;jam_put(&jamRx,&mix);}
  }
 }
 static void *room_worker(void *arg){
@@ -116,6 +118,11 @@ static void *room_worker(void *arg){
    }
    if(now-poseSent>=32){
     poseSent=now;
+    SceneFrame scene=scene_copy();
+    if(scene.venue){
+     if(host){for(int i=1;i<8;i++)if(links[i].active)room_send(fd,links+i,key,ROOM_SCENE,&scene,sizeof scene);}
+     else room_send(fd,server,key,ROOM_SCENE,&scene,sizeof scene);
+    }
     pthread_mutex_lock(&poseLock);
     JamPose mine=poseOut;
     pthread_mutex_unlock(&poseLock);
@@ -176,6 +183,7 @@ static void *room_worker(void *arg){
    if(!host){jamState=5;break;}
    memset(l,0,sizeof *l);continue;
   }
+  if(kind==ROOM_SCENE&&n==sizeof(SceneFrame))scene_receive(seat,data,(uint32_t)seq,now);
   if(kind==ROOM_SOUND&&n==1024){
    JamPacket a={0};memcpy(a.pcm,data,1024);
    jam_put(host?&l->queue:&jamRx,&a);

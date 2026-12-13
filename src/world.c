@@ -415,6 +415,12 @@ static uint32_t atlasPx[ATLAS_W * ATLAS_H];
 static int nlabels;
 static int lblFloatBtn[BTN_COUNT], lblFloatEnc[ENC_COUNT], lblFloatDock, lblDescBtn[BTN_COUNT], lblDescEnc[ENC_COUNT], lblDescDock;
 static V3 gHeadW;
+static bool mirrored_ball(int),stand_taken(int),catch_stick(int);
+static bool player_contact(V3,float,V3*,int,Haptic*);
+static void touch_ball(int),scene_before(float),scene_finish(float,Haptic*),launch_prop(int,Haptic*);
+static uint32_t sharedKeys,sharedButtons,sharedBed,sharedLoom,sharedPulse;
+static bool throwPressed[2];
+static void shared_next(void);
 static const char *const BTN_DESC[BTN_COUNT] = {
 	"EFFECTS", "SCALE", "ENVELOPE", "MODULATION", "EDIT SOUND", "GLOBAL",
 	"MAIN SCREEN", "SAVE", "ARPEGGIATOR", "SEQUENCER", "START / STOP", "RECORD",
@@ -1320,6 +1326,7 @@ static V3 ball_anchor(int h){
 	return H->tracked ? vlerp(H->joint[5],H->joint[10],.5f) : finger(H);
 }
 static void ball_grab(int h,int i){
+    touch_ball(i);
 	Ball *b=&W.balls[i];
 	hand_keys_up(h);
 	b->state=BALL_HELD; b->hand=h; b->from=b->p;
@@ -1455,6 +1462,7 @@ static void ball_contacts(float u,Haptic *out){
 				if(b->state==BALL_BOWL && (approach<.95f || W.squeezeWas[h]))continue;
 				b->p=vadd(b->p,vmul(n,rr-len));
 				if(approach>.025f){
+                    if(approach>.46f)touch_ball(i);
 					ball_impulse(b,vadd(v,vmul(n,approach*(1+.63f*set_bounce()))),vdot(c->v,n)>.85f);
 					if(approach>.36f)buzz(out+h,fminf(.52f,.14f*approach),.018f);
 				}
@@ -1462,7 +1470,8 @@ static void ball_contacts(float u,Haptic *out){
 		}
 	}
 	for(int i=0;i<NBALLS;i++)for(int j=i+1;j<NBALLS;j++){
-		Ball *a=W.balls+i,*b=W.balls+j;
+		if(mirrored_ball(i)||mirrored_ball(j))continue;
+        Ball *a=W.balls+i,*b=W.balls+j;
 		if(a->state==BALL_FLY || b->state==BALL_FLY || a->state==BALL_BOWL || b->state==BALL_BOWL)continue;
 		bool ah=a->state==BALL_HELD,bh=b->state==BALL_HELD;
 		if((ah&&bh)||(ah&&a->t<1)||(bh&&b->t<1))continue;
@@ -1499,6 +1508,7 @@ static void balls_update(float dt,Haptic *out){
 		for(int i=0;i<NBALLS;i++){
 			Ball *b=W.balls+i;
 			float R=BALL_RAD[i];
+            if(mirrored_ball(i))continue;
 			if(b->state==BALL_BOWL)b->p=ball_home(i);
 			else if(b->state==BALL_HELD)b->p=vlerp(heldFrom[i],heldTo[i],u);
 			else if(b->state==BALL_THROWN){
@@ -1506,6 +1516,7 @@ static void balls_update(float dt,Haptic *out){
 				b->hv.y-=set_gravity()*h;
 				b->hv=vmul(b->hv,1-.08f*h/ball_sz(i));
 				b->p=vadd(b->p,vmul(b->hv,h));
+                player_contact(b->p,R,&b->hv,-1,NULL);
 				V3 q=to_dev(b->p),vd=qrot(qconj(DQ),b->hv);
 				if(q.x>x0&&q.x<x1&&q.z>z0&&q.z<z1&&q.y-R<=KEY_TOP&&q.y>KEY_TOP-.012f&&vd.y<0){
 					q.y=KEY_TOP+R; b->p=dev(q);
@@ -2039,7 +2050,7 @@ static void palm_update(float dt, V3 headS, Q4 headQS, Haptic *out) {
 			switch (i) {
 			case PM_TURNL: pm_turn((float)M_PI / 6); break;
 			case PM_TURNR: pm_turn(-(float)M_PI / 6); break;
-			case PM_ROOM: room_next_env(); break;
+			case PM_ROOM: shared_next(); break;
 			case PM_SIZE: sizeRequested=true; break;
             case PM_HEIGHT: toggle_height(headS.y); break;
             case PM_HOME: recentre(headS, headQS); break;
@@ -2090,6 +2101,7 @@ static bool knob_stick(int h) {
 // ---------------------------------------------------------------- each frame
 #include "jam.h"
 #include "avatar.inc"
+#include "pass_loop.inc"
 #include "start_menu.inc"
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
 	room_update(dt);
@@ -2106,7 +2118,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		if (u && !W.upperWas[h]) recentre(headPos, headRot);
 		W.upperWas[h] = u;
 		bool lo = stageHands[h].valid && stageHands[h].btnLower;
-		if (lo && !W.lowerWas[h]) { room_next_env(); buzz(&out[h], 0.55f, 0.06f); }
+		if (lo && !W.lowerWas[h]) { shared_next(); buzz(&out[h], 0.55f, 0.06f); }
 		W.lowerWas[h] = lo;
 	}
 	if (room_get_env() != shelfEnv) {
@@ -2175,6 +2187,8 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	}
 	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
     jam_track(dt,qmul(rig,headRot));
+    pt_update(qmul(rig,headRot));
+    scene_before(dt);
 	in_grab_update(dt,out);
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
@@ -2228,6 +2242,12 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		bool localKnob = W.grabEnc[h]>=0 || near_enc(H,tip)>=0;
 		bool sq = H->squeeze > (W.squeezeWas[h]?.39f:.58f) ||
 		          ((localKnob || (H->tracked && (ball_in(h)>=0 || ball_near(finger(H))>=0 || W.grabDial[h]>=0 || dial_near(finger(H))>=0))) && H->trigger > ((W.grabEnc[h]>=0||ball_in(h)>=0)?.40f:.72f)), sqEdge = sq && !W.squeezeWas[h], sqUp = !sq && W.squeezeWas[h];
+        bool toss=H->toss||(!H->tracked&&H->squeeze>.69f&&H->trigger>.8f);
+        bool tossEdge=toss&&!throwPressed[h];throwPressed[h]=toss;
+        if(jamState==3&&!startCard.open){
+            if(sqEdge&&catch_stick(h)){buzz(hap,.4f,.03f);W.squeezeWas[h]=true;continue;}
+            if(tossEdge){launch_prop(h,out);W.squeezeWas[h]=sq;continue;}
+        }
 		W.squeezeWas[h] = sq;
 		bool held = holding(h);
 		int wk = walker_in(h);
@@ -2411,6 +2431,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	tube_update(dt);
 	hub_frame(dt);
 	balls_update(dt,out);
+    scene_finish(dt,out);
 	walkers_update(dt);
 	pc_update(dt);
 	pb_update(dt);
@@ -2418,10 +2439,10 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	// the firmware's frame, its screen and its lights
 	for (int k = 0; k < FM1_KEYS; k++) {
 		float rate = W.keyBy[k] ? 42 + 65 * W.impact[k] : 26;
-		W.keyAnim[k] += ((W.keyBy[k] ? 1.0f : 0.0f) - W.keyAnim[k]) * (1 - expf(-dt * rate));
+		W.keyAnim[k] += (((W.keyBy[k]||(sharedKeys&(1u<<k))) ? 1.0f : 0.0f) - W.keyAnim[k]) * (1 - expf(-dt * rate));
 		W.impact[k] *= expf(-dt * 9);
 	}
-	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += ((W.btnBy[b] ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
+	for (int b = 0; b < BTN_COUNT; b++) W.btnAnim[b] += (((W.btnBy[b]||(sharedButtons&(1u<<b))) ? 1.0f : 0.0f) - W.btnAnim[b]) * fminf(1, dt * 30);
 	Canvas sc = { W.screenPx, SCREEN_W, SCREEN_H };
 	if (W.fw) {
 		W.fw->update(dt);
@@ -2462,6 +2483,7 @@ static void route_board(int16_t *out,int frames){
 		out[j]=isfinite(x)?(int16_t)clampf(x,-32768,32767):0;
 	}
 }
+#include "avatar_drum.inc"
 static void render_audio(int16_t *out,int frames) {
 	memset(out,0,frames*2*sizeof *out);
 	static int16_t src[(4096 + 2) * 2];
@@ -2536,7 +2558,13 @@ static void render_audio(int16_t *out,int frames) {
 // AAudio can request a short tail or a large callback. Feed the DSP complete
 // 32-frame grains, including the last one, and retain unconsumed stereo frames.
 void world_audio(int16_t *out,int frames){
+    bool liveBus=jamState==3;
+    mi_jam_mode(liveBus);
 	static OutputGuard guard={.gain=1,.limit=1};
+    static OutputGuard cloudGuard={.gain=1,.limit=1};
+    static bool previouslyLive;
+    if(liveBus&&!previouslyLive)cloudGuard=(OutputGuard){.gain=1,.limit=1};
+    previouslyLive=liveBus;
 	static int16_t tail[64];
 	static int left;
 	while(frames>0){
@@ -2551,7 +2579,8 @@ void world_audio(int16_t *out,int frames){
 			n=frames>256?256:frames-frames%32;
 			render_audio(out,n);
 		}
-		guard_process(&guard,out,n);
+		strike_mix(out,n);
+        guard_process(&guard,out,n);
         static float roomGain=1.f;
         bool quiet=atomic_load(&roomQuiet);
         if(quiet||roomGain<1.f)for(int i=0;i<n;i++){
@@ -2559,7 +2588,13 @@ void world_audio(int16_t *out,int frames){
             out[i*2]=(int16_t)(out[i*2]*roomGain);
             out[i*2+1]=(int16_t)(out[i*2+1]*roomGain);
         }
-		jam_audio(out,n,quiet);
+		if(liveBus)pt_mix(out,n);
+        jam_audio(out,n,quiet);
+        if(liveBus){
+            mi_jam_mix(out,n);
+            guard_process(&cloudGuard,out,n);
+            if(quiet)for(int j=0;j<n*2;j++)out[j]=(int16_t)(roomGain*out[j]);
+        }
         out+=n*2; frames-=n;
 	}
 }
@@ -4360,6 +4395,7 @@ static void draw_pedalboard(void) {
 }
 
 #include "instruments.inc"
+#include "shared_props.inc"
 static void room_stop_toggle(void){
     static float readyAt;
     if(W.clock<readyAt)return;
@@ -4401,7 +4437,7 @@ void world_render(void) {
 	draw_toys();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_pc();
-    draw_peer();
+    draw_peer();scene_draw();
 	draw_hands();
 	in_draw();
 	draw_lasers();
@@ -4409,6 +4445,7 @@ void world_render(void) {
 	draw_palm();
 	draw_tube_glass();
 	draw_glass();
+    if(pt.seed&&!startCard.open){glClear(GL_DEPTH_BUFFER_BIT);pt_draw();}
     if(startCard.open && startCard.anchored){glClear(GL_DEPTH_BUFFER_BIT);draw_start();}
 }
 

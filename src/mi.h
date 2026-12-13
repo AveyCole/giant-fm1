@@ -47,6 +47,8 @@ float mi_loom_level(void);
 // the Swarm: Clouds (always listening to the room)
 void mi_swarm_params(float position, float size, float pitch, float density, float texture,
                      float wet, float spread, float feedback, float reverb, bool freeze);
+void mi_jam_mode(bool enabled);
+void mi_jam_mix(int16_t *io,int frames);
 float mi_swarm_level(void);
 float mi_swarm_in_level(void);
 

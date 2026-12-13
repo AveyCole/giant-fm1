@@ -73,13 +73,13 @@ static void pulse_draw(void){
   int tint=0x444a50;
   if(n<16){
    int pos=panel.page*16+n;Hit *h=l->step+pos;
-   if(panel.lit[n]>.7f)tint=0xffbd67;
+   if(panel.lit[n]>.7f||(sharedPulse&(1u<<n)))tint=0xffbd67;
    else if(panel.pads)tint=n%12==0?0x478878:(0x54a&(1<<(n%12)))?0x30343b:0xa8acac;
    else if(h->vel)tint=h->mask?0xd494fb:0xf09052;
    if(!panel.pads&&head==64*rack.pattern+pos)tint=0xb8f6e1;
   }else if(n<24){
    int k=n-16;
-   tint=rack.mute&(1<<k)?0x843c39:panel.lit[n]>0?0xffba70:k==panel.track?0x67ceae:0x53585c;
+   tint=rack.mute&(1<<k)?0x843c39:(panel.lit[n]>0||(sharedPulse&(1u<<n)))?0xffba70:k==panel.track?0x67ceae:0x53585c;
    if(head>=0&&rack.beat[head/64].lane[k].step[head%64].vel&&!(rack.mute&(1<<k)))tint=0xa1e4cf;
   }else if((n==P_RUN&&rack.run)||(n==P_CHAIN&&rack.chain)||(n==P_PADS&&!panel.pads))tint=0x5ed5ac;
   else if(n==P_REC)tint=panel.record?0xff5f51:0x893f3b;

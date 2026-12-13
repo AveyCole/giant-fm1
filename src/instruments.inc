@@ -412,7 +412,7 @@ static void bed_sweep(int id,V3 prev,V3 now,float dt,float radius,Haptic *hap){
 static void bed_update(float dt, Haptic *out) {
 	for (int i = 0; i < 25; i++) {
 		IN.keyLit[i] = fmaxf(0, IN.keyLit[i] - dt * 4);
-		IN.travel[i]+=((IN.keyDown[i]?1.f:0.f)-IN.travel[i])*(1-expf(-dt*58));
+		IN.travel[i]+=(((IN.keyDown[i]||(sharedBed&(1u<<i)))?1.f:0.f)-IN.travel[i])*(1-expf(-dt*58));
 	}
 	for (int i = 0; i < 4; i++) IN.btnLit[i] = fmaxf(0, IN.btnLit[i] - dt * 4);
 	for (int h = 0; h < 2; h++) {
@@ -516,7 +516,7 @@ static void loom_update(float dt, Haptic *out) {
 	// thrown balls through the threads
 	for (int i = 0; i < NBALLS; i++) {
 		Ball *b = &W.balls[i];
-		if (b->state != BALL_THROWN) { IN.ballSeen[i] = false; continue; }
+		if (mirrored_ball(i)||b->state != BALL_THROWN) { IN.ballSeen[i] = false; continue; }
 		V3 l = in_l(IN_LOOM, b->p);
 		if (IN.ballSeen[i]) {
 			V3 lp = in_l(IN_LOOM, IN.ballPrev[i]);
@@ -537,7 +537,15 @@ static void loom_update(float dt, Haptic *out) {
 	mi_loom_mute(IN.mute);
 }
 
+static CloudGesture localCloud,partnerCloud;
+static bool localFreeze;
+static float swarmLocal[6],sharedWet;
 static void swarm_update(float dt, Haptic *out) {
+    static bool wasLive;
+    bool live=jamState==3;
+    if(live&&!wasLive){memcpy(swarmLocal,IN.sw,sizeof swarmLocal);localFreeze=IN.frozen;sharedWet=IN.sw[5];}
+    if(live||wasLive){memcpy(IN.sw,swarmLocal,sizeof swarmLocal);IN.frozen=localFreeze;}
+    wasLive=live;
 	V3 c = in_w(IN_SWARM, v3(0, SW_Y, 0));
 	int nin = 0; float depth = 0;
 	for (int h = 0; h < 2; h++) {
@@ -573,6 +581,27 @@ static void swarm_update(float dt, Haptic *out) {
 	IN.sw[3] += (dens - IN.sw[3]) * fminf(1, dt * 6);
 	float wet = IN.frozen ? .58f : nin>0 ? .58f*clampf((depth-.06f)*2.35f,0,1) : 0;
 	IN.sw[5] += (wet - IN.sw[5]) * fminf(1, dt * (wet > IN.sw[5] ? 5.0f : 1.65f));
+    if(live){
+        localFreeze=IN.frozen;
+        memcpy(swarmLocal,IN.sw,sizeof swarmLocal);
+        localCloud.active=(nin>0||localFreeze);
+        localCloud.freeze=localFreeze;
+        for(int i=0;i<6;i++){
+            float v=i==2?.5f+IN.sw[i]/24:IN.sw[i];
+            localCloud.value[i]=(uint8_t)roundf(255*clampf(v,0,1));
+        }
+        if(partnerCloud.active){
+            for(int i=0;i<6;i++){
+                float other=partnerCloud.value[i]/255.f;
+                if(i==2)other=(other-.5f)*24;
+                IN.sw[i]=i==5?fmaxf(other,IN.sw[i]):localCloud.active&&is_room_host()?(other+IN.sw[i])*.5f:other;
+            }
+            IN.frozen|=partnerCloud.freeze!=0;
+        }
+        float target=clampf(IN.sw[5],0,.58f);
+        sharedWet+=(target-sharedWet)*fminf(1,dt*(target>sharedWet?20:4));
+        IN.sw[5]=sharedWet;
+    }
 	mi_swarm_params(IN.sw[0], IN.sw[1], IN.sw[2], IN.sw[3], IN.sw[4], IN.sw[5], 0.7f, 0.12f, 0.35f, IN.frozen);
 	// its sparks: one for each grain it might be playing, where in time (depth) and pitch (height) it is
 	float rate = IN.sw[5] * (20 + 140 * fabsf(IN.sw[3] - 0.5f) * 2) * (0.3f + 3 * mi_swarm_level());
@@ -665,7 +694,7 @@ static void in_grab_update(float dt,Haptic *out){
 		}
 		if(patchHand[h]>=0)continue;
 		int target=stand_target(at);
-		if(fresh&&standMove.hand<0&&target>=0&&IN.grabT[h]<0){
+		if(fresh&&standMove.hand<0&&target>=0&&!stand_taken(target)&&IN.grabT[h]<0){
 			standMove.hand=h;standMove.kind=target;standMove.valid=true;
 			standMove.home=standMove.last=stand_pos(target);
 			standMove.gripStart=H->gripRot;
@@ -746,8 +775,8 @@ static void draw_bed(void) {
 		
 		float h = bed_black(i) ? 0.024f : 0.014f, y = top - h / 2 - IN.travel[i]*.007f;
 		Col c = bed_black(i) ? hexcol(0x22252a, 1) : hexcol(0xece4d2, 1);
-		if(IN.keyLit[i]>.01f)
-			gfx_draw(MESH_BOX,mtrs(in_w(k,v3((x0+x1)/2,BED_TOP+.035f,.011f)),q,v3(.021f,.004f,.008f)),hexcol(0x8fe0c9,1),0,NULL,IN.keyLit[i]);
+		if(IN.keyLit[i]>.01f||(sharedBed&(1u<<i)))
+			gfx_draw(MESH_BOX,mtrs(in_w(k,v3((x0+x1)/2,BED_TOP+.035f,.011f)),q,v3(.021f,.004f,.008f)),hexcol(0x8fe0c9,1),0,NULL,(sharedBed&(1u<<i))?1:IN.keyLit[i]);
 		gfx_draw(MESH_BOX, mtrs(in_w(k, v3((x0 + x1) / 2, y, (z0 + z1) / 2)), q, v3(x1 - x0, h, z1 - z0)), c, 0, NULL, .065f);
 	}
 	for(int side=-1;side<=1;side+=2){
@@ -807,7 +836,7 @@ static void draw_loom(void){
 		loom_bar(f.x,f.y,.097f,.004f,.038f,.003f,held?0xffca82:0xd2f3e8,hover||held?1:.4f);
 	}
 	for(int t=0;t<12;t++){
-		float x=LOOM_X(t),a=IN.amp[t];
+		float x=LOOM_X(t),a=fmaxf(IN.amp[t],(sharedLoom&(1u<<t))?.55f:0);
 		bool hot=IN.nearThread[0]==t||IN.nearThread[1]==t;
 		int hand=IN.grabT[0]==t?0:IN.grabT[1]==t?1:-1;
 		Col c=hexcol(hand>=0?0xffb567:hot?0x73e4ce:t%5==0?0xe1ba85:0xc3c8c4,1);

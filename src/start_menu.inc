@@ -22,11 +22,21 @@ void world_load_size(void){
 }
 static int size_hit(V3 p){
     if(roomPage)return room_hit(p);
-    if(p.y>.165f&&p.y<.28f&&p.x>-.155f&&p.x<.52f)return p.x<.18f?6:7;
-    if(fabsf(p.x)<.52f&&p.y<-.202f&&p.y>-.30f)return p.x<-.174f?4:p.x<.174f?5:8;
-    if(fabsf(p.x)>.52f||p.y>.148f||p.y<-.20f)return -1;
-    int i=(int)((p.x+.52f)/.26f);
-    return i>=0&&i<4?i:-1;
+    int x=(int)lroundf(p.x*1000+560),y=(int)lroundf(310-p.y*1000);
+    bool hostRow=jamState==3&&is_room_host();
+    if(hostRow&&x>=44&&x<1076&&y>=444&&y<508)return 12;
+    if(y>=30&&y<142&&x>=44&&x<1076&&(x-44)%208<200){
+        int k=(x-44)/208;return k<2?6+k:7+k;
+    }
+    if(y>=518&&y<606){
+        for(int i=0;i<3;i++)if(x>=40+347*i&&x<378+347*i)return i==2?8:4+i;
+    }
+    for(int i=0;i<4;i++){
+        int left=44+260*i;
+        if(x<left||x>=left+252)continue;
+        if(y>=162&&y<(hostRow?432:510))return i;
+    }
+    return -1;
 }
 static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
     bool menu=hands[0].menu;
@@ -66,7 +76,7 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
         }
         if(fabsf(a->stickX)>.65f){
             if(!startCard.stick&&!stick){
-                int first=roomPage&&jamMode?20:0, count=roomPage?23-first:9;
+                int first=roomPage&&jamMode?20:0, count=roomPage?23-first:(jamState==3&&is_room_host()?13:12);
                 startCard.focus=first+(startCard.focus-first+(a->stickX>0?1:count-1))%count;
             }
             stick=true;
@@ -85,8 +95,14 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
         else {roomPage=true;roomReveal=false;roomError=0;startCard.focus=22;}
         startCard.paint=-1;choice=-1;
     }
+    if(choice==12){if(pt_toggle())startCard.closing=true;choice=-1;startCard.paint=-1;}
     if(choice>=6){
-        if(choice==6)jamTint=(jamTint+1)%6;else jamLook=(jamLook+1)%3;
+        if(choice==6)jamTint=(jamTint+1)%10;
+        if(choice==7)jamLook=(jamLook+1)%6;
+        if(choice==9)jamFace=(jamFace+1)%5;
+        if(choice==11)jamSound=(jamSound+1)%3;
+        if(choice==10)jamCoat=(jamCoat+1)%5;
+        startCard.paint=-1;
         jam_preference(true);choice=-1;
     }
     if(choice>=4){jam_choose(choice-3);choice=-1;}
@@ -104,45 +120,55 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
 static void draw_start(void){
     int state=jamState,mode=jamMode;
     int code=startCard.focus+8*(startCard.hover[0]+1)+80*(startCard.hover[1]+1)+800*state+6400*mode+25600*(jamTint+6*jamLook);
+    code+=1000000*roomCount+10000000*lanPending;
+    bool gameButton=state==3&&is_room_host();
+    bool ready=gameButton&&pt_roster()!=1;
+    code+=pt.seed?300000000:ready?200000000:0;
     if(roomPage)code=1000000+startCard.focus+32*(startCard.hover[0]+1)+1024*(startCard.hover[1]+1)+32768*state+262144*mode+2097152*roomCount;
     if(startCard.paint!=code){
         static uint32_t px[1120*620];
         Canvas c={px,1120,620};cv_clear(&c,rgb(0x101b20));
         if(roomPage)room_draw_panel(&c);else{
-        cv_rect(&c,40,32,66,7,rgb(0xffaa65));
-        cv_text(&c,"GIANT FM-1",40,54,4,rgb(0xffedd4),0);
-        cv_text(&c,"SIZE    /    AVATAR    /    LAN",40,113,1,rgb(0x98cbc6),0);
-        for(int i=0;i<2;i++){
-            int x=405+i*340;
-            bool hi=startCard.focus==6+i||startCard.hover[0]==6+i||startCard.hover[1]==6+i;
-            cv_rect(&c,x,30,331,112,rgb(hi?0x754128:0x203b42));
-            cv_rect(&c,x,30,331,5,rgb(jamColors[jamTint]));
-            cv_text(&c,i?"HEADWEAR":"AVATAR COLOR",x+165,50,1,rgb(0xf2e6d8),1);
-            cv_text(&c,i?jamLooks[jamLook]:jamNames[jamTint],x+165,83,2,rgb(jamColors[jamTint]),1);
+        const char *titles[]={"AVATAR COLOR","HEADWEAR","FACE","JACKET","HIT SOUND"};
+        const char *values[]={jamNames[jamTint],jamLooks[jamLook],jamFaces[jamFace],jamCoats[jamCoat],jamSounds[jamSound]};
+        for(int i=0;i<5;i++){
+            int x=44+i*208,k=i<2?6+i:7+i;
+            bool hi=startCard.focus==k||startCard.hover[0]==k||startCard.hover[1]==k;
+            cv_rect(&c,x,30,200,112,rgb(hi?0x754128:0x203b42));
+            cv_rect(&c,x,30,200,5,rgb(jamColors[jamTint]));
+            cv_text(&c,titles[i],x+100,50,1,rgb(0xf2e6d8),1);
+            cv_text(&c,values[i],x+100,83,2,rgb(jamColors[jamTint]),1);
         }
         const char *names[]={"HUGE","LARGE","MEDIUM","COMPACT"};
         for(int i=0;i<4;i++){
             int x=40+i*260,m=x+130;
             bool active=i==startCard.focus,over=i==startCard.hover[0]||i==startCard.hover[1];
             uint32_t accent=rgb(over?0xffb371:active?0x79e4ca:0xaabbbc);
-            cv_rect(&c,x+4,162,252,348,rgb(over?0x4a3529:active?0x193e40:0x1e2d35));
+            cv_rect(&c,x+4,162,252,gameButton?270:348,rgb(over?0x4a3529:active?0x193e40:0x1e2d35));
             cv_rect(&c,x+4,162,252,5,accent);
             int w=(int)(210*fmSizes[i]),h=w*365/640;
-            int a=m-w/2,b=277-h/2;
+            int a=m-w/2,b=(gameButton?244:277)-h/2;
             cv_rect(&c,a,b,w,h,rgb(0x10171a));
             cv_rect(&c,a+4,b+3,w-8,h-6,rgb(0x38464b));
             cv_rect(&c,a+w/4,b+7,w/5,h/3,accent);
             for(int j=0;j<4;j++)cv_rect(&c,a+w/2+j*w/9,b+8,w/16,w/16,rgb(0x13191f));
             for(int j=0;j<16;j++)cv_rect(&c,a+6+j*(w-12)/16,b+h*2/3,(w-12)/16-1,h/4,rgb(0xe8decb));
-            cv_text(&c,names[i],m,364,3,accent,1);
+            cv_text(&c,names[i],m,gameButton?316:364,3,accent,1);
             char line[32];snprintf(line,sizeof line,"%.2f M",2.2*fmSizes[i]);
-            cv_text(&c,line,m,426,2,rgb(0xf2e6d8),1);
-            if(active)cv_text(&c,"A / X",m,476,1,accent,1);
+            cv_text(&c,line,m,gameButton?378:426,2,rgb(0xf2e6d8),1);
+            if(active&&!gameButton)cv_text(&c,"A / X",m,476,1,accent,1);
         }
+        if(gameButton)room_button(&c,12,44,444,1032,64,pt.seed?"END PASS THE LOOP  /  FREE PLAY":ready?"PASS THE LOOP   /   DRAW CHALLENGE CARDS":"PASS THE LOOP   /   WAITING FOR AN UPDATED PLAYER");
         const char *labels[]={"HOST LAN JAM","JOIN LAN JAM"};
         if(mode){
             labels[0]=state==2?"ACCEPT PLAYER":state==3?"LIVE  /  LEAVE":state==4?"ERROR  /  CLOSE":state==5?"LOST  /  CLOSE":mode==1?"WAITING  /  STOP":"SEARCHING  /  STOP";
             labels[1]=state==3?"DISCONNECT":"CANCEL JAM";
+        }
+        char liveLabel[24];
+        if(mode<=2&&mode&&state==3){
+            snprintf(liveLabel,sizeof liveLabel,"LIVE %d/8  LEAVE",roomCount?roomCount:2);
+            labels[0]=mode==1&&lanPending?"ACCEPT PLAYER":liveLabel;
+            labels[1]=mode==1?"END JAM":"DISCONNECT";
         }
         if(mode>=3){labels[0]="PRIVATE JAM";labels[1]=state==3?"ROOM LIVE":"ROOM STATUS";}
         room_button(&c,4,40,518,338,88,mode==1&&state==1?"WAIT / STOP":mode==2&&state==1?"FIND / STOP":labels[0]);

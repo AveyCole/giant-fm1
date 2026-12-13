@@ -290,6 +290,16 @@ static int16_t sample16(float x) {
 	return !isfinite(x) ? 0 : (int16_t)fminf(32767, fmaxf(-32768, x));
 }
 extern "C" void mi_process(int16_t *io, int frames) { mi_split(io, frames, nullptr); }
+// The audio thread alone switches the Clouds input. In a jam it hears
+// the entire local monitor, including the decoded remote return.
+static bool jamBus;
+extern "C" void mi_jam_mode(bool enabled){jamBus=enabled;}
+static void swarm_bus(int16_t *io,int frames,float *mix,float *dry,float *swarmSend);
+extern "C" void mi_jam_mix(int16_t *io,int frames){
+ if(!jamBus||!inited||frames<=0||frames>256)return;
+ float monitor[512];for(int i=0;i<2*frames;i++)monitor[i]=io[i];
+ swarm_bus(io,frames,monitor,nullptr,nullptr);
+}
 extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 	// All four sends ramp over 10 ms. Keep the Swarm's sidechain pre-fader.
 	static float send[4] = {1,1,1,1};
@@ -341,6 +351,9 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 	memmove(bedQ, bedQ + nb * 2, sizeof(float) * 2 * (bedQn - nb)); bedQn -= nb;
 	memmove(loomQ, loomQ + nl * 2, sizeof(float) * 2 * (loomQn - nl)); loomQn -= nl;
 	lvBed.store(pb); lvLoom.store(pl);
+    if(!jamBus)swarm_bus(io,frames,mix,dry,swarmSend);
+}
+static void swarm_bus(int16_t *io,int frames,float *mix,float *dry,float *swarmSend){
 	SwarmSet s = swarmSet;
 	clouds::Parameters *P = swarm.mutable_parameters();
 	P->position = s.position; P->size = s.size; P->pitch = s.pitch; P->density = s.density; P->texture = s.texture;
@@ -354,10 +367,11 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 		for (int j = n; j < 32; j++) in[j].l = in[j].r = 0;
 		swarm.Process(in, out, 32);
 		for (int j = 0; j < n; j++) {
-			float sendLevel=swarmSend[i+j], gain=s.wet*channelGain[2].step(), left=out[j].l*gain, right=out[j].r*gain;
+			float sendLevel=swarmSend?swarmSend[i+j]:1.f, gain=s.wet*channelGain[2].step(), left=out[j].l*gain, right=out[j].r*gain;
 			int idx=2*(i+j);
 			if(dry){dry[idx]+=left*(1-sendLevel);dry[idx+1]+=right*(1-sendLevel);}
-			float l=io[idx]+left*sendLevel, r=io[idx+1]+right*sendLevel;
+			float headroom=jamBus?1.f-.38f*gain:1.f;
+            float l=io[idx]*headroom+left*sendLevel, r=io[idx+1]*headroom+right*sendLevel;
 			psw = fmaxf(psw, fabsf(out[j].l) / 32768.0f * s.wet);
 			io[(i + j) * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
 			io[(i + j) * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);

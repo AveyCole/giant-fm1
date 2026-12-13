@@ -181,7 +181,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   if(!menu&&(edge&192))high=!high;
   eyeY+=((high?1.61f:1.38f)-eyeY)*fminf(1,dt*8);
   if(!menu&&((edge&32768)||frame==1)){yaw=0;pitch=station(-1,eyeY);}
-  if(!menu&&!(b&8192)&&!KEY('F')&&(edge&768))desktop_patch((edge&512)?1:-1);
+  if(!menu&&g.bRightTrigger<=60&&!(b&8192)&&!KEY('F')&&(edge&768))desktop_patch((edge&512)?1:-1);
   static int jumpWas=-1,cycle;
   int jump=KEY('1')||(b&8)?0:KEY('2')?1:KEY('3')?2:KEY('4')||(b&1)?3:KEY('5')?4:KEY('6')?5:(b&2)?6:-1;
   if(!menu&&!catalog&&!monitorFocus&&jump>=0&&jumpWas!=jump){
@@ -201,7 +201,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
      aim=qmul(qaxis(v3(0,1,0),atan2f(-dir.x,-dir.z)),qaxis(v3(1,0,0),asinf(dir.y)));
     }
   }
-  desktop_reach(hands+1,eye,aim,play);
+  desktop_reach(hands+1,eye,aim,play);hands[1].tap=play;
   HandIn*l=hands;l->menu=(b&16)||(menu&&(b&8192));
   HandIn*r=hands+1;r->btnLower=menu?((b&4096)!=0||play):(b&16384)!=0;r->btnUpper=false;
   if(menu){
@@ -234,6 +234,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     roll=grip&&wasGripping?roll+dt*2.8f*(!!(b&512)-!!(b&256)):0;
     wasGripping=grip;
     desktop_grip(r,eye,aim,grip,roll);
+    r->toss=KEY('T')||((b&512)&&g.bRightTrigger>60);
   }
   if(editing||monitorFocus||catalog)memset(hands,0,sizeof hands);
   world_height(dt,eye.y,false);world_update(dt,hands,eye,look,hp);

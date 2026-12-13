@@ -1,3 +1,33 @@
+Giant FM-1 Multiplayer Beta 2
+Install this full build on every device. LAN supports up to eight players on a trusted network.
+Press M or Xbox Menu on Windows or left Menu on Quest.
+Pick Host LAN Jam. Each guest picks Join LAN Jam. Reopen the menu and Accept Player for each arrival.
+Keep the host running. Leave the menu to play. End Jam disconnects the guests.
+Use the room switch to change environments for everyone. Stands move for everyone. Transport stays local.
+Cycle avatar color, headwear, face, jacket and hit sound along the top of the menu.
+LAN mode is unencrypted. Never forward UDP 39741. For online play see Private-Jams.txt.
+
+
+Install this version on all players' devices.
+After everyone joins a LAN or private jam, the host opens the menu and selects Pass the Loop.
+Use the colored beat guide at 120 BPM. Rehearse for 16 seconds, then record 8 seconds.
+Only your local mix is captured on your turn. Stop any unwanted sequencers before recording.
+Earlier takes repeat during the next turn. Everyone plays for the final 60 seconds.
+Host can end early from the same menu. The game returns to Free Play and drops the takes.
+Stay connected so your layer keeps playing. Cards are creative prompts, not scored.
+Use M or Xbox Menu to host or join. Accept each LAN player from the host menu.
+Move or rotate a stand with its usual grip. One player moves each stand at a time.
+You can play together while moving. Meridian and Loom share live controls.
+Reach into Swarm to process the whole jam. Each player hears the effect on their own mix.
+Use the top row of the menu to set your own Hit Sound to Drum, Gong or Bell.
+On Windows aim the center dot and tap Space, A or right trigger, or click the avatar with the mouse.
+On Quest use a bare fist, fingertip, mallet or ball. The person you hit chooses the sound.
+Strike an avatar's hands, body or head to play different percussion sounds.
+Throw with T or RB + right trigger on Windows. Catch with F or B in reach.
+On Quest use trigger and grip together to throw and grip to catch.
+Each player runs local firmware, sequencers, samples and recording transport.
+
+
 Giant FM-1   /   Private jams
 
 Use this build on every device. One player runs the room from inside Giant FM-1.
@@ -28,14 +58,14 @@ a private network that routes between the players. For direct internet
 play the host needs a reachable IPv4 address. The host's router must
 deliver UDP 39742 to the hosting device and the host firewall must allow
 that traffic. Only the host needs inbound connectivity. Never forward
-the separate two-player LAN discovery port 39741. Carrier-grade NAT or
+the separate LAN discovery port 39741. Carrier-grade NAT or
 double NAT may prevent direct hosting. There is no cloud relay or account.
 
 Each guest sends and receives about 1.1 Mbit/s of stereo PCM plus motion
 and network overhead. Allow at least 10 Mbit/s each way at a full host.
 Use wired Ethernet when possible. Network latency affects live playing.
 The host mixes everyone except the listener. Rooms share instrument audio
-and avatar movement. Each player has independent instruments and tempo.
+and avatar movement. Stand positions and Swarm gestures are shared. Sequencers run locally.
 No microphone, public listing or shared transport. Use trusted friends only.
 Online traffic uses Monocypher XChaCha20-Poly1305 with a generated shared
 room key. This implementation has not had an independent security audit.

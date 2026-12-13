@@ -479,10 +479,14 @@ void room_set_env(int e){
 int room_get_env(void){return curEnv;}
 static float transition;
 static bool swapped;
-void room_next_env(void){
-	if(transition>0)return;
-	transition=.32f; swapped=false;
+static int destination;
+bool room_changing(void){return transition>0;}
+int room_target(void){return transition>0?destination:curEnv;}
+void room_transition_to(int e){
+ if(transition>0||e<0||e>=ENV_COUNT||e==curEnv)return;
+ destination=e;transition=.32f;swapped=false;
 }
+void room_next_env(void){room_transition_to((curEnv+1)%ENV_COUNT);}
 const char *room_env_name(int e){return rooms[e>=0&&e<ENV_COUNT?e:0].name;}
 void room_update(float dt){
 	T+=dt;
@@ -490,7 +494,7 @@ void room_update(float dt){
 	transition=fmaxf(0,transition-fminf(dt,.035f));
 	if(!swapped && transition<=.2f){
 		transition=.2f; swapped=true;
-		room_set_env((curEnv+1)%ENV_COUNT);
+		room_set_env(destination);
 	}
 	float level=swapped?1-transition/.2f:(transition-.2f)/.12f;
 	gfx_scene_gain(level*level*(3-2*level));
