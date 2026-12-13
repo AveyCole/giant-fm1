@@ -368,35 +368,45 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 }
 
 // Dedicated voices keep the sequencer independent of Meridian's voice allocator.
-#include "pulse_samples.inc"
 struct DrumVoice {
-    int sample;float cursor,rate;
+    int sample,band;double cursor,rate;float right,rightTail;bool gap;
 	plaits::Patch patch;
 	float gain,env,fall,previous,last,tail; int fade;
 	bool hit;
 	int blocks;
 };
 static DrumVoice drum[8];
+#include "pulse_samples.inc"
 static Down kitDown={{},{},1.0};
 extern "C" void mi_drum_hit(int track,int machine,const unsigned char *p,float velocity){
+    mi_drum_shift(track,machine,p,velocity,0);
+}
+extern "C" void mi_drum_shift(int track,int machine,const unsigned char *p,float velocity,int semitones){
+    if((unsigned)semitones>15)return;
 	static const int engine[]={21,22,23,23,10,20,10,14};
 	static const int notes[]={36,49,69,65,43,68,55,48};
-	if((unsigned)track>=8||(unsigned)machine>=16)return;
+	if((unsigned)track>=8||(unsigned)machine>=232)return;
     DrumVoice &v=drum[track];
     v.sample=mi_has_sample(machine-8)?machine-8:-1;
     v.cursor=0;
-    if(v.sample>=0)v.rate=userHits[v.sample].rate/48000.f*exp2f((p[0]-64)/32.f);
+    v.gap=false;v.rightTail=v.right;
+    if(v.sample>=0){
+        v.rate=userHits[v.sample].rate/32000.0*exp2((p[0]-64)/32.0+semitones/12.0);
+        v.band=v.rate<=1?0:(int)ceil(8*log2(v.rate));
+    }
+    wanted[track].store(v.sample<0?0:page_key(v.sample,1));
     if(machine>=8)machine=track;
 	v.patch={};
 	v.patch.engine=engine[machine];
-	v.patch.note=notes[machine]+(p[0]-64)*.375f;
+	v.patch.note=notes[machine]+(p[0]-64)*.375f+semitones;
 	v.patch.decay=p[1]/127.f; v.patch.harmonics=p[2]/127.f;
 	v.patch.timbre=p[3]/127.f; v.patch.morph=machine<4?v.patch.decay:.45f;
 	v.patch.lpg_colour=.55f;
 	v.gain=.30f*velocity*p[4]/127.f;
 	v.fall=expf(-.0005f/(.022f+.56f*v.patch.decay*v.patch.decay));
-	v.tail=v.last;v.fade=72;v.previous=0;v.hit=true;v.env=1;v.blocks=0;
-	if(track==2)drum[3].fall=.85f;
+	if(v.sample>=0)v.fall=p[1]==127?1.f:expf(-.0005f/(.022f*exp2f(p[1]/12.f)));
+    v.tail=v.last;v.fade=v.sample>=0?48:72;v.previous=0;v.hit=true;v.env=1;v.blocks=0;
+	if(track==2&&drum[3].sample<0)drum[3].fall=.85f;
 }
 extern "C" void mi_drum_block(float *stereo){
 	float raw[48]={}; plaits::Voice::Frame fr[24];
@@ -405,30 +415,59 @@ extern "C" void mi_drum_block(float *stereo){
 		if(v.env<.0006f)continue;
 		plaits::Modulations mod={};
 		mod.trigger_patched=true; mod.trigger=v.hit?1:0;
-		if(v.sample<0)kit[k].Render(v.patch,mod,fr,24);
-        else {
-            const UserHit &s=userHits[v.sample];
-            for(int j=0;j<24;j++){
-                int a=(int)v.cursor;
-                float x=a+1<s.count?s.pcm[a]+(s.pcm[a+1]-s.pcm[a])*(v.cursor-a):0;
-                fr[j].out=sample16(x*32767);
-                v.cursor+=v.rate;
-            }
-        }
-		v.hit=false;
+		if(v.sample>=0)continue;
+        kit[k].Render(v.patch,mod,fr,24);
+        v.hit=false;
 		float amp=v.gain*v.env*fminf(1.f,++v.blocks*.45f);
 		float pan=(k%3-1)*.12f;
 		for(int j=0;j<24;j++){
 			float g=v.previous+(amp-v.previous)*((j+1.f)/24.f);
 			float a=g*fr[j].out/32768.f+v.tail*(v.fade/72.f);
 			if(v.fade)--v.fade;
-			v.last=a;
+			v.last=v.right=a;
 			raw[j*2]+=a*(1-pan);raw[j*2+1]+=a*(1+pan);
 		}
 		v.previous=amp;v.env*=v.fall;
 	}
 	int count;
 	down_run(&kitDown,raw,24,stereo,&count);
+    if(inited)for(int k=0;k<8;k++){
+        DrumVoice &v=drum[k];
+        if(v.sample<0||v.env<.0006f)continue;
+        const UserHit &s=userHits[v.sample];
+        int block=(int)v.cursor/CHUNK;
+        const float *data=s.pcm;
+        int key=page_key(v.sample,block);
+        StreamPage &page=pages[k][block%RING];
+        if(block){
+            wanted[k].store(key);
+            int expected=key;
+            data=page.key.compare_exchange_strong(expected,-2)?page.data:nullptr;
+        }
+        if(!data&&!v.gap){
+            v.gap=true;v.tail=v.last;v.rightTail=v.right;v.fade=48;v.previous=0;
+        }
+        if(data)v.gap=false;
+        float amp=data?v.gain*v.env*fminf(1.f,++v.blocks*.45f):0;
+        for(int j=0;j<16;j++){
+            int a=(int)v.cursor;
+            float l=0,r=0;
+            if(data&&a<s.count){
+                const float *x=data+2*(a-block*CHUNK+PAD-15);
+                const float *w=kernels[v.band][(int)((v.cursor-a)*128)];
+                for(int t=0;t<TAPS;t++){l+=w[t]*x[2*t];r+=w[t]*x[2*t+1];}
+            }
+            float g=v.previous+(amp-v.previous)*((j+1)/16.f);
+            float tail=v.fade/48.f;
+            if(v.fade)--v.fade;
+            v.last=g*l+v.tail*tail;v.right=g*r+v.rightTail*tail;
+            stereo[2*j]+=v.last;stereo[2*j+1]+=v.right;
+            v.cursor+=v.rate;
+        }
+        if(block&&data)page.key.store(key);
+        v.previous=amp;v.env*=v.fall;
+        if(v.cursor>=s.count||v.env<.0006f){v.env=0;v.last=v.right=0;wanted[k].store(0);}
+    }
 	for(int j=0;j<32;j+=2){
         float scale=32768.f*channelGain[4].step();
         stereo[j]*=scale; stereo[j+1]*=scale;

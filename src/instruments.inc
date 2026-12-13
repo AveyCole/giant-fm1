@@ -76,13 +76,13 @@ static void rect_of(V3 p, Q4 q, float x0, float x1, float z0, float z1, float r[
 }
 static bool rect_hit(const float a[4], const float b[4]) { return a[1] > b[0] && a[0] < b[1] && a[3] > b[2] && a[2] < b[3]; }
 static const float IN_FOOT[IN_N][4] = {   // x0 x1 z0 z1 (with room to stand at it, toward +z)
-	{ -0.58f, 0.58f, -0.32f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f }, {-.61f,.61f,-.35f,.88f} };
+	{ -0.60f, 0.60f, -0.34f, 0.90f }, { -0.70f, 0.70f, -0.20f, 0.85f }, { -0.45f, 0.45f, -0.45f, 0.80f }, {-.63f,.63f,-.43f,.91f} };
 static int in_hits(int k, V3 p, float yaw, V3 stand, int stop, const bool *placed) {
 	Q4 q = qaxis(v3(0, 1, 0), yaw);
 	float me[4], o[4];
 	// (the Swarm floats: only its stand and the air round it need the floor, and room to stand at it can be shared)
 	bool small = k == IN_SWARM;
-	float sz1 = small ? 0.85f : 0;   // (others' standing room: shared with it)
+	float sz1 = .46f;   // (others' standing room: shared with it)
 	rect_of(p, q, IN_FOOT[k][0], IN_FOOT[k][1], IN_FOOT[k][2], small ? 0.45f : IN_FOOT[k][3], me);
 	float fm[4] = { -(BODY_W / 2 + 0.62f), BODY_W / 2 + 0.75f, DEV.z - BODY_D / 2 - 0.35f, stand.z + 0.35f };
 	if (rect_hit(me, fm)) return -1;
@@ -99,11 +99,18 @@ static int in_hits(int k, V3 p, float yaw, V3 stand, int stop, const bool *place
 enum { MOVE_BOARD=IN_N, MOVE_COUNT };
 static struct {
 	int hand,kind;
-	V3 offset,home,last,saved[ENV_COUNT][MOVE_COUNT];
+	Q4 gripStart;
+    float initialYaw,lastYaw,savedYaw[ENV_COUNT][MOVE_COUNT];
+    V3 offset,home,last,saved[ENV_COUNT][MOVE_COUNT];
 	bool valid,custom[ENV_COUNT][MOVE_COUNT];
 } standMove={.hand=-1};
 static V3 stand_pos(int k){return k==MOVE_BOARD?PB.pos:IN.pos[k];}
 static Q4 stand_rot(int k){return k==MOVE_BOARD?PB.yq:IN.q[k];}
+static float stand_yaw(int k){return k==MOVE_BOARD?PB.yaw:IN.yaw[k];}
+static void stand_turn(int k,float yaw){
+    if(k==MOVE_BOARD){PB.yaw=yaw;PB.yq=qaxis(v3(0,1,0),yaw);}
+    else{IN.yaw[k]=yaw;IN.q[k]=qaxis(v3(0,1,0),yaw);}
+}
 static void stand_set(int k,V3 p){
 	if(k!=MOVE_BOARD){IN.pos[k]=p;return;}
 	PB.pos=p;pb_frame();
@@ -132,11 +139,25 @@ static int stand_target(V3 point){
 	return -1;
 }
 static V3 footprint(int k){
-	if(k==MOVE_BOARD)return v3(PB_W/2+.59f,.66f,.34f);
-	if(k==IN_DRUM)return v3(.597f,.55f,.345f);
-	if(k==IN_BED)return v3(.54f,.51f,.31f);
-	if(k==IN_LOOM)return v3(.62f,.91f,.25f);
+	if(k==MOVE_BOARD)return v3(PB_W/2+.59f,.76f,.49f);
+	if(k==IN_DRUM)return v3(.625f,.72f,.42f);
+	if(k==IN_BED)return v3(.595f,.58f,.335f);
+	if(k==IN_LOOM)return v3(.675f,.91f,.26f);
 	return v3(.38f,.86f,.38f);
+}
+// Test both local axes of each footprint so diagonally parked instruments
+// can approach each other without intersecting the outermost controls.
+static bool stand_overlap(int k,V3 p,int j){
+    V3 a=footprint(k),b=footprint(j),delta=vsub(stand_pos(j),p);
+    Q4 q=stand_rot(k),r=stand_rot(j);
+    V3 axes[]={qrot(q,v3(1,0,0)),qrot(q,v3(0,0,1)),qrot(r,v3(1,0,0)),qrot(r,v3(0,0,1))};
+    for(int i=0;i<4;i++){
+        V3 u=axes[i];
+        float extent=a.x*fabsf(vdot(u,axes[0]))+a.z*fabsf(vdot(u,axes[1]))
+                   +b.x*fabsf(vdot(u,axes[2]))+b.z*fabsf(vdot(u,axes[3]));
+        if(fabsf(vdot(u,delta))>=extent)return false;
+    }
+    return true;
 }
 static bool stand_fits(int k,V3 p){
 	V3 size=footprint(k);Q4 q=stand_rot(k);
@@ -148,12 +169,8 @@ static bool stand_fits(int k,V3 p){
 	rect_of(pcPos,pcRot,-.62f,.62f,-.46f,.48f,o);if(rect_hit(me,o))return false;
 	rect_of(shelfPos,shelfRot,-HUB_HW*shelfScale,HUB_HW*shelfScale,-.35f,.17f,o);if(rect_hit(me,o))return false;
 	rect_of(BOWL,qident(),-.19f,.19f,-.19f,.19f,o);if(rect_hit(me,o))return false;
-	for(int j=0;j<MOVE_COUNT;j++)if(j!=k){
-		V3 s=footprint(j);
-		rect_of(stand_pos(j),stand_rot(j),-s.x,s.x,-s.z,s.z,o);
-		if(rect_hit(me,o))return false;
-	}
-	return true;
+	for(int j=0;j<MOVE_COUNT;j++)if(j!=k&&stand_overlap(k,p,j))return false;
+    return true;
 }
 static void in_place(void) {
     mixHeld[0]=mixHeld[1]=-1;
@@ -194,9 +211,31 @@ static void in_place(void) {
 		IN.pos[k] = bp; IN.yaw[k] = by; IN.q[k] = qaxis(v3(0, 1, 0), by); done[k] = true;
 		LOGI("%s: at (%.2f, %.2f) facing %.0f deg, %d in the way", k == IN_BED ? "meridian" : k == IN_LOOM ? "loom" : k==IN_DRUM?"pulse":"swarm", bp.x, bp.z, by * 57.29578f, bestHits);
 	}
-	for(int k=0;k<MOVE_COUNT;k++){
-		int e=room_get_env();
-		if(standMove.custom[e][k]&&stand_fits(k,standMove.saved[e][k]))stand_set(k,standMove.saved[e][k]);
+	// A scoring pass can find no zero-penalty candidate in a tight room.
+    // Repair those placements using physical clearance, without reserving aisles.
+    for(int k=IN_DRUM;k>=0;k--){
+        V3 origin=stand_pos(k);float initial=stand_yaw(k);
+        if(stand_fits(k,origin))continue;
+        bool found=false;
+        for(int radius=0;radius<=45&&!found;radius++)
+        for(int i=0;i<(radius?24:1)&&!found;i++){
+            float a=i*(2*M_PI/24);
+            V3 p=vadd(origin,v3(.105f*radius*cosf(a),0,.105f*radius*sinf(a)));
+            for(int t=0;t<8;t++){
+                stand_turn(k,initial+(t%2?-1:1)*((t+1)/2)*M_PI/8);
+                if(stand_fits(k,p)){stand_set(k,p);found=true;break;}
+            }
+        }
+        if(!found)stand_turn(k,initial);
+    }
+    for(int k=0;k<MOVE_COUNT;k++){
+        int e=room_get_env();
+		if(standMove.custom[e][k]){
+            float old=stand_yaw(k);
+            stand_turn(k,standMove.savedYaw[e][k]);
+            if(stand_fits(k,standMove.saved[e][k]))stand_set(k,standMove.saved[e][k]);
+            else stand_turn(k,old);
+        }
 	}
 	IN.placed = true;
 }
@@ -569,20 +608,25 @@ static int in_target(V3 at){
 static void move_stand(int h,V3 at,bool down,float dt,Haptic *out){
 	int k=standMove.kind;
 	if(down){
-		V3 dst=vadd(at,standMove.offset);
+		Q4 delta=qmul(W.hands[h].gripRot,qconj(standMove.gripStart));
+        // Extract twist about world up, leaving pitch and roll on the hand.
+        float turn=delta.w*delta.w+delta.y*delta.y<.001f?stand_yaw(k)-standMove.initialYaw:
+            2*atan2f(delta.y,delta.w);
+        float yaw=standMove.initialYaw+turn;
+        stand_turn(k,yaw);
+        V3 dst=vadd(at,qrot(qaxis(v3(0,1,0),turn),standMove.offset));
 		dst.y=clampf(dst.y,0,.28f);
 		stand_set(k,vlerp(stand_pos(k),dst,1-expf(-35*dt)));
 		dst.y=0;
 		standMove.valid=stand_fits(k,dst);
-		if(standMove.valid)standMove.last=dst;
+		if(standMove.valid){standMove.last=dst;standMove.lastYaw=yaw;}
 	}else{
 		V3 place=W.hands[h].valid?standMove.last:standMove.home;
-		stand_set(k,place);
+		stand_turn(k,W.hands[h].valid?standMove.lastYaw:standMove.initialYaw);
+        stand_set(k,place);
 		int env=room_get_env();
-		standMove.saved[env][k]=place; standMove.custom[env][k]=true;
+		standMove.savedYaw[env][k]=stand_yaw(k);standMove.saved[env][k]=place; standMove.custom[env][k]=true;
 		standMove.hand=-1;
-		float yaw=atan2f(gHeadW.x-place.x,gHeadW.z-place.z);
-		if(k==IN_SWARM){IN.yaw[k]=yaw;IN.q[k]=qaxis(v3(0,1,0),yaw);}
 		buzz(out+h,.32f,.02f);
 	}
 }
@@ -619,7 +663,9 @@ static void in_grab_update(float dt,Haptic *out){
 		if(fresh&&standMove.hand<0&&target>=0&&IN.grabT[h]<0){
 			standMove.hand=h;standMove.kind=target;standMove.valid=true;
 			standMove.home=standMove.last=stand_pos(target);
-			standMove.offset=vsub(standMove.home,at);
+			standMove.gripStart=H->gripRot;
+            standMove.initialYaw=standMove.lastYaw=stand_yaw(target);
+            standMove.offset=vsub(standMove.home,at);
 			hand_keys_up(h);buzz(out+h,.35f,.028f);
 		}
 		if(standMove.hand==h){move_stand(h,at,g,dt,out);continue;}

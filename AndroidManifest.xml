@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.aveycole.giantfm1"
-    android:versionCode="17"
-    android:versionName="1.6.0"
+    android:versionCode="18"
+    android:versionName="1.7.0"
     android:installLocation="auto">
 
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="32" />
@@ -25,7 +25,7 @@
     </queries>
 
     <application
-        android:icon="@drawable/giantfm"
+        android:icon="@mipmap/launcher" android:roundIcon="@mipmap/launcher"
         android:label="Giant FM-1"
         android:hasCode="true"
         android:extractNativeLibs="true"
@@ -33,7 +33,7 @@
         <meta-data android:name="com.oculus.supportedDevices" android:value="quest|quest2|quest3|questpro" />
         <meta-data android:name="com.oculus.handtracking.frequency" android:value="HIGH" />
         <meta-data android:name="com.oculus.handtracking.version" android:value="V2.0" />
-        <activity
+        <activity android:icon="@mipmap/launcher"
             android:name="android.app.NativeActivity"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:launchMode="singleTask"

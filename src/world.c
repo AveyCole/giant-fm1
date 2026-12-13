@@ -95,6 +95,12 @@ static V3 shelfPos; static Q4 shelfRot; static float shelfScale = 1.0f;   // (sm
 static V3 hub_c(void) { return vadd(shelfPos, v3(0, HUB_Y, 0)); }
 static Q4 hub_q(void) { return qmul(shelfRot, qaxis(v3(1, 0, 0), -HUB_TILTA)); }
 // the tube comes into the back of the screen: a housing there (the cartridges' store), its port on the housing's back
+static atomic_bool roomQuiet;
+static bool stopDown[2];
+static void room_stop_toggle(void);
+static V3 stop_pos(void){
+    return vadd(hub_c(),qrot(hub_q(),v3(0,-.46f*shelfScale,.038f)));
+}
 #define HUB_HOUSE v3(0.16f, 0.02f, -0.105f)   // the housing's centre, in the screen's frame
 static V3 hub_port(void) { V3 h = HUB_HOUSE; return vadd(hub_c(), qrot(hub_q(), v3(h.x * shelfScale, h.y * shelfScale, h.z - 0.06f))); }
 static V3 hub_back(void) { return qrot(hub_q(), v3(0, 0, -1)); }   // out of the screen's back
@@ -226,7 +232,7 @@ typedef struct {
 	unsigned labelTex, backTex;
 } Cart;
 // what a hand's laser points at
-enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS, LZ_PEDAL };
+enum { LZ_NONE, LZ_CART, LZ_MALLET, LZ_DOCK, LZ_SHELF, LZ_BALL, LZ_ZONE, LZ_WALKER, LZ_DIAL, LZ_PANELBTN, LZ_WEB, LZ_PCBTN, LZ_PCKB, LZ_GLASS, LZ_ROOM_STOP, LZ_PEDAL };
 // bouncing balls: in a bowl by the rack; dropped over the keyboard they bounce on it, playing the keys they land on,
 // held in by the keyboard's edges, until a hand takes them out
 #define NBALLS 6
@@ -277,7 +283,8 @@ static const float WALK_DIV[] = { 0.5f, 0.25f, 0.125f, 0.0625f };
 
 static struct {
 	char dataDir[256];
-	V3 rigPos; float rigYaw; bool centred;
+	V3 rigPos; float rigYaw;
+    float heightStart, heightTarget, heightTime; bool raised, heightPressed; bool centred;
 	Cart carts[SHELF_SLOTS]; int ncart;
 	const Firmware *fw;            // the firmware running (NULL: no cartridge)
 	int insertedCart;
@@ -669,6 +676,23 @@ void world_init(const char *dataDir) {
 	LOGI("labels: %d of %d", nlabels, (ATLAS_W / CELL_W) * (ATLAS_H / CELL_H));
 }
 
+// Calibrate once per toggle. A fixed offset keeps head and hands in the same space.
+static void toggle_height(float eyeY) {
+    if(!isfinite(eyeY) || eyeY < .45f || eyeY > 2.5f) return;
+    W.raised = !W.raised;
+    W.heightStart = W.rigPos.y;
+    W.heightTarget = W.raised ? fmaxf(0,1.62f-eyeY) : 0;
+    W.heightTime = 0;
+}
+void world_height(float dt, float eyeY, bool pressed) {
+    if(pressed && !W.heightPressed) toggle_height(eyeY);
+    W.heightPressed = pressed;
+    W.heightTime = fminf(1,W.heightTime+fminf(.05f,fmaxf(dt,0))/.55f);
+    float u = W.heightTime;
+    W.rigPos.y = u>=1 ? W.heightTarget :
+        W.heightStart+(W.heightTarget-W.heightStart)*u*u*(3-2*u);
+}
+
 void world_rig(V3 *pos, Q4 *rot) { *pos = W.rigPos; *rot = qaxis(v3(0, 1, 0), W.rigYaw); }
 
 static float yaw_of(Q4 q) { V3 f = qrot(q, v3(0, 0, -1)); return atan2f(-f.x, -f.z); }
@@ -677,7 +701,7 @@ static void recentre(V3 headStage, Q4 headRotStage) {
 	W.rigYaw = -yaw_of(headRotStage);
 	V3 target = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
 	V3 h = qrot(qaxis(v3(0, 1, 0), W.rigYaw), headStage);
-	W.rigPos = v3(target.x - h.x, 0, target.z - h.z);
+	W.rigPos = v3(target.x - h.x, W.rigPos.y, target.z - h.z);
 	W.centred = true;
 }
 
@@ -1190,6 +1214,8 @@ static void laser_update(int h, Haptic *hap) {
 	} else if (W.hoverEnc[h] < 0 && W.grabEnc[h] < 0 && cart_near(finger(H)) < 0 && rack_near(finger(H)) < 0 && ball_near(finger(H)) < 0
 	           && walker_near(finger(H)) < 0 && W.hoverDial[h] < 0 && !W.btnNear[h]) {   // (within reach, the hand wins)
 		pc_laser(o, d, &best, &kind, &idx, h);
+        float stopT=ray_box(o,d,stop_pos(),hub_q(),vmul(v3(.205f,.068f,.038f),shelfScale));
+        if(stopT>=0 && stopT<best){best=stopT;kind=LZ_ROOM_STOP;idx=0;}
 		pb_laser(o, d, &best, &kind, &idx);
 		{   // the hub screen
 			V3 c = hub_c(); Q4 q = hub_q(); V3 n = qrot(q, v3(0, 0, 1));
@@ -1946,8 +1972,8 @@ static void mallet_away(int h) {
 	for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
 }
 // the palm menu: turn a tracked hand's palm to your face and buttons float over it; poke them with the other hand
-enum { PM_TURNL, PM_TURNR, PM_ROOM, PM_HOME, PM_MALLETS, PM_N };
-static const char *PM_NAME[PM_N] = { "< TURN", "TURN >", "ROOM", "HOME", "MALLETS" };
+enum { PM_TURNL, PM_TURNR, PM_ROOM, PM_HOME, PM_MALLETS, PM_HEIGHT, PM_N };
+static const char *PM_NAME[PM_N] = { "< TURN", "TURN >", "ROOM", "HOME", "MALLETS", "STAND" };
 #define PM_BW 0.050f
 #define PM_BH 0.036f
 static struct { int hand; float show; V3 c; Q4 q; bool in[PM_N]; float lit[PM_N]; unsigned tex; float open[2]; } PM = { -1 };
@@ -1997,7 +2023,8 @@ static void palm_update(float dt, V3 headS, Q4 headQS, Haptic *out) {
 			case PM_TURNL: pm_turn((float)M_PI / 6); break;
 			case PM_TURNR: pm_turn(-(float)M_PI / 6); break;
 			case PM_ROOM: room_next_env(); break;
-			case PM_HOME: recentre(headS, headQS); break;
+			case PM_HEIGHT: toggle_height(headS.y); break;
+            case PM_HOME: recentre(headS, headQS); break;
 			case PM_MALLETS:
 				if (!W.empty[0] || !W.empty[1]) { mallet_away(0); mallet_away(1); }
 				else for (int h = 0; h < 2; h++) { W.empty[h] = false; for (int k = 0; k < MAX_HEADS; k++) W.head[h][k] = v3(0, 0, 0); }
@@ -2009,16 +2036,19 @@ static void palm_update(float dt, V3 headS, Q4 headQS, Haptic *out) {
 }
 static void draw_palm(void) {
 	if (PM.hand < 0 || PM.show < 0.05f) return;
-	enum { TW = 640, TH = 96 };
-	if (!PM.tex) {
+	enum { TW = PM_N*128, TH = 96 };
+    static bool showedRaised;
+    if (!PM.tex || showedRaised!=W.raised) {
 		static uint32_t px[TW * TH];
 		Canvas c = { px, TW, TH };
 		cv_clear(&c, rgb(0x1b2328));
 		for (int i = 0; i < PM_N; i++) {
 			cv_frame(&c, i * 128 + 4, 4, 120, TH - 8, rgb(0x5cc9b5));
-			cv_text(&c, PM_NAME[i], i * 128 + 64, 36, 2, rgb(0xe9dfc6), 1);
+			cv_text(&c, i==PM_HEIGHT && W.raised ? "SIT" : PM_NAME[i], i * 128 + 64, 36, 2, rgb(0xe9dfc6), 1);
 		}
-		PM.tex = gfx_tex_create(TW, TH, px, false);
+		showedRaised=W.raised;
+        if(PM.tex) gfx_tex_update(PM.tex,TW,TH,px);
+        else PM.tex = gfx_tex_create(TW, TH, px, false);
 	}
 	float a = PM.show;
 	for (int i = 0; i < PM_N; i++) {
@@ -2212,7 +2242,16 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			}
 			laser_update(h, hap);
 			pc_input(h, dt, hap);
-			W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
+            V3 stopLocal=qrot(qconj(hub_q()),vsub(finger(H),stop_pos()));
+            bool stopNear=fabsf(stopLocal.x)<.20f*shelfScale && fabsf(stopLocal.y)<.064f*shelfScale && fabsf(stopLocal.z)<.055f;
+            bool stopPress=sq||H->trigger>.55f;
+            if(!stopDown[h] && stopPress && (W.laserKind[h]==LZ_ROOM_STOP||stopNear)){
+                room_stop_toggle();
+                buzz(hap,.8f,.06f);
+                sqEdge=false;
+            }
+            stopDown[h]=stopPress;
+            W.rayEnc[h] = W.hoverEnc[h] < 0 && W.laserKind[h] == LZ_NONE ? ray_enc(H) : -1;
 			if (sqEdge && W.hoverEnc[h]>=0 && !in_busy(h) && W.hoverDial[h]<0) {
 				W.grabEnc[h]=W.hoverEnc[h]; W.encMode[h]=0; W.encRoll[h]=0;
 				W.encY[h]=finger(H).y; W.prevUp[h]=qrot(H->gripRot,v3(0,1,0));
@@ -2481,6 +2520,13 @@ void world_audio(int16_t *out,int frames){
 			render_audio(out,n);
 		}
 		guard_process(&guard,out,n);
+        static float roomGain=1.f;
+        bool quiet=atomic_load(&roomQuiet);
+        if(quiet||roomGain<1.f)for(int i=0;i<n;i++){
+            roomGain=clampf(roomGain+(quiet?-1.f:1.f)/192.f,0,1);
+            out[i*2]=(int16_t)(out[i*2]*roomGain);
+            out[i*2+1]=(int16_t)(out[i*2+1]*roomGain);
+        }
 		out+=n*2; frames-=n;
 	}
 }
@@ -2736,7 +2782,22 @@ static void draw_hub(void) {
 	boxq(vadd(c, qrot(q, v3(0, 0, -0.026f))), q, v3((HUB_SW + 0.07f) * k, (HUB_SH + 0.07f) * k, 0.045f), frame, 0);
 	boxq(vadd(c, qrot(q, v3(0, -(HUB_SH / 2 + 0.035f) * k, 0.001f))), q, v3((HUB_SW + 0.07f) * k, 0.007f, 0.012f), teal, 1.0f);
 	gfx_draw(MESH_QUAD, mtrs(vadd(c, qrot(q, v3(0, 0, 0.0f))), q, v3(HUB_SW * k, HUB_SH * k, 1)), col(1, 1, 1, 1), hub_tex(), NULL, 1.0f);
-	// floating: a small emitter under it, its ring lit, and a faint pool of light on the floor
+	// Dedicated stop key follows the hub even in open environments.
+    static unsigned stopTex[2];
+    bool muted=atomic_load(&roomQuiet);
+    if(!stopTex[muted]){
+        static uint32_t px[512*128];
+        Canvas face={px,512,128};
+        cv_clear(&face,rgb(muted?0x145948:0x982c23));
+        cv_frame(&face,7,7,498,114,rgb(0xffdbac));
+        cv_text(&face,muted?"SOUND ON":"ROOM STOP",256,32,4,rgb(0xfff6e6),1);
+        stopTex[muted]=gfx_tex_create(512,128,px,false);
+    }
+    V3 key=stop_pos();
+    boxq(key,q,vmul(v3(.42f,.134f,.06f),k),frame,0);
+    float glow=W.laserKind[0]==LZ_ROOM_STOP||W.laserKind[1]==LZ_ROOM_STOP?1:.72f;
+    gfx_draw(MESH_QUAD,mtrs(vadd(key,qrot(q,v3(0,0,.032f*k))),q,v3(.40f*k,.111f*k,1)),col(1,1,1,1),stopTex[muted],NULL,glow);
+    // floating: a small emitter under it, its ring lit, and a faint pool of light on the floor
 	V3 pod = vadd(shelfPos, v3(0, 0.62f + 0.012f * sinf(W.clock * 1.7f), 0));
 	gfx_draw(MESH_CYL, mtrs(pod, shelfRot, v3(0.22f, 0.05f, 0.22f)), frame, 0, NULL, 0);
 	gfx_draw(MESH_CYL, mtrs(vadd(pod, v3(0, 0.028f, 0)), shelfRot, v3(0.20f, 0.008f, 0.20f)), teal, 0, NULL, 1.0f);
@@ -4265,6 +4326,28 @@ static void draw_pedalboard(void) {
 }
 
 #include "instruments.inc"
+static void room_stop_toggle(void){
+    static float readyAt;
+    if(W.clock<readyAt)return;
+    readyAt=W.clock+.35f;
+    bool quiet=!atomic_load(&roomQuiet);
+    atomic_store(&roomQuiet,quiet);
+    if(!quiet)return;
+    rack.run=false;panel.record=false;edited=true;
+    for(int i=0;i<8;i++)atomic_store(manual+i,0);
+    publish_beat();
+    agent_stop_all();
+    tape_cmd(TAPE_CMD_STOP);
+    toys_home();
+    W.ndrop=0;
+    for(int k=0;k<FM1_KEYS;k++){
+        if(W.keyBy[k]&&W.fw)W.fw->key(k,false,0);
+        W.keyBy[k]=0;
+    }
+    for(int k=0;k<25;k++)if(IN.keyDown[k]){mi_bed_off(k);IN.keyDown[k]=0;}
+    IN.frozen=false;
+    web_home();
+}
 static bool stand_held(int h){return mixHeld[h]>=0||standMove.hand==h||panel.held[h]>=0;}
 
 void world_render(void) {

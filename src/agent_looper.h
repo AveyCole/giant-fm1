@@ -13,6 +13,7 @@ typedef struct {
     bool autoDub,link,click;
     int wave[AL_POINTS];
 } LoopView;
+void agent_stop_all(void);
 void agent_init(void);
 void agent_bpm(int bpm);
 bool agent_trim(int bank,int start,int end);

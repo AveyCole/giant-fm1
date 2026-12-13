@@ -19,6 +19,7 @@ typedef struct { float amp, sec; } Haptic;
 
 void world_init(const char *dataDir);
 // the play space's offset in the world: world = rigPos + rigRot * stage
+void world_height(float dt, float eyeY, bool pressed);
 void world_rig(V3 *pos, Q4 *rot);
 // hands in stage space; head in stage space. haptics out: one buzz a hand, or amp 0
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]);

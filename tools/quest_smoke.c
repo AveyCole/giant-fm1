@@ -182,6 +182,12 @@ static void tube_checks(void){
 }
 // A temporary stereo fixture with opposite polarities would cancel on downmix.
 #include <unistd.h>
+static void wav_copy(const char *src,const char *dst){
+    FILE *in=fopen(src,"rb"),*out=fopen(dst,"wb");assert(in&&out);
+    char buf[1024];size_t n;
+    while((n=fread(buf,1,sizeof buf,in)))assert(fwrite(buf,1,n,out)==n);
+    fclose(in);fclose(out);
+}
 static void wav_checks(void){
     char dir[]="/data/local/tmp/gfm_wav_XXXXXX";assert(mkdtemp(dir));
     mi_samples(dir);
@@ -201,7 +207,7 @@ static void wav_checks(void){
     float out[32];
     for(int pass=0;pass<3;pass++){
         mix_set(4,pass==2?-40:0);
-        for(int j=0;j<600;j++)mi_drum_block(out);
+        for(int j=0;j<12000;j++)mi_drum_block(out);
         param[0]=pass==1?96:64;
         mi_drum_hit(0,8,param,1);
         int crosses=0;float last=0,peak=0;
@@ -209,18 +215,86 @@ static void wav_checks(void){
             mi_drum_block(out);
             for(int n=0;n<32;n+=2){
                 if(last<=0&&out[n]>0)crosses++;
-                last=out[n];peak=fmaxf(peak,fabsf(last));
+                assert(fabsf(out[n+1])<.01f);last=out[n];peak=fmaxf(peak,fabsf(last));
             }
         }
         if(pass==2)assert(peak==0);
-        else {assert(peak>500&&peak<2400);assert(abs(crosses-(pass?24:12))<=2);}
+        else {assert(peak>3000&&peak<4000);assert(abs(crosses-(pass?24:12))<=2);}
     }
-    mix_set(4,5);mi_samples(W.dataDir);
+    mix_set(4,5);
+    char extra[160],saved[sizeof W.dataDir];strcpy(saved,W.dataDir);strcpy(W.dataDir,dir);
+    const char *files[]={"Brick.WAV","Dusty Rim.wav","Fuzz.wav","Wood hit.wav","Amber.wav"};
+    for(int i=0;i<4;i++){
+        snprintf(extra,sizeof extra,"%s/Pulse/%s",dir,files[i]);wav_copy(path,extra);
+    }
+    mi_samples(dir);assert(mi_sample_count()==5);
+    rack.pattern=panel.track=wavPage=0;panel.held[0]=panel.held[1]=-1;
+    Haptic hp={0};
+    V3 taps[]={wav_point(.27f,-.15f,.01f),wav_point(0,.09f,.01f)};
+    for(int i=0;i<2;i++){
+        assert(pulse_grip(0,true,true,taps[i],&hp));
+        assert(pulse_grip(0,false,false,taps[i],&hp));
+    }
+    Lane *lane=rack.beat[0].lane;
+    assert(!strcmp(mi_sample_name(lane->machine-8),"Wood hit.wav"));
+    assert((atomic_load(manual)>>16)==lane->machine+1);
+    lane[1].machine=9;beat_file(true);
+    snprintf(extra,sizeof extra,"%s/Pulse/%s",dir,files[4]);wav_copy(path,extra);
+    mi_samples(dir);beat_file(false);
+    assert(!strcmp(mi_sample_name(lane->machine-8),"Wood hit.wav"));
+    assert(!strcmp(mi_sample_name(lane[1].machine-8),"Brick.WAV"));
+    wav_action(WAV_RESET,lane);assert(lane->machine==0);
+    for(int i=0;i<5;i++){
+        snprintf(extra,sizeof extra,"%s/Pulse/%s",dir,files[i]);unlink(extra);
+    }
+    mi_samples(dir);beat_file(false);
+    assert(!mi_has_sample(lane->machine-8)&&!strcmp(mi_sample_name(lane->machine-8),"Wood hit.wav"));
+    snprintf(extra,sizeof extra,"%s/pulse-v2.bin",dir);unlink(extra);
+    // Eight voices at real-time speed, 6 seconds of stereo 24-bit / 96k.
+    unsigned char hdr[44];memcpy(hdr,header,44);
+    uint32_t bytes=96000*6*6,riff=36+bytes,rate=96000,bps=rate*6;
+    memcpy(hdr+4,&riff,4);memcpy(hdr+24,&rate,4);memcpy(hdr+28,&bps,4);
+    hdr[32]=6;hdr[34]=24;memcpy(hdr+40,&bytes,4);
+    f=fopen(path,"wb");assert(f);fwrite(hdr,1,44,f);
+    unsigned char data[960*6];
+    for(int i=0;i<960;i++){
+        int x=4000000*sinf(i*2*M_PI/96),y=-x;
+        memcpy(data+i*6,&x,3);memcpy(data+i*6+3,&y,3);
+    }
+    for(int i=0;i<600;i++)fwrite(data,1,sizeof data,f);
+    fclose(f);mi_samples(dir);assert(mi_has_sample(0));
+    param[0]=64;mix_set(4,0);
+    for(int i=0;i<8;i++)mi_drum_hit(i,8,param,.1f);
+    for(int t=0;t<610;t++){
+        float peak=0;
+        for(int j=0;j<20;j++){
+            mi_drum_block(out);
+            for(int a=0;a<32;a+=2){
+                assert(fabsf(out[a]+out[a+1])<.1f);
+                peak=fmaxf(peak,fabsf(out[a]));
+            }
+        }
+        if(t>5&&t<599)assert(peak>3400&&peak<4000);
+        if(t>601)assert(!peak);
+        usleep(10000);
+    }
+    puts("Eight 96 kHz 24-bit stereo voices reached six seconds and ended cleanly");
+    strcpy(W.dataDir,saved);mi_samples(W.dataDir);
+    puts("Pulse file pages, preview, independent tracks, reorder, synth reset and missing WAV passed");
     unlink(path);snprintf(path,sizeof path,"%s/Pulse",dir);rmdir(path);rmdir(dir);
     puts("Pulse WAV truncation, stereo, octave and mute passed");
 }
 static void pulse_checks(void){
  Haptic hp={0};int16_t io[512];float dry[512];int peak=0;
+ assert(panel.pads);
+ panel.track=5;
+ for(int i=0;i<16;i++){
+  V3 key=pulse_world(pulse_key(i));
+  assert(pulse_grip(0,true,true,key,&hp));
+  pulse_grip(0,false,false,key,&hp);
+  assert(panel.track==5 && (atomic_exchange(manual+5,0)>>8)==128+i);
+ }
+ panel.track=0;pulse_action(0,P_PADS,&hp);assert(!panel.pads);
  V3 step=pulse_world(pulse_key(3)),dial=pulse_world(pulse_key(24));
  pulse_grip(0,true,true,step,&hp);pulse_grip(1,true,true,dial,&hp);
  pulse_grip(1,true,false,pulse_world(vadd(pulse_key(24),v3(.05f,0,0))),&hp);
@@ -240,7 +314,7 @@ static void pulse_checks(void){
  assert(peak>500&&atomic_load(&playhead)==64);
  rack.run=false;rack.chain=false;rack.dry=true;edited=true;publish_beat();
  for(int k=0;k<8;k++){
-  pulse_pad(k,116);float max=0;
+  pulse_pad(k+16,116);float max=0;
   for(int j=0;j<100;j++){
    memset(io,0,sizeof io);memset(dry,0,sizeof dry);pulse_audio(io,dry,256);
    for(int a=0;a<512;a++){max=fmaxf(max,fabsf(dry[a]));if(j>2)assert(!io[a]);}
@@ -266,7 +340,8 @@ static void equipment_checks(void){
 			offset=qrot(stand_rot(k),v3(axis<2?(axis?-.24f:.24f):0,0,axis>=2?(axis==2?.24f:-.24f):0));
 			if(stand_fits(k,vadd(orig,offset)))break;
 		}
-		assert(stand_fits(k,vadd(orig,offset)));
+		printf("Stand %d fit %d at %.2f %.2f heading %.2f\n",k,stand_fits(k,orig),orig.x,orig.z,stand_yaw(k));fflush(stdout);
+        assert(stand_fits(k,vadd(orig,offset)));
 		V3 grip=k==0?v3(.33f,.724f,.223f):k==1?v3(.56f,.69f,0):k==IN_DRUM?v3(.35f,.786f,.30f):v3(.35f,.365f,.185f);
 		V3 pt=vadd(orig,qrot(stand_rot(k),grip));
 		reach(pt,0,1);reach(pt,1,1);assert(standMove.hand==0&&standMove.kind==k);
@@ -274,7 +349,30 @@ static void equipment_checks(void){
 		reach(vadd(pt,offset),0,1);assert(vlen(vsub(stand_pos(k),vadd(orig,offset)))<.01f);
 		stand_set(k,orig);standMove.custom[0][k]=false;
 	}
-	puts("Meridian, Loom and pedalboard relocation passed");
+	for(int k=0;k<MOVE_COUNT;k++){
+        float yaw=stand_yaw(k);V3 startP=stand_pos(k),target=startP;
+        V3 local=k==IN_DRUM?v3(.35f,.786f,.30f):k==IN_LOOM?v3(.56f,.69f,0):k==IN_BED?v3(.33f,.724f,.223f):k==IN_SWARM?v3(.13f,.05f,0):v3(.35f,.365f,.185f);
+        V3 pt=vadd(startP,qrot(stand_rot(k),local));
+        bool valid=false;float angle=.34f;
+        for(int j=0;j<96&&!valid;j++){
+            angle=j%2?.34f:-.34f;stand_turn(k,yaw+angle);
+            target=vadd(startP,v3((j/24)*.13f*cosf((j/2)*.524f),0,(j/24)*.13f*sinf((j/2)*.524f)));
+            valid=stand_fits(k,target);
+        }
+        stand_turn(k,yaw);assert(valid);
+        reach(pt,0,1);reach(pt,1,1);assert(standMove.hand==0);
+        Q4 delta=qaxis(v3(0,1,0),angle);
+        W.hands[0].gripRot=qmul(delta,standMove.gripStart);
+        V3 dest=vsub(target,qrot(delta,standMove.offset));
+        move_stand(0,dest,true,.016f,buzzes);
+        assert(standMove.valid&&fabsf(stand_yaw(k)-yaw-angle)<.001f);
+        move_stand(0,v3(100,0,100),true,.016f,buzzes);
+        assert(!standMove.valid);move_stand(0,dest,false,.016f,buzzes);
+        assert(vlen(vsub(stand_pos(k),target))<.002f&&fabsf(stand_yaw(k)-yaw-angle)<.001f);
+        stand_turn(k,yaw);stand_set(k,startP);standMove.custom[room_get_env()][k]=false;
+        reach(pt,0,1);printf("Pivot and invalid release passed on stand %d\n",k);
+    }
+    puts("Meridian, Loom and pedalboard relocation passed");
 	for(int mode=0;mode<2;mode++){
 		V3 base=IN.pos[IN_SWARM],at=vadd(base,v3(.13f,mode?.84f:.05f,0));
 		reach(at,0,mode);reach(at,1,mode);
@@ -426,7 +524,7 @@ int main(){
  stress();
  pulse_checks();
  for(int e=0;e<6;e++){
-	room_set_env(e);tick();tube_checks();
+	room_set_env(e);tick();tube_checks();assert(!stand_overlap(IN_DRUM,IN.pos[IN_DRUM],IN_BED));
 	for(int j=0;j<64;j++){
 		V3 at=v3(0,1.6f,0);
 		for(int t=0;t<260;t++){

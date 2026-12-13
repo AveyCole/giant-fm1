@@ -175,6 +175,8 @@ static void run_bank(Bank *b,const float *input,float *bus){
     if(b->playing&&++b->pos==b->end)b->pos=b->start;
     if(b->recording&&b->written==b->target)finish(b,true);
 }
+static atomic_bool stopAll;
+void agent_stop_all(void){atomic_store(&stopAll,true);}
 void agent_process(int16_t *io,int n){
     unsigned r=atomic_load_explicit(&rd,memory_order_relaxed),w=atomic_load_explicit(&wr,memory_order_acquire);
     for(;r!=w;r++){
@@ -188,6 +190,14 @@ void agent_process(int16_t *io,int n){
         }else transport(i,a.cmd%32,false);
     }
     atomic_store_explicit(&rd,r,memory_order_release);
+    if(atomic_exchange(&stopAll,false)){
+        for(int i=0;i<2;i++){
+            Bank *b=bank+i;
+            b->wait=0;
+            if(b->recording)finish(b,false);
+            b->playing=false;b->pos=b->start;
+        }
+    }
     beatLen=AL_RATE*60/atomic_load(&tempo);
     for(int j=0;j<n;j++){
         Bank *b=&bank[1];

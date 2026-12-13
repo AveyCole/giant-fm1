@@ -52,5 +52,8 @@ int main(void){
     assert(!agent_trim(0,2100,2000));
     cmd(0,AL_UNDO);run(3200,0);assert(pcm[510]==2400);
     puts("Trim, overdub window, widening, original audio and undo passed");
+    agent_stop_all();run(256,0);assert(see(0).state==AL_STOPPED&&see(0).layers>0);
+    cmd(0,AL_PLAY);run(256,0);assert(see(0).state==AL_PLAYING);
+    puts("Room stop and preserved loop passed");
     return 0;
 }

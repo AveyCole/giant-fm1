@@ -13,8 +13,16 @@ static void pulse_draw(void){
   int val=values[knob];
   snprintf(detail,sizeof detail,"%s %d%s",macro[knob],knob>=6?1+val/32:knob==5?(100*val+63)/127:val,knob==5?"%":"");
  }else if(step>=0)snprintf(detail,sizeof detail,"STEP %02d  %s",step+1,l->step[step].mask?"LOCK":"HOLD");
- else snprintf(detail,sizeof detail,"%s %s",panel.pads?"PADS":"STEP",rack.chain?"LINK":panel.hasCopy?"COPY":"");
+ else snprintf(detail,sizeof detail,"%s %s",panel.record?"REC CHROM":panel.pads?"CHROM":"STEP",rack.chain?"LINK":panel.hasCopy?"COPY":"");
  snprintf(msg,sizeof msg,"%c %d/%d  T%d %-5s  %-14s %3d BPM  SW %d",rack.pattern+'A',panel.page+1,b->pages,panel.track+1,pulse_name(l->machine),detail,rack.bpm,b->swing);
+ wav_draw(l->machine);
+ if(l->machine>=8&&step<0&&knob<0){
+  char label[48];wav_label(label,mi_sample_name(l->machine-8));
+  snprintf(msg,sizeof msg,"%c T%d %s %s",rack.pattern+'A',panel.track+1,pulse_name(l->machine),label);
+ }
+ if(panel.noticeTime>0)snprintf(msg,sizeof msg,"PULSE    %s",panel.notice);
+ for(int h=0;h<2;h++)if(panel.held[h]==P_CLEAR&&!panel.used[h])
+  snprintf(msg,sizeof msg,"%c   %s",panel.pat[h]+'A',panel.clearTime[h]>=1.2f?"RELEASE TO CLEAR ALL TRACKS":"CLR PAGE   /   HOLD FOR ALL TRACKS");
  enum { TW=1600,TH=880 };
  bool redraw=!panel.tex;
  for(int k=0;k<8;k++){
@@ -55,7 +63,7 @@ static void pulse_draw(void){
  gfx_draw(MESH_QUAD,mtrs(pulse_world(v3(.088f,.002f,-.258f)),qmul(q,qaxis(v3(1,0,0),-M_PI/2)),v3(.89f,.061f,1)),col(1,1,1,1),panel.screen,NULL,.72f);
  for(int n=0;n<48;n++){
   V3 a=pulse_key(n);
-  bool down=panel.held[0]==n||panel.held[1]==n;
+  bool down=panel.held[0]==n||panel.held[1]==n||(n>=P_RUN&&n<=P_FAST&&panel.keyFlash[n-P_RUN]>0);
   if(n>=24&&n<32){
    Q4 r=qmul(q,qaxis(v3(0,1,0),(64-values[n-24])*.036f));
    gfx_draw(MESH_CYL,mtrs(pulse_world(a),r,v3(.078f,.062f,.078f)),hexcol(down?0x846047:0x14171a,1),0,NULL,.1f);
@@ -65,14 +73,15 @@ static void pulse_draw(void){
   int tint=0x444a50;
   if(n<16){
    int pos=panel.page*16+n;Hit *h=l->step+pos;
-   if(panel.pads)tint=panel.lit[n]>0?0xffbd67:n<8?0x478878:0x4e6477;
+   if(panel.lit[n]>.7f)tint=0xffbd67;
+   else if(panel.pads)tint=n%12==0?0x478878:(0x54a&(1<<(n%12)))?0x30343b:0xa8acac;
    else if(h->vel)tint=h->mask?0xd494fb:0xf09052;
-   if(head==64*rack.pattern+pos)tint=0xb8f6e1;
+   if(!panel.pads&&head==64*rack.pattern+pos)tint=0xb8f6e1;
   }else if(n<24){
    int k=n-16;
-   tint=rack.mute&(1<<k)?0x843c39:panel.lit[k]>0?0xffba70:k==panel.track?0x67ceae:0x53585c;
+   tint=rack.mute&(1<<k)?0x843c39:panel.lit[n]>0?0xffba70:k==panel.track?0x67ceae:0x53585c;
    if(head>=0&&rack.beat[head/64].lane[k].step[head%64].vel&&!(rack.mute&(1<<k)))tint=0xa1e4cf;
-  }else if((n==P_RUN&&rack.run)||(n==P_CHAIN&&rack.chain)||(n==P_PADS&&panel.pads))tint=0x5ed5ac;
+  }else if((n==P_RUN&&rack.run)||(n==P_CHAIN&&rack.chain)||(n==P_PADS&&!panel.pads))tint=0x5ed5ac;
   else if(n==P_REC)tint=panel.record?0xff5f51:0x893f3b;
   else if(n==P_CLEAR||n==P_FILL)tint=0x856044;
   if(down){a.y-=.006f;tint=0xffe8c4;}

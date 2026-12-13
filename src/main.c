@@ -3,6 +3,9 @@
 #include <android_native_app_glue.h>
 #include <android/log.h>
 #include <aaudio/AAudio.h>
+#include <pthread.h>
+#include <sys/resource.h>
+#include "audio_queue.h"
 #include <dlfcn.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -52,10 +55,25 @@ static bool egl_init(void) {
 static AAudioStream *stream;
 static atomic_int audioFault, audioBlocks, audioPeak;
 static float startGain;
+static AudioQueue mixQueue;
+static pthread_t mixThread;
+static void *mix_loop(void *arg){
+    (void)arg;
+    setpriority(PRIO_PROCESS,0,-10);
+    const struct timespec tick={0,500000};
+    while(!atomic_load(&mixQueue.stop)){
+        if(!queue_fill(&mixQueue,world_audio))nanosleep(&tick,NULL);
+    }
+    return NULL;
+}
+static void mix_close(void){
+    atomic_store(&mixQueue.stop,true);
+    pthread_join(mixThread,NULL);
+}
 static aaudio_data_callback_result_t on_audio(AAudioStream *s, void *ud, void *data, int32_t frames) {
 	(void)s; (void)ud;
 	int16_t *pcm=data;
-	world_audio(pcm,frames);
+	queue_read(&mixQueue,pcm,frames);
 	int peak=0;
 	for(int i=0;i<frames;i++){
 		if(startGain<1.f)startGain=fminf(1.f,startGain+1.f/640.f);
@@ -74,7 +92,7 @@ static void on_audio_error(AAudioStream *s,void *ud,aaudio_result_t err){
 	(void)s; (void)ud; atomic_store(&audioFault,err);
 }
 static void audio_close(void){
-	if(stream){ AAudioStream_requestStop(stream); AAudioStream_close(stream); stream=NULL; }
+	if(stream){ AAudioStream_requestStop(stream); AAudioStream_close(stream); mix_close(); stream=NULL; }
 }
 static void audio_open(void) {
 	AAudioStreamBuilder *b;
@@ -88,6 +106,7 @@ static void audio_open(void) {
 	AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_SHARED);
 	AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
 	AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_MUSIC);
+	AAudioStreamBuilder_setFramesPerDataCallback(b, AUDIO_BATCH);
 	AAudioStreamBuilder_setDataCallback(b, on_audio, NULL);
 	AAudioStreamBuilder_setErrorCallback(b, on_audio_error, NULL);
 	AAudioStream *s = NULL;
@@ -97,7 +116,9 @@ static void audio_open(void) {
 	AAudioStream_setBufferSizeInFrames(s, AAudioStream_getFramesPerBurst(s) * 3);
 	startGain=0;
 	atomic_store(&audioBlocks,0);atomic_store(&audioPeak,0);
-	if (AAudioStream_requestStart(s) != AAUDIO_OK) { AAudioStream_close(s); return; }
+	queue_init(&mixQueue,AAudioStream_getFramesPerBurst(s));
+    if(pthread_create(&mixThread,NULL,mix_loop,NULL)!=0){ AAudioStream_close(s);return; }
+    if (AAudioStream_requestStart(s) != AAUDIO_OK) { AAudioStream_close(s);mix_close();return; }
 	stream = s;
 	LOG("audio: %d Hz", AAudioStream_getSampleRate(s));
 }
@@ -117,7 +138,8 @@ static void audio_service(bool active){
 	if(stream && now>=check){
 		int blocks=atomic_load(&audioBlocks);
 		int peak=atomic_exchange(&audioPeak,0);
-		if(peak || blocks==last) LOG("audio: %d callbacks, peak %d, xruns %d",blocks-last,peak,AAudioStream_getXRunCount(stream));
+		unsigned gaps=atomic_exchange(&mixQueue.gaps,0);
+        if(peak || gaps || blocks==last) LOG("audio: %d callbacks, peak %d, xruns %d, mixer gaps %u",blocks-last,peak,AAudioStream_getXRunCount(stream),gaps);
 		if(blocks==last)audio_close();
 		last=blocks;check=now+2;
 	}
@@ -136,7 +158,7 @@ typedef struct {
 static Eye eyes[2];
 static XrViewConfigurationView vcv[2];
 static XrActionSet aset;
-static XrAction aGrip, aAim, aTrig, aSqueeze, aStick, aLower, aUpper, aHaptic;
+static XrAction aGrip, aAim, aTrig, aSqueeze, aStick, aLower, aUpper, aHeight, aHaptic;
 static XrPath hand[2];
 static XrSpace gripSpace[2], aimSpace[2];
 
@@ -159,7 +181,8 @@ static bool input_init(void) {
 	    !make_action(&aSqueeze, XR_ACTION_TYPE_FLOAT_INPUT, "squeeze", "Squeeze") ||
 	    !make_action(&aStick, XR_ACTION_TYPE_VECTOR2F_INPUT, "stick", "Thumbstick") ||
 	    !make_action(&aLower, XR_ACTION_TYPE_BOOLEAN_INPUT, "lower", "A or X") ||
-	    !make_action(&aUpper, XR_ACTION_TYPE_BOOLEAN_INPUT, "upper", "B or Y") ||
+	    !make_action(&aHeight, XR_ACTION_TYPE_BOOLEAN_INPUT, "height", "Toggle standing height") ||
+        !make_action(&aUpper, XR_ACTION_TYPE_BOOLEAN_INPUT, "upper", "B or Y") ||
 	    !make_action(&aHaptic, XR_ACTION_TYPE_VIBRATION_OUTPUT, "haptic", "Haptic")) return false;
 	XrActionSuggestedBinding b[] = {
 		{ aGrip, path("/user/hand/left/input/grip/pose") }, { aGrip, path("/user/hand/right/input/grip/pose") },
@@ -168,7 +191,8 @@ static bool input_init(void) {
 		{ aSqueeze, path("/user/hand/left/input/squeeze/value") }, { aSqueeze, path("/user/hand/right/input/squeeze/value") },
 		{ aStick, path("/user/hand/left/input/thumbstick") }, { aStick, path("/user/hand/right/input/thumbstick") },
 		{ aLower, path("/user/hand/left/input/x/click") }, { aLower, path("/user/hand/right/input/a/click") },
-		{ aUpper, path("/user/hand/left/input/y/click") }, { aUpper, path("/user/hand/right/input/b/click") },
+		{ aHeight, path("/user/hand/left/input/thumbstick/click") },
+        { aUpper, path("/user/hand/left/input/y/click") }, { aUpper, path("/user/hand/right/input/b/click") },
 		{ aHaptic, path("/user/hand/left/output/haptic") }, { aHaptic, path("/user/hand/right/output/haptic") },
 	};
 	XrInteractionProfileSuggestedBinding sb = { XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
@@ -428,6 +452,11 @@ static void frame(void) {
 
 	HandIn hands[2]; V3 headP = v3(0, 1.6f, 0); Q4 headQ = qident();
 	read_hands(fs.predictedDisplayTime, hands, &headP, &headQ);
+    XrActionStateGetInfo heightInfo = { XR_TYPE_ACTION_STATE_GET_INFO, NULL, aHeight, hand[0] };
+    XrActionStateBoolean heightClick = { XR_TYPE_ACTION_STATE_BOOLEAN };
+    bool pressed = focused && XR_SUCCEEDED(xrGetActionStateBoolean(sess,&heightInfo,&heightClick))
+        && heightClick.isActive && heightClick.currentState;
+    world_height(dt,headP.y,pressed);
 	Haptic hap[2];
 	world_update(dt, hands, headP, headQ, hap);
 	if (focused) for (int h = 0; h < 2; h++) buzz(h, hap[h]);

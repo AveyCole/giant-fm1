@@ -16,25 +16,42 @@ static void publish_beat(void){
 	}
 }
 static void beat_file(bool save){
-	char path[360];snprintf(path,sizeof path,"%s/pulse-v1.bin",W.dataDir);
-	if(save){
+	char path[360];snprintf(path,sizeof path,"%s/pulse-v2.bin",W.dataDir);
+	char names[4][8][256]={0};
+    if(save){
+        for(int i=0;i<4;i++)for(int k=0;k<8;k++)
+            strcpy(names[i][k],mi_sample_name(rack.beat[i].lane[k].machine-8));
 		char tmp[380];snprintf(tmp,sizeof tmp,"%s.tmp",path);
 		FILE *f=fopen(tmp,"wb");if(!f)return;
-		bool ok=fwrite(rack.beat,sizeof rack.beat,1,f)==1;
+		bool ok=fwrite(rack.beat,sizeof rack.beat,1,f)==1&&fwrite(names,sizeof names,1,f)==1;
 		if(fclose(f)==0&&ok)rename(tmp,path);
 		return;
 	}
-	FILE *f=fopen(path,"rb");if(!f)return;
-	Beat b[4];bool ok=fread(b,sizeof b,1,f)==1;fclose(f);
+	FILE *f=fopen(path,"rb");
+    bool legacy=!f;
+    if(legacy){
+        snprintf(path,sizeof path,"%s/pulse-v1.bin",W.dataDir);
+        f=fopen(path,"rb");if(!f)return;
+    }
+	Beat b[4];bool ok=fread(b,sizeof b,1,f)==1&&(legacy||fread(names,sizeof names,1,f)==1);fclose(f);
 	if(!ok)return;
 	for(int i=0;i<4;i++){
 		if(!b[i].pages||b[i].pages>4||b[i].swing>30)return;
 		for(int k=0;k<8;k++){
-			Lane *l=&b[i].lane[k];if(l->machine>15)return;
+			Lane *l=&b[i].lane[k];if(l->machine>=8){
+                char *name=names[i][k];
+                if(legacy){
+                    if(l->machine>15)return;
+                    snprintf(name,256,"%d.wav",l->machine-7);
+                }
+                if(!memchr(name,0,256))return;
+                int slot=mi_restore_sample(name);if(slot<0)return;
+                l->machine=8+slot;
+            }
 			for(int j=0;j<8;j++)if(l->p[j]>127)return;
 			for(int t=0;t<64;t++){
 				if(l->step[t].vel>127)return;
-				for(int j=0;j<8;j++)if(l->step[t].p[j]>127)return;
+				for(int j=0;j<8;j++)if(l->step[t].p[j]>(j==0?143:127))return;
 			}
 		}
 	}
@@ -57,15 +74,20 @@ static void pulse_init(void){
 	}
 	beat_file(false);edited=true;publish_beat();
 }
+// Pitch locks 0..127 are absolute knob values. 128..143 follow track tuning in semitones.
+static int chromatic_offset(const Hit *h){
+ return (h->mask&1)&&h->p[0]>=128?h->p[0]-128:0;
+}
 static void resolve_hit(Lane *l,Hit *h,uint8_t *p){
 	for(int j=0;j<8;j++)p[j]=(h->mask&(1<<j))?h->p[j]:l->p[j];
+    if(p[0]>=128)p[0]=l->p[0];
 }
 static void pulse_audio(int16_t *io,float *dry,int frames){
 	static int pos=-1,pat,cycle;
 	static double remaining;
 	static float send=1;
 	static unsigned seed=124389;
-	static struct { int left,machine; double next,interval; float vel; uint8_t p[8]; } rpt[8];
+	static struct { int left,machine,shift; double next,interval; float vel; uint8_t p[8]; } rpt[8];
 	if(atomic_load(&mailReady)&&!atomic_flag_test_and_set(&mailBusy)){
 		if(mail.pattern!=seq.pattern||mail.run!=seq.run||(seq.chain&&!mail.chain)){pos=-1;remaining=0;cycle=0;pat=mail.pattern;memset(rpt,0,sizeof rpt);}
 		seq=mail;atomic_store(&mailReady,false);atomic_flag_clear(&mailBusy);
@@ -93,20 +115,20 @@ static void pulse_audio(int16_t *io,float *dry,int frames){
 					seed=1664525u*seed+1013904223u;
 					if((seed>>8)%127<p[5] && cycle%(1+p[7]/32)==0){
 						rpt[k].left=1+p[6]/32;rpt[k].interval=period/rpt[k].left;
-						rpt[k].next=0;rpt[k].vel=h->vel/127.f;rpt[k].machine=l->machine;
+						rpt[k].next=0;rpt[k].vel=h->vel/127.f;rpt[k].machine=l->machine;rpt[k].shift=chromatic_offset(h);
 					}
 				}
 			}
 			if(rpt[k].left&&rpt[k].next<=0){
-				if(!(seq.mute&(1<<k)))mi_drum_hit(k,rpt[k].machine,rpt[k].p,rpt[k].vel);
+				if(!(seq.mute&(1<<k)))mi_drum_shift(k,rpt[k].machine,rpt[k].p,rpt[k].vel,rpt[k].shift);
 				rpt[k].left--;rpt[k].next+=rpt[k].interval;
 			}
 			if(rpt[k].left)rpt[k].next-=16;
 			int v=atomic_exchange(manual+k,0);
 			if(v){
 				Lane *m=&seq.beat[seq.pattern].lane[k];
-				uint8_t p[8];memcpy(p,m->p,8);p[0]=(v>>8)&127;
-				mi_drum_hit(k,m->machine,p,(v&127)/127.f);
+				uint8_t p[8];memcpy(p,m->p,8);int pitch=(v>>8)&255;if(pitch<128)p[0]=pitch;
+				mi_drum_shift(k,(v>>16)?(v>>16)-1:m->machine,p,(v&127)/127.f,pitch>=128?pitch-128:0);
 			}
 		}
 		if(seq.run)remaining-=16;

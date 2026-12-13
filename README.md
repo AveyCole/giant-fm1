@@ -14,15 +14,23 @@ The monitor mix has a stereo peak ceiling of half digital full scale, with addit
 
 For app-only Quest builds with an existing trusted GiantFM1.apk, use `./build.ps1 -ReuseQuestCartridges`. The default build still recompiles the cartridges.
 
+## Moving equipment
+
+Grab a stand or the pedalboard and turn your hand or controller to rotate it around the grip. An amber handle means the release would collide. Letting go there returns to the last clear position and angle. Positions and rotations are remembered separately in each environment for the session.
+
 ## Mixer
 
 Above Agent Looper, pinch or grip a colored fader and drag vertically. The white mark is unity, the top is +6 dB and the bottom mutes the channel. Meridian starts at -10 dB and Pulse at +5 dB. Loom, FM-1 and the Swarm return start at unity. Each portable instrument has a matching volume control that travels with its stand. Changes apply to both dry and FX routing and save when the app pauses. Recorded loops keep their own levels.
 
+Click the left thumbstick to toggle standing height while seated.
+
 ## Pulse WAV samples
 
-Copy up to eight files named `1.wav` through `8.wav` into `Android/data/com.aveycole.giantfm1/files/Pulse/` on the Quest. Use standard signed 16-bit PCM WAV, mono or stereo, 8–48 kHz, at most four seconds per hit. Stereo is mixed to mono. Fully quit and relaunch after changing files.
+Copy WAV files with their original names to `Android/data/com.aveycole.giantfm1/files/Pulse/` on the Quest. Fully quit and relaunch to scan that folder. Pulse loads up to 192 valid files in alphabetical order, ignoring subfolders. Use 16/24/32-bit PCM or 32-bit float WAV, mono or stereo, 8–96 kHz, up to two minutes per file. Pulse keeps stereo, streams longer sounds and resamples into the 32 kHz studio mix. Set DECAY to 127 for full playback. Another hit on that track retriggers the sample.
 
-Select a track and tap **VOICE** past CHORD to reach the loaded WAV slots. PADS, pitch, decay, level, chance, ratchets, step conditions and parameter locks work with samples. COLOR and SHAPE apply to synth voices. Patterns store slot numbers. If a saved sample is missing, the display reads MISS and the track uses its default synth voice.
+Select one of the eight tracks on the middle row. On the SAMPLES screen above Pulse, use PREV and NEXT to browse, then pinch or grip a filename to assign and audition it. Each track in each pattern remembers its filename when the app pauses. USE SYNTH restores that track's original voice. VOICE cycles through synth sounds.
+
+Pitch, decay, level, chance, ratchets, step conditions and parameter locks work with samples. COLOR and SHAPE apply to synth voices. Older numbered assignments migrate automatically. If a file disappears, MISS appears and the track uses its default synth voice until you restore the file or pick another.
 
 ## Pulse
 
@@ -31,7 +39,7 @@ Pulse uses eight independent Mutable Instruments Plaits voices. Grab either fron
 - Press RUN to start or stop. Select a track on the middle row. VOICE cycles its sound. MUTE toggles the current track or hold MUTE and press a track. BPM changes the shared Agent Looper and toy tempo. The transports start independently.
 - Tap a numbered step to toggle it. Hold a step with one hand and turn or slide a knob with the other. Purple marks a step with locks. Hold the step and press CLR to remove its locks while keeping the hit. Hold CLR first and tap a step to erase the entire hit.
 - PITCH, DECAY, COLOR, SHAPE and LEVEL change the sound. CHANCE sets probability. RATCHET divides a step into one to four hits. EVERY plays the hit once per one to four passes. Adjust these without holding a step to edit the track defaults.
-- PADS switches the step row to performance. The first eight pads play tracks and the last eight play a scale on the selected track. Strike with a finger or mallet for velocity. REC starts live entry onto the current step. Press REC again to stop recording.
+- Select a track on the middle row. The front row starts in CHROM mode. Play all 16 triggers with fingers or mallets, from the tuned root up 15 semitones. Green marks the root and octave. STEP toggles pattern editing. REC starts live recording with pitch intervals that follow track tuning. Press REC again to stop recording.
 - LEN cycles one to four pages of 16 steps. PAGE changes the visible page. PTN switches patterns. LINK plays A through D in order. COPY and PASTE duplicate a full pattern. SWG cycles swing and FILL adds a rotating five-hit rhythm to empty steps of the current track and page.
 
 ## Pedalboard inputs
