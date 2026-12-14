@@ -18,7 +18,7 @@ static struct {
 	float amp[12], phase[12], hitPos[12], cool[12];
 	int grabT[2]; float grabY[2], grabZ[2], grabX[2]; V3 anchor[2];   // a thread held (to pluck), where
 	float mute;
-	unsigned loomTex; bool loomDirty;
+	int loomOct; unsigned loomOctTex; bool octHeld[2]; unsigned loomTex; bool loomDirty;
 	V3 ballPrev[NBALLS]; bool ballSeen[NBALLS];
 	// the Swarm
 	float sw[6];                   // position, size, pitch, density, texture, wet
@@ -300,10 +300,11 @@ static void loom_face(void) {
 	static uint32_t px[TW*TH];
 	Canvas c={px,TW,TH};
 	cv_clear(&c,rgb(0x1b2327));
-	const char *notes[]={"E2","G2","A2","B2","D3","E3","G3","A3","B3","D4","E4","G4"};
+	
 	for(int i=0;i<12;i++){
 		int x=512+(int)roundf(LOOM_X(i)*1024);
-		cv_text(&c,notes[i],x,3,2,rgb(i%5==0?0xf1b579:0xbac4c6),1);
+		int pitch=loom_pitch(i,LOOM_NOTES[i],IN.loomOct);char note[10];snprintf(note,sizeof note,"%s%d",pitchNames[pitch%12],pitch/12-1);
+        cv_text(&c,note,x,3,2,rgb(i%5==0?0xf1b579:0xbac4c6),1);
 	}
 	cv_rect(&c,0,39,TW,2,rgb(0x475359));
 	for(int i=0;i<4;i++){
@@ -319,7 +320,18 @@ static void loom_face(void) {
 		cv_rect(&c,x-88,151,(int)(176*fader_display(i)),3,rgb(0xe4a669));
 	}
 	if (!IN.loomTex) IN.loomTex = gfx_tex_create(TW, TH, px, false); else gfx_tex_update(IN.loomTex, TW, TH, px);
-	IN.loomDirty = false;
+	static uint32_t octPx[512*80];
+    Canvas oc={octPx,512,80};cv_clear(&oc,rgb(0x182128));
+    for(int i=0;i<2;i++){
+        int x=i?404:4;
+        cv_rect(&oc,x,4,104,72,rgb(IN.loomOct==(i?2:-2)?0x364349:0x92552d));
+        cv_text(&oc,i?"+":"-",x+52,17,4,rgb(0xffebc4),1);
+    }
+    char label[20];snprintf(label,sizeof label,"OCTAVE %+d",IN.loomOct);
+    cv_text(&oc,label,256,25,2,rgb(0x91decb),1);
+    if(!IN.loomOctTex)IN.loomOctTex=gfx_tex_create(512,80,octPx,false);
+    else gfx_tex_update(IN.loomOctTex,512,80,octPx);
+    IN.loomDirty = false;
 }
 static void swarm_face(void) {
 	enum { TW = 256, TH = 64 };
@@ -378,6 +390,7 @@ static int bed_under(V3 l){
 	}
 	return -1;
 }
+static unsigned midiBedLights;
 static void bed_release(int id){
 	int k=IN.bedTouch[id];
 	if(k<0)return;
@@ -405,7 +418,7 @@ static void bed_sweep(int id,V3 prev,V3 now,float dt,float radius,Haptic *hap){
 		if(old<0 && prev.y-radius<BED_TOP-.01f)continue;
 		bed_release(id);
 		float vel=clampf(.22f+speed*(old>=0?.29f:.43f),.17f,1);
-		if(!IN.keyDown[k])mi_bed_note(k,48+IN.octave*12+k,vel);
+		if(!IN.keyDown[k])mi_bed_note(k,tuned(48+IN.octave*12+k),vel);
 		IN.keyDown[k]|=1u<<id;IN.bedTouch[id]=k;IN.keyLit[k]=1;
 		buzz(hap,.13f+vel*.37f,old>=0?.012f:.021f);
 	}
@@ -413,7 +426,7 @@ static void bed_sweep(int id,V3 prev,V3 now,float dt,float radius,Haptic *hap){
 static void bed_update(float dt, Haptic *out) {
 	for (int i = 0; i < 25; i++) {
 		IN.keyLit[i] = fmaxf(0, IN.keyLit[i] - dt * 4);
-		IN.travel[i]+=(((IN.keyDown[i]||(sharedBed&(1u<<i)))?1.f:0.f)-IN.travel[i])*(1-expf(-dt*58));
+		IN.travel[i]+=(((IN.keyDown[i]||((sharedBed|midiBedLights)&(1u<<i)))?1.f:0.f)-IN.travel[i])*(1-expf(-dt*58));
 	}
 	for (int i = 0; i < 4; i++) IN.btnLit[i] = fmaxf(0, IN.btnLit[i] - dt * 4);
 	for (int h = 0; h < 2; h++) {
@@ -448,14 +461,31 @@ static void loom_strike(int t, float pos, float vel, Haptic *hp) {
 	if (IN.cool[t] > 0 || IN.grabT[0]==t || IN.grabT[1]==t) return;
 	IN.cool[t] = 0.05f;
 	vel = clampf(vel, 0.1f, 1.0f);
-	mi_loom_strike((float)LOOM_NOTES[t], clampf(pos, 0.02f, 0.98f), vel);
+	mi_loom_strike(loom_pitch(t,LOOM_NOTES[t],IN.loomOct), clampf(pos, 0.02f, 0.98f), vel);
 	IN.amp[t] = fmaxf(IN.amp[t], 0.35f + 0.65f * vel); IN.hitPos[t] = pos;
 	if (hp) buzz(hp, 0.3f + 0.5f * vel, 0.03f);
+}
+static int loom_oct_hit(V3 p){
+    if(fabsf(p.y-.718f)>.046f||fabsf(p.z-.085f)>.045f||fabsf(fabsf(p.x)-.202f)>.055f)return 0;
+    return p.x<0?-1:1;
 }
 static void loom_update(float dt, Haptic *out) {
 	float fade = 0.4f + 2.6f * (1 - IN.fader[1]);
 	for (int t = 0; t < 12; t++) { IN.amp[t] *= expf(-dt * fade); IN.phase[t] += dt * (14 + t * 2.5f); IN.cool[t] -= dt; }
 	float mute = 0;
+    for(int h=0;h<2;h++){
+        int step=0;
+        if(W.hands[h].valid&&!holding(h)&&standMove.hand<0){
+            if(W.empty[h])step=loom_oct_hit(in_l(IN_LOOM,finger(W.hands+h)));
+            else for(int j=0;j<MALLETS[W.mallet[h]].n&&!step;j++)
+                step=loom_oct_hit(in_l(IN_LOOM,W.head[h][j]));
+        }
+        if(step&&!IN.octHeld[h]){
+            IN.loomOct=(int)clampf(IN.loomOct+step,-2,2);
+            IN.loomDirty=true;buzz(out+h,.34f,.03f);
+        }
+        IN.octHeld[h]=step!=0;
+    }
 	for (int h = 0; h < 2; h++) {
 		const HandIn *H = &W.hands[h];
 		IN.nearThread[h]=-1;
@@ -541,6 +571,8 @@ static void loom_update(float dt, Haptic *out) {
 static CloudGesture localCloud,partnerCloud;
 static bool localFreeze;
 static float swarmLocal[6],sharedWet;
+static int midiCloudNote=-1;
+static float midiCloudDepth;
 static void swarm_update(float dt, Haptic *out) {
     static bool wasLive;
     bool live=jamState==3||(chaos&CLOUDSTORM);
@@ -562,7 +594,8 @@ static void swarm_update(float dt, Haptic *out) {
 		if (nin == 1) {   // the first hand in steers it
 			IN.sw[0] += (clampf(0.5f - 0.5f * l.z, 0, 1) - IN.sw[0]) * fminf(1, dt * 8);
 			float semis = clampf(l.y, -1, 1) * 12;
-			float snap = roundf(semis);
+			if(pitchMask!=4095)semis=pitch_in(60+(int)roundf(semis),48,72)-60;
+            float snap = roundf(semis);
 			semis = snap + (semis - snap) * 0.35f;   // (it leans toward the semitones)
 			IN.sw[2] += (semis - IN.sw[2]) * fminf(1, dt * 10);
 			float size;
@@ -578,7 +611,11 @@ static void swarm_update(float dt, Haptic *out) {
 		else if (H->squeeze < 0.3f && IN.frozen) IN.frozen = false;
 		buzz(&out[h], 0.05f + 0.25f * mi_swarm_level(), 0.02f);
 	}
-	float dens = nin == 0 ? IN.sw[3] : nin == 1 ? 0.55f + 0.40f * clampf(depth * 1.8f, 0, 1) : 0.45f - 0.40f * clampf(depth * 1.8f, 0, 1);
+	if(!nin&&midiCloudNote>=0){
+        nin=1;depth=midiCloudDepth;
+        IN.sw[2]=pitch_in(midiCloudNote,48,72)-60;
+    }
+    float dens = nin == 0 ? IN.sw[3] : nin == 1 ? 0.55f + 0.40f * clampf(depth * 1.8f, 0, 1) : 0.45f - 0.40f * clampf(depth * 1.8f, 0, 1);
 	IN.sw[3] += (dens - IN.sw[3]) * fminf(1, dt * 6);
 	float wet = IN.frozen ? .58f : nin>0 ? .58f*clampf((depth-.06f)*2.35f,0,1) : 0;
 	IN.sw[5] += (wet - IN.sw[5]) * fminf(1, dt * (wet > IN.sw[5] ? 5.0f : 1.65f));
@@ -756,10 +793,16 @@ static bool in_near(int h){
 	return chop_near(at)||mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
 }
 
+#if defined(_WIN32) || defined(MAC_DESKTOP)
+#include "desktop_midi.inc"
+#endif
 static void in_update(float dt, Haptic *out) {
 	if (!IN.placed) return;
 
-	pulse_update(dt,out);
+	#if defined(_WIN32) || defined(MAC_DESKTOP)
+    midi_update();
+#endif
+    pulse_update(dt,out);
 	bed_update(dt, out);
 	loom_update(dt, out);
 	swarm_update(dt, out);
@@ -829,7 +872,10 @@ static void draw_loom(void){
 	loom_bar(0,1.795f,.042f,1.09f,.005f,.004f,brass,.06f);
 	loom_bar(0,.889f,0,1.09f,.221f,.123f,steel,0);
 	loom_bar(0,.991f,.062f,1.06f,.008f,.006f,brass,.08f);
-	if(IN.loomDirty||!IN.loomTex)loom_face();
+	static unsigned shownMask,shownRoot;
+    if(IN.loomDirty||!IN.loomTex||shownMask!=pitchMask||shownRoot!=scaleRoot){loom_face();shownMask=pitchMask;shownRoot=scaleRoot;}
+    loom_bar(0,.718f,.022f,.53f,.138f,.114f,steel,0);
+    gfx_draw(MESH_QUAD,mtrs(in_w(IN_LOOM,v3(0,.718f,.081f)),q,v3(.512f,.08f,1)),col(1,1,1,1),IN.loomOctTex,NULL,.8f);
 	gfx_draw(MESH_QUAD,mtrs(in_w(IN_LOOM,v3(0,.884f,.063f)),q,v3(1,.1875f,1)),col(1,1,1,1),IN.loomTex,NULL,.78f);
 	for(int i=0;i<4;i++){
 		V3 f=fader_at(i,fader_display(i));

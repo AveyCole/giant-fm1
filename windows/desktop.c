@@ -31,36 +31,61 @@ extern void panelDraw(int,int,float,float,unsigned),monitorChar(int),monitorClos
 extern int monitorSerial(void);
 static volatile LONG running=1;
 static volatile LONG peak;
+extern void midi_enable_windows(int);
+#include "audio_queue.h"
+static AudioQueue playback;
+static HANDLE refill;
+static SDL_AudioDeviceID output;
+static atomic_uint callbacks;
+static void pull_audio(void *unused,Uint8 *data,int bytes){
+ queue_read(&playback,(int16_t*)data,bytes/4);
+ atomic_fetch_add_explicit(&callbacks,1,memory_order_relaxed);
+ SetEvent(refill);
+}
+static void mix_audio(int16_t *pcm,int frames){
+ world_audio(pcm,frames);
+ int m=0;
+ for(int k=0;k<2*frames;k++)if(abs(pcm[k])>m)m=abs(pcm[k]);
+ if(m>peak)peak=m;
+}
 static DWORD WINAPI sound(void *p){
- HWAVEOUT out;WAVEFORMATEX fmt={WAVE_FORMAT_PCM,2,32000,128000,4,16,0};
- HANDLE ready=CreateEvent(NULL,FALSE,FALSE,NULL);
- if(!ready)return 1;
- if(waveOutOpen(&out,WAVE_MAPPER,&fmt,(DWORD_PTR)ready,0,CALLBACK_EVENT)){CloseHandle(ready);fprintf(stderr,"no audio device\n");return 1;}
  SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
- enum { frames=128, initial=6, buffers=10 };
- WAVEHDR h[buffers]={0};short pcm[buffers][2*frames];
- int prepared=0,depth=initial,gaps=0;
- for(;prepared<buffers;prepared++){
-  h[prepared].lpData=(char*)pcm[prepared];h[prepared].dwBufferLength=sizeof pcm[0];
-  if(waveOutPrepareHeader(out,h+prepared,sizeof *h))goto finish;
- }
- // Prime before playback. Grow only if the driver reports every buffer returned.
- waveOutPause(out);
- unsigned sent=0,done=0;
+ while(running&&queue_fill(&playback,mix_audio)){}
+ SDL_PauseAudioDevice(output,0);
  while(running){
-  while(done!=sent && (h[done%buffers].dwFlags&WHDR_DONE))done++;
-  if(done==sent && sent){gaps++;if(depth<buffers)depth++;}
-  if(sent-done>=(unsigned)depth){WaitForSingleObject(ready,20);continue;}
-  int i=sent%buffers;
-  world_audio(pcm[i],frames);
-  for(int k=0;k<2*frames;k++)if(abs(pcm[i][k])>peak)peak=abs(pcm[i][k]);
-  if(waveOutWrite(out,h+i,sizeof *h))break;
-  if(++sent==initial)waveOutRestart(out);
+  if(!queue_fill(&playback,mix_audio))WaitForSingleObject(refill,10);
  }
-finish:
- fprintf(stderr,"audio queue %d ms, empty events %d\n",depth*4,gaps);
- waveOutReset(out);for(int i=0;i<prepared;i++)waveOutUnprepareHeader(out,h+i,sizeof *h);
- waveOutClose(out);CloseHandle(ready);return 0;
+ return 0;
+}
+static HANDLE open_audio(void){
+ SDL_AudioSpec spec={0},got={0};
+ spec.freq=32000;spec.format=AUDIO_S16SYS;spec.channels=2;
+ spec.samples=256;spec.callback=pull_audio;
+ refill=CreateEvent(NULL,FALSE,FALSE,NULL);
+ if(!refill)return NULL;
+ // Prefer shared-mode WASAPI. Keep SDL's fallback for legacy endpoints.
+ const char *drivers[]={"wasapi","directsound","winmm"};
+ for(int i=0;i<3&&!output;i++){
+  SDL_SetHintWithPriority(SDL_HINT_AUDIODRIVER,drivers[i],SDL_HINT_OVERRIDE);
+  if(SDL_InitSubSystem(SDL_INIT_AUDIO))continue;
+  output=SDL_OpenAudioDevice(NULL,0,&spec,&got,0);
+  if(!output)SDL_QuitSubSystem(SDL_INIT_AUDIO);
+ }
+ if(!output){fprintf(stderr,"Audio unavailable: %s\n",SDL_GetError());CloseHandle(refill);return NULL;}
+ queue_init(&playback,512);
+ fprintf(stderr,"Audio %s, %d Hz, %d frames, 32 ms reserve\n",SDL_GetCurrentAudioDriver(),got.freq,got.samples);
+ HANDLE worker=CreateThread(NULL,0,sound,NULL,0,NULL);
+ if(!worker){SDL_CloseAudioDevice(output);SDL_QuitSubSystem(SDL_INIT_AUDIO);CloseHandle(refill);}
+ return worker;
+}
+static void close_audio(HANDLE worker){
+ running=0;
+ if(!worker)return;
+ SetEvent(refill);WaitForSingleObject(worker,INFINITE);
+ SDL_CloseAudioDevice(output);
+ fprintf(stderr,"Audio callbacks %u, mixer underruns %u, final reserve %u frames\n",
+         atomic_load(&callbacks),atomic_load(&playback.gaps),atomic_load(&playback.target));
+ CloseHandle(worker);CloseHandle(refill);SDL_QuitSubSystem(SDL_INIT_AUDIO);
 }
 static void fullscreen(HWND w){
  static WINDOWPLACEMENT saved={sizeof saved};
@@ -117,8 +142,11 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   HandIn input[2]={0};Haptic feedback[2];world_update(.016f,input,v3(0,1.4f,0),qident(),feedback);
   int misses=test_contacts()+lock_test();monitorClose();return misses?3:0;
  }
+ SDL_SetMainReady();
+ midi_enable_windows(strstr(cmd,"--midi")!=NULL);
  world_debug_insert(0);
- HANDLE thread=CreateThread(NULL,0,sound,NULL,0,NULL);
+ HANDLE thread=open_audio();
+ if(!thread){if(!test)MessageBoxA(win,"Unable to open Windows audio output.","Giant FM-1",MB_OK);return 3;}
  if(!test)ShowWindow(win,SW_SHOW);
  if(verify){
   RECT before,after;GetWindowRect(win,&before);
@@ -127,7 +155,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   SendMessage(win,WM_SYSKEYDOWN,VK_RETURN,1L<<29);GetWindowRect(win,&after);
   fprintf(stderr,"fullscreen=%d restore=%d\n",full,EqualRect(&before,&after));
  }
- SDL_SetMainReady();
+
  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
  SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
  DWORD last=GetTickCount();float yaw=0,pitch=-.7f,eyeY=1.38f,roll=0;bool high=false;int old=0;
@@ -289,5 +317,5 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
    char file[40];sprintf(file,"shot%d.ppm",frame);FILE*f=fopen(file,"wb");fprintf(f,"P6\n%d %d\n255\n",w,h);char*buf=malloc(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,buf);for(int j=h-1;j>=0;j--)fwrite(buf+j*w*3,3,w,f);free(buf);fclose(f);fprintf(stderr,"frame %d peak %ld menu %d GL %d\n",frame,peak,sizing(),glGetError());}
   SwapBuffers(dc);if(test&&frame==(demo?64:verify?915:367))break;if(!test)Sleep(active?1:30);else if(verify)Sleep(13);else if(frame>=200&&frame<318)Sleep(20);
  }
- fprintf(stderr,"monitor frames %d\n",monitorSerial());releasePad();SDL_Quit();monitorClose();running=0;WaitForSingleObject(thread,INFINITE);world_pause();fprintf(stderr,"done peak %ld\n",peak);return 0;
+ fprintf(stderr,"monitor frames %d\n",monitorSerial());releasePad();close_audio(thread);SDL_Quit();monitorClose();world_pause();fprintf(stderr,"done peak %ld\n",peak);return 0;
 }

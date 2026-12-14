@@ -11,11 +11,12 @@ with zipfile.ZipFile('mac-dist.zip') as z:
   else:f.write_bytes(z.read(i));f.chmod((i.external_attr>>16)&0o777)
 info=app/'Contents/Info.plist'
 p=plistlib.loads(info.read_bytes())
-p['CFBundleVersion']='11010'
+p['CFBundleVersion']='11014'
+p['CFBundleShortVersionString']='1.10.4'
 info.write_bytes(plistlib.dumps(p))
 print(app,flush=True)
 subprocess.run(['./rcodesign','sign','--config-file','/dev/null',str(app)],check=True)
-result=Path(os.environ['O'])/'GiantFM1-Apple-Silicon-11010.zip'
+result=Path(os.environ['O'])/'GiantFM1-Apple-Silicon-11014.zip'
 with zipfile.ZipFile(result,'w',compression=zipfile.ZIP_DEFLATED) as z:
  for file in sorted(folder.rglob('*')):
   name=file.relative_to(folder).as_posix()

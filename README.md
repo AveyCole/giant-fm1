@@ -4,6 +4,14 @@ Play solo or jam with up to eight people on **Meta Quest, Windows and Apple Sili
 
 [Download for Quest](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
 
+## MIDI and tuning
+
+On **Windows and Apple Silicon**, open the main menu with **M** or the controller menu button. Choose **MIDI**, pick an input with the arrows, and turn MIDI on. Your selection and switch setting are saved on this computer. The game waits for a missing device to return. Select **Rescan** to retry.
+
+Play near the FM-1, Meridian, Loom, Pulse or Swarm. Each new note goes to the nearest instrument. [MIDI mappings and scales](MIDI-and-Scales.txt)
+
+**Global Scale** on all platforms includes 34 Sequence Genie presets, 12 roots and a custom note editor. Loom also has octave controls below its faders.
+
 ## Start a jam
 
 On the same network, choose **Host LAN Jam** on one device and **Join LAN Jam** on the others. Accept each player on the host. For internet play, follow the [private room guide](Private-Jams.txt). The host runs the session.

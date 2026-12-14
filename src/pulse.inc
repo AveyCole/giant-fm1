@@ -76,7 +76,7 @@ static void pulse_init(void){
 }
 // Pitch locks 0..127 are absolute knob values. 128..143 follow track tuning in semitones.
 static int chromatic_offset(const Hit *h){
- return (h->mask&1)&&h->p[0]>=128?h->p[0]-128:0;
+ return (h->mask&1)&&h->p[0]>=128?tuned_step(h->p[0]-128):0;
 }
 static void resolve_hit(Lane *l,Hit *h,uint8_t *p){
 	for(int j=0;j<8;j++)p[j]=(h->mask&(1<<j))?h->p[j]:l->p[j];
@@ -128,7 +128,7 @@ static void pulse_audio(int16_t *io,float *dry,int frames){
 			if(v){
 				Lane *m=&seq.beat[seq.pattern].lane[k];
 				uint8_t p[8];memcpy(p,m->p,8);int pitch=(v>>8)&255;if(pitch<128)p[0]=pitch;
-				mi_drum_shift(k,(v>>16)?(v>>16)-1:m->machine,p,(v&127)/127.f,pitch>=128?pitch-128:0);
+				mi_drum_shift(k,(v>>16)?(v>>16)-1:m->machine,p,(v&127)/127.f,pitch>=128?tuned_step(pitch-128):0);
 			}
 		}
 		if(seq.run)remaining-=16;

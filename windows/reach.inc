@@ -27,6 +27,11 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
   if(t<.13f||t>=best)continue;
   V3 p=vadd(a,vmul(b,t));
   if(k==IN_LOOM){
+   float octT=(.085f-a.z)/b.z;
+   V3 oct=vadd(a,vmul(b,octT));
+   if(octT>.13f&&octT<best&&loom_oct_hit(oct)){
+    oct.z=press?.085f:.19f;hit=in_w(k,oct);best=octT;deskTarget=1;continue;
+   }
    if(fabsf(p.x)>.54f||p.y<LOOM_Y0||p.y>LOOM_Y1)continue;
    p.z=press?-.012f:.089f;
   }else if(k==IN_SWARM){

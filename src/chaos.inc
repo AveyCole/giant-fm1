@@ -26,7 +26,7 @@ static float hotFlight;
 static float hotTime;
 static int scaleNote(int n){
  static const int pent[]={0,3,5,7,10};n=n<0?0:n;
- return 48+(n/5)*12+pent[n%5];
+ return pitchMask==4095?48+(n/5)*12+pent[n%5]:degree_note(48+scaleRoot,n);
 }
 static void toyNote(int n){int key=scaleNote(n%15);atomic_store(toyNotes+(n%8),key);}
 static void paintNote(int note,int voice){
@@ -290,6 +290,7 @@ static void chaosTick(float dt,HandIn raw,Q4 view,Haptic *out){
  }
  if(toy==CHICKEN&&down){
   float pitch=clampf(63+dir.y*18+8*(toyBase.y-gHeadW.y),38,87);
+  if(pitchMask!=4095)pitch=tuned((int)roundf(pitch));
   atomic_store(&squeak,(int)(pitch*100));
  }else atomic_store(&squeak,0);
  if(toy==ORB&&down&&!toyDown){

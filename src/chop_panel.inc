@@ -1,7 +1,4 @@
 // All hit tests and drawing use the same local tabletop coordinates.
-static int cut_index(float x){
-    return (int)clampf(floorf((x+.56f)*boardCut.list.count/1.12f),0,boardCut.list.count-1);
-}
 // A captive tape cutter returns to its cradle on release or tracking loss.
 enum { CUT_TOOL=11 };
 static const V3 toolHome={.482f,1.052f,-.238f};
@@ -22,10 +19,9 @@ static void tool_update(V3 p,Haptic *hp){
     if(p.y>1.056f||toolLatched)return;
     toolLatched=true;
     int i=cut_index(p.x);
-    float fraction=(p.x+.56f)*boardCut.list.count/1.12f-i;
-    if(cut_split(i,fraction)){
+    if(cut_split(i,cut_frame(p.x))){
         cut_listen(false);buzz(hp,.65f,.037f);
-    }else send_message(boardCut.list.count==CUT_MAX?"16 SLICE LIMIT":"CUT FURTHER FROM EDGE");
+    }else send_message(boardCut.list.count==CUT_MAX?"128 SLICE LIMIT":"CUT FURTHER FROM EDGE");
 }
 static void draw_cutter(void){
     Q4 q=IN.q[IN_CUT],side=qmul(q,qaxis(v3(0,0,1),M_PI/2));
@@ -81,10 +77,12 @@ static bool chop_grip(int h,bool down,bool fresh,V3 at,Haptic *hp){
     if(boardCut.hand==h){
         if(boardCut.button==CUT_TOOL&&down)tool_update(p,hp);
         if(boardCut.button<0){
-            boardCut.lift=v3(p.x,fmaxf(.976f,p.y),p.z);
-            boardCut.drop=fabsf(p.x)<.61f&&fabsf(p.z)<.25f?cut_index(p.x):-1;
+            int start=cut_target(p.x);
+            boardCut.lift=v3((cut_x(start)+cut_x(start+cut_length(l->part[l->selected])))*.5f,fmaxf(.976f,p.y),p.z);
+            boardCut.drop=fabsf(p.x)<.61f&&fabsf(p.z)<.25f?start:-1;
             if(!down&&W.hands[h].valid){
-                cut_move(boardCut.drop);buzz(hp,.27f,.02f);
+                if(cut_move(boardCut.drop))buzz(hp,.27f,.02f);
+                else if(boardCut.drop>=0)send_message("SLICE LIMIT - UNDO OR RESET");
             }
         }
         if(!down){boardCut.hand=-1;boardCut.button=-1;}
@@ -100,13 +98,14 @@ static bool chop_grip(int h,bool down,bool fresh,V3 at,Haptic *hp){
     }else if(fabsf(p.z)<.163f&&l->count){
         int i=cut_index(p.x);
         if(boardCut.knife){
-            float u=(p.x+.56f)*l->count/1.12f-i;
-            if(!cut_split(i,u))send_message(l->count==CUT_MAX?"16 SLICE LIMIT":"CUT FURTHER FROM EDGE");
+            if(!cut_split(i,cut_frame(p.x)))send_message(l->count==CUT_MAX?"128 SLICE LIMIT":"CUT FURTHER FROM EDGE");
             else cut_listen(false);
             boardCut.button=10;
         }else{
             l->selected=i;cut_listen(false);boardCut.button=-1;
-            boardCut.lift=v3(p.x,fmaxf(.976f,p.y),p.z);boardCut.drop=i;
+            boardCut.grabOffset=cut_frame(p.x)-cut_start(l,i);
+            boardCut.drop=cut_start(l,i);
+            boardCut.lift=v3((cut_x(boardCut.drop)+cut_x(boardCut.drop+cut_length(l->part[i])))*.5f,fmaxf(.976f,p.y),p.z);
         }
     }else return false;
     boardCut.hand=h;buzz(hp,.44f,.024f);return true;
@@ -119,7 +118,10 @@ static void cut_waveform(void){
     if(!l->count)cv_text(&c,"RECORD A LOOP   /   LOAD A OR B",768,90,4,rgb(0x91cdbf),1);
     for(int i=0;i<l->count;i++){
         CutRange r=l->part[i];
-        int a=i*1536/l->count,b=(i+1)*1536/l->count;
+        int start=cut_start(l,i);
+        int a=(int)((int64_t)start*1536/boardCut.frames);
+        int b=(int)((int64_t)(start+cut_length(r))*1536/boardCut.frames);
+        if(b<=a)continue;
         static const unsigned shades[]={0x72e0c6,0xffb978,0xa7bafa,0xe5a7c2,0xe4d386};
         uint32_t tint=rgb(shades[(r.a*17u/128u)%5]);
         cv_rect(&c,a,119,b-a,2,rgb(0x426261));
@@ -135,7 +137,7 @@ static void cut_waveform(void){
         }
         for(int x=a+8;x<b-4;x+=16)cv_rect(&c,x,218,2,(x-a-8)%64?6:13,tint);
         char num[12];snprintf(num,sizeof num,"%02d",i+1);
-        cv_text(&c,num,a+10,3,2,rgb(0xf1e6d0),0);
+        if(b-a>=64)cv_text(&c,num,a+10,3,2,rgb(0xf1e6d0),0);
     }
     if(!boardCut.texture)boardCut.texture=gfx_tex_create(1536,240,pixels,false);
     else gfx_tex_update(boardCut.texture,1536,240,pixels);
@@ -163,22 +165,29 @@ static void chop_draw(void){
     if(!boardCut.texture||boardCut.dirty)cut_waveform();
     int head=atomic_load(&audition.head);
     int count=l->count?l->count:1;
-    float span=1.12f/count;
+    int start=0;
+    if(boardCut.hand>=0&&boardCut.button<0&&boardCut.drop>=0&&l->count){
+        float a=cut_x(boardCut.drop),b=cut_x(boardCut.drop+cut_length(l->part[l->selected]));
+        CB((a+b)*.5f,.942f,0,b-a,.002f,.322f,0xffac53,.9f);
+    }
     for(int i=0;i<count;i++){
         bool picked=boardCut.hand>=0&&boardCut.button<0;
         bool lift=picked&&i==l->selected;
-        V3 p=v3(-.56f+(i+.5f)*span,.929f,0);
-        if(picked&&i==boardCut.drop)CB(p.x,.921f,0,span-.002f,.003f,.327f,0xffac53,.8f);
+        CutRange r=l->part[i];
+        int end=start+cut_length(r);
+        float a=l->count?cut_x(start):-.56f,b=l->count?cut_x(end):.56f;
+        float span=b-a,gap=fminf(.003f,span*.10f);
+        V3 p=v3((a+b)*.5f,.929f,0);
         if(lift)p=boardCut.lift;
         bool mark=l->count&&i==l->selected;
-        CB(p.x,p.y,p.z,span-.006f,.019f,.305f,mark?0xdca164:0x586365,.18f);
-        float uv[]={i/(float)count,0,(i+1)/(float)count,1};
-        gfx_draw(MESH_QUAD,mtrs(CW(p.x,p.y+.010f,p.z),flat,v3(span-.009f,.291f,1)),col(1,1,1,1),boardCut.texture,uv,.75f);
-        CutRange r=l->part[i];
+        CB(p.x,p.y,p.z,span-gap,.019f,.305f,mark?0xdca164:0x586365,.18f);
+        float uv[]={l->count?start/(float)boardCut.frames:0,0,l->count?end/(float)boardCut.frames:1,1};
+        gfx_draw(MESH_QUAD,mtrs(CW(p.x,p.y+.010f,p.z),flat,v3(span-gap,.291f,1)),col(1,1,1,1),boardCut.texture,uv,.75f);
         if(head>=r.a&&head<r.b){
-            float x=p.x+(span-.009f)*((head-r.a)/(float)(r.b-r.a)-.5f);
+            float x=cut_x(start+head-r.a)+(lift?p.x-(a+b)*.5f:0);
             CB(x,p.y+.012f,p.z,.004f,.002f,.29f,0xfff3cc,1);
         }
+        start=end;
     }
     draw_cutter();
     if(boardCut.button!=CUT_TOOL&&boardCut.knife&&l->count)for(int h=0;h<2;h++)if(W.hands[h].valid){

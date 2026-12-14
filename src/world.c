@@ -340,6 +340,7 @@ static struct {
 	uint32_t screenPx[SCREEN_W * SCREEN_H];
 	float blink;
 } W;
+#include "scales.inc"
 static int shelfEnv = -1;
 static bool shelfLeft = true;
 
@@ -628,7 +629,8 @@ static void fw_insert(int cartIdx) {
 	const Firmware *f = g_firmwares[W.carts[cartIdx].fw];
 	f->boot(W.dataDir);
 	pthread_mutex_lock(&W.audioLock);
-	W.fw = f; W.insertedCart = cartIdx;
+	memset(fmMap,0,sizeof fmMap);memset(fmUsers,0,sizeof fmUsers);
+    W.fw = f; W.insertedCart = cartIdx;
 	pthread_mutex_unlock(&W.audioLock);
 	hub_set_docked(W.carts[cartIdx].fw);
 }
@@ -771,11 +773,11 @@ static void press_keys(int hand, float dt, Haptic *hap) {   // every head of the
 			if (gLogVel) LOGI("strike: key %d vel %d (hand %d, dt %.3f)", k, vel, hand, dt);
 			bool first = W.keyBy[k] == 0;
 			W.keyBy[k] |= bit;
-			if (first && W.fw) W.fw->key(k, true, vel);
+			if (first && W.fw) scaled_key(k, true, vel);
 			if (vel > strongest) strongest = (float)vel;
 		} else if (hitHead[k] < 0 && was) {
 			W.keyBy[k] &= (uint8_t)~bit;
-			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
+			if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0);
 		}
 	}
 	for (int i = 0; i < MAX_HEADS; i++) onKeys[hand][i] = i < nh && onNow[i];
@@ -821,15 +823,15 @@ static void drops_sync(void) {
 		if (w && !has) {
 			bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
 			W.keyBy[k] |= DROP_KEYBIT;
-			if (first && W.fw) W.fw->key(k, true, W.keyVel[k] ? W.keyVel[k] : 90);
+			if (first && W.fw) scaled_key(k, true, W.keyVel[k] ? W.keyVel[k] : 90);
 		} else if (!w && has) {
 			W.keyBy[k] &= (uint8_t)~DROP_KEYBIT;
-			if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0);
+			if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0);
 		}
 	}
 }
 static void hand_keys_up(int h) {
-	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+	for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0); }
 }
 static bool hand_on_keys(int h) { for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) return true; return false; }
 // let go of the mallet resting on the keys: it lies down where it is, its heads on the keys, holding them
@@ -1386,11 +1388,11 @@ static void ball_release(int h,float dt){
 static void toy_key(int k, int vel) {   // a ball or a walker strikes a key (moved onto the scale)
 	k = scale_key(k);
 	vel = vel < 1 ? 1 : vel > 127 ? 127 : vel;
-	if (W.keyBy[k] == BALL_KEYBIT && W.fw) W.fw->key(k, false, 0);   // a toy's note again: strike it anew
+	if (W.keyBy[k] == BALL_KEYBIT && W.fw) scaled_key(k, false, 0);   // a toy's note again: strike it anew
 	bool first = W.keyBy[k] == 0 || W.keyBy[k] == BALL_KEYBIT;
 	W.impact[k] = vel / 127.0f;
 	W.keyBy[k] |= BALL_KEYBIT;
-	if (first && W.fw) W.fw->key(k, true, vel);
+	if (first && W.fw) scaled_key(k, true, vel);
 	W.ballKeyT[k] = set_gate();
 }
 // ball i lands at (x, z) on the keys: the small ones soft and short, the big ones loud and long, on every key under them
@@ -1597,7 +1599,7 @@ static void balls_update(float dt,Haptic *out){
 	for (int k = 0; k < FM1_KEYS; k++)
 		if (W.keyBy[k] & BALL_KEYBIT) {
 			W.ballKeyT[k] -= dt;
-			if (W.ballKeyT[k] <= 0) { W.keyBy[k] &= (uint8_t)~BALL_KEYBIT; if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+			if (W.ballKeyT[k] <= 0) { W.keyBy[k] &= (uint8_t)~BALL_KEYBIT; if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0); }
 		}
 }
 
@@ -1714,7 +1716,7 @@ static void walkers_update(float dt) {
 static void toys_home(void) {
 	for(int k=0;k<FM1_KEYS;k++)if(W.keyBy[k]&BALL_KEYBIT){
 		W.keyBy[k]&=~BALL_KEYBIT; W.ballKeyT[k]=0;
-		if(!W.keyBy[k] && W.fw)W.fw->key(k,false,0);
+		if(!W.keyBy[k] && W.fw)scaled_key(k,false,0);
 	}
 	for (int i = 0; i < NBALLS; i++) if (W.balls[i].state == BALL_BOUNCE || W.balls[i].state == BALL_FLY || W.balls[i].state == BALL_THROWN) ball_fly(&W.balls[i], ball_home(i), false);
 	for (int i = 0; i < NWALKERS; i++) if (W.walkers[i].state == WK_KEYS || W.walkers[i].state == WK_FLY) walker_fly(&W.walkers[i], walker_home(i), false);
@@ -2234,7 +2236,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			W.squeezeWas[h] = false;
 			W.tipValid[h] = false;
 			// let go of anything it held
-			for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+			for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0); }
 			for (int b = 0; b < BTN_COUNT; b++) if (W.btnBy[b] & (1 << h)) { W.btnBy[b] &= (uint8_t)~(1 << h); if (!W.btnBy[b] && W.fw) W.fw->button(b, false); }
 			if (holding(h)) release_cart(h);
 			{ int bi = ball_in(h); if (bi >= 0) ball_fly(&W.balls[bi], ball_home(bi), false); }
@@ -2380,7 +2382,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 					W.laserKind[h] = LZ_NONE;
 					buzz(hap, 0.4f, 0.04f);
 				} else if (rm >= 0 && (rm != W.mallet[h] || W.empty[h]) && !holding(h)) {   // take that mallet (the one in the hand goes back on the rack)
-					for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) W.fw->key(k, false, 0); }
+					for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k] & (1 << h)) { W.keyBy[k] &= (uint8_t)~(1 << h); if (!W.keyBy[k] && W.fw) scaled_key(k, false, 0); }
 					W.mallet[h] = rm; W.empty[h] = false;
 					for (int i = 0; i < MAX_HEADS; i++) W.head[h][i] = v3(0, 0, 0);
 					buzz(hap, 0.5f, 0.05f);
@@ -2453,7 +2455,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 				press_buttons(h, tip, W.prevTip[h], hap);
 			} else {
 				for(int k=0;k<FM1_KEYS;k++) if(W.keyBy[k]&(1<<h)){
-					W.keyBy[k]&=~(1<<h); if(!W.keyBy[k] && W.fw)W.fw->key(k,false,0);
+					W.keyBy[k]&=~(1<<h); if(!W.keyBy[k] && W.fw)scaled_key(k,false,0);
 				}
 				for(int b=0;b<BTN_COUNT;b++) if(W.btnBy[b]&(1<<h)){
 					W.btnBy[b]&=~(1<<h); if(!W.btnBy[b] && W.fw)W.fw->button(b,false);
@@ -2660,14 +2662,20 @@ void world_audio(int16_t *out,int frames){
 }
 
 static void mix_file(bool save);
+#if defined(_WIN32) || defined(MAC_DESKTOP)
+static void midi_shutdown(void);
+#endif
 void world_pause(void) {
+#if defined(_WIN32) || defined(MAC_DESKTOP)
+    midi_shutdown();
+#endif
     jam_stop();
     mix_file(true);
 	beat_file(true);
 	pb_save();
 	// a cartridge's work is kept when the app goes away: halt saves it, boot loads it
 	if (W.fw) {
-		for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k]) { W.keyBy[k] = 0; W.fw->key(k, false, 0); }
+		for (int k = 0; k < FM1_KEYS; k++) if (W.keyBy[k]) { W.keyBy[k] = 0; scaled_key(k, false, 0); }
 		if (W.fw->suspend) {
 			pthread_mutex_lock(&W.audioLock);
 			W.fw->suspend();
@@ -4494,7 +4502,7 @@ static void room_stop_toggle(void){
     toys_home();
     W.ndrop=0;
     for(int k=0;k<FM1_KEYS;k++){
-        if(W.keyBy[k]&&W.fw)W.fw->key(k,false,0);
+        if(W.keyBy[k]&&W.fw)scaled_key(k,false,0);
         W.keyBy[k]=0;
     }
     for(int k=0;k<25;k++)if(IN.keyDown[k]){mi_bed_off(k);IN.keyDown[k]=0;}

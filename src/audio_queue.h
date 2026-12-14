@@ -36,7 +36,12 @@ static void queue_read(AudioQueue *q,int16_t *dst,int frames){
     for(int i=0;i<frames;i++){
         if(q->ready && !have){q->ready=false;atomic_fetch_add(&q->gaps,1);
             unsigned target=atomic_load(&q->target);
-            if(target<1024)atomic_store(&q->target,target+AUDIO_BATCH);}
+            #ifdef _WIN32
+            if(target<2048)atomic_store(&q->target,target+256);
+#else
+            if(target<1024)atomic_store(&q->target,target+AUDIO_BATCH);
+#endif
+        }
         if(q->ready){
             if(q->fade<64)q->fade++;
             for(int c=0;c<2;c++)q->last[c]=q->pcm[2*(r%AUDIO_CAP)+c];

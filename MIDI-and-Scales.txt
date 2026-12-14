@@ -1,0 +1,29 @@
+GIANT FM-1   /   MIDI AND SCALES
+
+Open the main menu with M or the controller Menu button. Choose MIDI.
+Use the arrows to choose an input, then turn MIDI on. The input name and
+on/off setting are saved locally. A missing input stays selected. Reconnect
+it and choose Rescan if needed. Close other apps holding the port exclusively.
+Windows uses WASAPI by default. No special launcher is needed.
+Play a new note near an instrument to switch. Release a held note anywhere.
+
+FM-1      F3 to G5. Notes outside the panel fold by octaves. Load firmware first.
+Meridian  Chromatic input with velocity. The panel octave offset applies.
+Loom      Chromatic plucks with velocity. Tap - or + below the faders for
+          up to two octaves down or up. The strip shows the current offset.
+Pulse     Channel 10, notes 36 to 43 trigger tracks 1 to 8, repeating every
+          eight notes. Other channels play the selected track chromatically
+          from 60 to 75. Outside notes fold by octaves.
+Swarm     Notes change the effect pitch around middle C. Velocity controls
+          depth. Play sound through the room to hear the effect.
+
+MAIN MENU  /  GLOBAL SCALE
+Choose a root and a preset on any of five pages. Tap the individual notes
+to create a custom scale. The root stays on. Chromatic Reset restores
+normal playing. Changes are saved locally and affect new notes.
+
+Loom strings and musical painting use scale degrees. FM-1 key presses and
+Meridian pitches map to nearby notes. Pulse chromatic shifts are relative
+to the selected sample or voice. Drum hits and audio clips keep their
+original tuning. The scale does not retune internal firmware sequences,
+recorded sound or other players' audio.
