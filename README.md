@@ -1,6 +1,8 @@
 # Giant FM-1
 
-**[Play Giant FM-1 in your browser](https://aveycole.github.io/giant-fm1/)** · Solo preview for desktop and touchscreen. Tap Enter studio to enable sound. On a phone, use the two thumbsticks to move and look, then tap an instrument or open Keys to play chords. The browser includes Faded Signal. Multiplayer, VR, the shared PC and the full firmware hub require a native build.
+**[Play Giant FM-1 in your browser](https://aveycole.github.io/giant-fm1/?v=114)** · Choose Play solo or join one of ten public rooms. Pick the same room number as a friend. Each room holds four players. Use Rooms to switch or leave.
+
+Room counts are approximate. The lobby uses anonymous seat updates over a public MQTT broker. WebRTC shares instrument audio and avatar movement directly with peers. Joining may reveal your IP address. Microphones stay off. Direct connections can fail on restrictive networks. Each player controls a separate studio. VR, the shared PC and the full firmware hub require the native app.
 
 Play solo or jam with up to eight people on **Meta Quest, Windows and Apple Silicon**. Multiplayer is included in the standard build. Use the same release on every device.
 
