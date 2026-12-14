@@ -1,3 +1,4 @@
+#include <emscripten/emscripten.h>
 #include <GLES3/gl3.h>
 // In-session size panel. Input is in stage
 // space and the card stays anchored in front of the original head pose.
@@ -258,6 +259,10 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
         selectChaos(choice);
         startCard.paint=-1;choice=-1;
     }else if(choice==12&&!roomPage){chaosPage=true;toyShelf=false;startCard.focus=1;startCard.paint=-1;choice=-1;}
+    if(main_panel()&&(choice==4||choice==5||choice==8)){
+        emscripten_run_script("document.getElementById('rooms').click()");
+        startCard.closing=true;choice=-1;
+    }
     if(main_panel()&&choice==8)choice=-1; if(roomPage&&choice>=0){room_action(choice);choice=-1;}
     else if(choice==8||(jamMode>=3&&(choice==4||choice==5))){
         if(jamMode==1||jamMode==2)jam_stop();
@@ -352,7 +357,7 @@ static void draw_start(void){
         room_button(&c,12,44,444,gameButton?506:1032,64,"CHAOS JAM  /  TOYS");
         if(gameButton)room_button(&c,13,560,444,516,64,pt.seed?"END PASS THE LOOP":ready?"PASS THE LOOP":"WAITING FOR PLAYER");
 #endif
-        const char *labels[]={"SOLO PREVIEW","OFFLINE"};
+        const char *labels[]={"PUBLIC ROOMS","JAM STATUS"};
         if(mode){
             labels[0]=state==2?"ACCEPT PLAYER":state==3?"LIVE  /  LEAVE":state==4?"ERROR  /  CLOSE":state==5?"LOST  /  CLOSE":mode==1?"WAITING  /  STOP":"SEARCHING  /  STOP";
             labels[1]=state==3?"DISCONNECT":"CANCEL JAM";

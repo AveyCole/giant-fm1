@@ -98,6 +98,24 @@
 
 #jamList{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}#sampler{max-width:96vw}
 @media(max-height:480px){#sampler,#jamPanel{padding:8px;font-size:12px}#sampler button,#jamPanel button{min-height:25px;padding:3px;font-size:12px}#sampler p,#jamPanel p{margin:4px}}
+#cover article{display:grid;grid-template-columns:1fr 1.85fr;align-items:center;gap:4vw;width:min(94vw,1170px);margin:auto}
+.hall{background:#0e1926ed;border:1px solid #ffffff30;border-radius:20px;padding:clamp(12px,2vw,30px)}
+.hallhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+#counts,.hall p,#status{font-size:13px;color:#c1ced6;max-width:none}
+.hall p{margin:14px 0 0}
+#entries,#jamList{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+#entries button,#jamList button{display:grid;gap:5px;padding:14px 2px;background:#203143;border:1px solid #496073}
+#entries button span,#jamList button span{color:#9eb9ce;font-size:12px;font-variant-numeric:tabular-nums}
+#entries button.occupied span,#jamList button.occupied span{color:#78f1d3}
+#entries button:enabled:hover,#jamList button:enabled:hover{border-color:#77decf;background:#254751}
+#entries button:disabled,#jamList button:disabled{opacity:.65}
+#rooms{border-color:#6bd4c2;color:#85edd7}
+@media(max-width:740px) and (orientation:portrait){
+ #cover article{display:block;padding:15px 0}.intro{text-align:center}.intro h1{font-size:38px;margin:4px}
+ #entries,#jamList{grid-template-columns:repeat(2,1fr)}#entries button,#jamList button{display:flex;align-items:center;justify-content:space-between;padding:8px}
+ #status{margin:2px 0 10px}#go{margin:6px}
+}
+@media(max-height:500px){.hall p,#counts,#status{font-size:11px}.hallhead{margin-bottom:6px}#entries button,#jamList button{padding:7px 1px;font-size:12px}.hall{padding:10px}.hall p{margin-top:7px}}
 </style>
 
 <canvas id=stage></canvas><div id=aim></div>
@@ -114,7 +132,7 @@
 
 <div id=keys hidden></div></div>
 
-<section id=cover><article><b>WEB STUDIO　 /　 PUBLIC JAMS</b><h1>Giant FM-1</h1><p>Play Faded Signal on a giant FM-1. Layer strings and percussion, slice a loop and build a beat on Patchwork.</p><button id=go disabled>Preparing the studio…</button><p id=status>Loading instruments and room models…</p><small>Desktop &amp; touch · WebGL 2 · Headphones recommended<br>For VR, the full firmware hub and shared PC, <a href="https://github.com/AveyCole/giant-fm1/releases/latest" target=_blank rel=noopener>get the native app</a>.</small></article></section>
+<section id=cover><article><div class=intro><b>WEB STUDIO</b><h1>Giant FM-1</h1><button id=go disabled>Preparing studio…</button><p id=status>Loading instruments…</p></div><div class=hall><div class=hallhead><b>PUBLIC ROOMS</b><span id=counts>Checking seats…</span></div><div id=entries></div><p>Choose the same room as a friend. Joining shares instrument audio, avatar movement and your network address with peers. No microphone. Counts are approximate.</p></div></article></section>
 
 <dialog id=sampler>
 
@@ -129,7 +147,7 @@
 <div id=strip><button id=pwimport>Import WAV</button><button id=pwsave>Save kit</button><small>Shift + Mute cycles choke groups. Select applies edits.</small></div>
 
 </dialog><dialog id=guide><b>STUDIO CONTROLS</b><p>Walk with WASD. Right-drag to look. Click a key or pad to play. Aim at a control and hold F to grip it. Q and E turn knobs. Press M for the menu and R to switch rooms.</p><p>Play the nearest instrument with the Keys panel, Z X C V B N J K, or the mouse. Select Splice + Patchwork to record, hold the cutter and drag it onto a tile. Release before moving slices. Import WAV adds local files to Pulse and Patchwork. Press FILES, pick a pad, use +/- to browse and SELECT to load. LOOP toggles looping. Arm Seq Rec and play while adjusting Mix, Amp, Filter, Filter Env, FX or master mix/compression to write step automation. Press Erase twice on a page to clear its automation. Recall saves up to 30 seconds of recent mix to an empty pad or recent hits to an empty sequence (four bars maximum). SHIFT then MUTE cycles Poly, Self and choke groups 1-16.</p><p>Rooms shares audio and avatar movement. Each player controls their own studio.</p><button id=midi>Enable MIDI</button> <select id=ports aria-label="MIDI input" hidden></select><p id=midistatus></p><a href=credits.html target=_blank>Credits and source</a>　<button id=closeHelp>Close</button></dialog><div id=error></div><dialog id=jamPanel><b>PUBLIC ROOMS</b><p>Join to share instrument audio and avatar movement with up to three strangers. No mic. Direct links may reveal your IP to peers. Some networks block these links.</p><div id=jamList></div><p id=jamStatus>Solo</p><label>Others <input id=jamLevel type=range min=0 max=.32 value=.19 step=.01></label> <button id=jamExit>Leave</button> <button id=jamClose>Close</button></dialog>
-<script src="peer.js"></script><script src="studio.js?v=room113"></script><script src="rooms.js?v=112"></script></html>
+<script src="peer.js"></script><script src="studio.js?v=room114"></script><script src="mqtt.js"></script><script src="lobby.js?v=114"></script><script src="rooms.js?v=114"></script></html>
 
 
 

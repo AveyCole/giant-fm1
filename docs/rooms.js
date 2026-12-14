@@ -4,7 +4,7 @@
  const members=new Map()
  const ids=i=>prefix+i
  function update(){
-  if(seat>=0)status.textContent='Jam '+prefix.split('-').at(-2)+' · '+(1+[...members.values()].filter(x=>x.c.open).length)+' / 4 players'
+  if(seat>=0)status.textContent='Room '+prefix.split('-').at(-2)+' · '+(1+[...members.values()].filter(x=>x.c.open).length)+' / 4 players'
  }
  function drop(i,m){
   if(members.get(i)!==m)return
@@ -15,7 +15,7 @@
   Module._jamWeb(i);update()
  }
  function leave(message='Solo'){
-  epoch++;clearInterval(tick);seat=-1
+  lobby.set('');epoch++;clearInterval(tick);seat=-1
   for(const [i,m] of members)drop(i,m)
   peer?.destroy();peer=null
   if(bus){device.disconnect(bus);bus.stream.getTracks().forEach(t=>t.stop());bus=null}
@@ -64,7 +64,7 @@
    p.on('disconnected',()=>{if(current())leave('Disconnected. Join again to reconnect.')})
    p.on('open',()=>{
     if(!current())return
-    seat=i;btn.textContent='Jam '+n;bus=ctx.createMediaStreamDestination();device.connect(bus);update()
+    seat=i;lobby.set(n+'-'+i);btn.textContent='Room '+n;bus=ctx.createMediaStreamDestination();device.connect(bus);update()
     let next=0
     tick=setInterval(()=>{
      const now=Date.now()
@@ -97,7 +97,14 @@
  $('jamExit').onclick=()=>leave()
  $('jamClose').onclick=()=>panel.close()
  for(let n=1;n<=10;n++){
-  const b=document.createElement('button');b.textContent='Jam '+n;b.onclick=()=>join(n);$('jamList').append(b)
+  for(const entry of [true,false]){
+   const b=document.createElement('button');lobby.card(b,n,entry)
+   b.onclick=async()=>{
+    if(entry){if(go.disabled)return;await go.onclick();panel.showModal()}
+    join(n)
+   }
+   $(entry?'entries':'jamList').append(b)
+  }
  }
  addEventListener('pagehide',()=>leave())
 })()

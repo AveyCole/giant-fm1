@@ -1,7 +1,7 @@
 const $=s=>document.getElementById(s),canvas=$('stage'),go=$('go'),msg=$('status')
 function fail(e){console.error(e);$('error').textContent=String(e?.message||e).slice(0,250)}
 onerror=(m,s,l,c,e)=>fail(e||m);onunhandledrejection=e=>fail(e.reason)
-var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room113":""),onAbort:fail}
+var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room114":""),onAbort:fail}
 async function boot(){
  if(!crossOriginIsolated){
   if(!navigator.serviceWorker)throw Error('Open in a secure, standalone tab in Chrome or Edge.')
@@ -11,7 +11,7 @@ async function boot(){
   sessionStorage.jwreload='1';location.reload();return
  }
  delete sessionStorage.jwreload
- const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room113';s.onerror=no;document.head.append(s)})
+ const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room114';s.onerror=no;document.head.append(s)})
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
@@ -20,7 +20,7 @@ async function boot(){
  }))
  const fs=Module.FS;fs.mkdir('/save')
  try{fs.mount(Module.IDBFS,{autoPersist:true},'/save');await new Promise(resolve=>fs.syncfs(true,resolve))}catch(e){console.warn(e)}
- go.disabled=false;go.textContent='Enter studio  →';msg.textContent=touch?'Tap to enable audio. Landscape gives you more room to play.':'Click to enable audio. Use WASD to walk and right-drag to look.'
+ go.disabled=false;go.textContent='Play solo';msg.textContent=touch?'Tap to enable audio. Landscape gives you more room to play.':'Click to enable audio. Use WASD to walk and right-drag to look.'
 }
 let lastClick=false,pending=0,down=false,right=false,ux=0,uy=0,dx=0,dy=0,prev=0,keys=new Set(),held=new Set(),ctx,device,ready=false
 const notes='z x cv b njk',key=k=>+keys.has(k)
@@ -46,7 +46,7 @@ function bindPad(el,update){
 if(touch){
  document.documentElement.classList.add('touch')
  const nav=document.querySelector('nav')
- for(const id of ['room','mute','rooms','patch','wav','save','help','full'])$(id).classList.add('extra')
+ for(const id of ['room','mute','patch','wav','save','help','full'])$(id).classList.add('extra')
  if(!document.fullscreenEnabled)$('full').hidden=true
  $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
  nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
