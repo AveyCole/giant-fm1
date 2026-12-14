@@ -108,8 +108,9 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
 // Keeping the distance on grip permits fader drags, twists and object moves.
 void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
  static float distance;
- bool carrying=boardCut.hand==1&&boardCut.button<0;
- bool releasing=carrying||pwHeld[1]>=0;
+ bool carrying=boardCut.hand==1&&(boardCut.button<0||boardCut.button==WALL_TILE);
+ bool cutting=boardCut.hand==1&&cut_tool_held();
+ bool releasing=cutting||carrying||pwHeld[1]>=0;
  if(!grip&&!releasing){distance=0;return;}
  if(releasing&&!grip)h->trigger=0;
  Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
@@ -121,6 +122,33 @@ void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
     V3 hit=vadd(o,vmul(d,t));int k=pw_target(hit,carrying);
     if((k>=0||pwHeld[1]>=0)&&(carrying||!distance||pwHeld[1]>=0))distance=t;
    }
+ }
+ if((!distance||carrying)&&d.z>.01f&&wallList.count>1){
+  float t=(3.91f-o.z)/d.z;
+  if(t>.05f&&t<1.7f&&wall_near(vadd(o,vmul(d,t))))distance=t;
+ }
+ if(carrying){
+  V3 a=pulse_local(o),b=pulse_local(vadd(o,d));
+  if(b.y<a.y-.001f){
+   float t=(a.y-.035f)/(a.y-b.y);
+   if(t>.05f&&t<4.8f&&pulse_target(vadd(o,vmul(d,t)))>=0)distance=t;
+  }
+ }
+ if(!distance&&d.y<-.001f){
+  float t=(toolHome.y-o.y)/d.y;
+  if(t>0&&t<4.8f&&tool_near(in_l(IN_CUT,vadd(o,vmul(d,t)))))distance=t;
+ }
+ bool onBoard=false;
+ if(cutting){
+  distance=.56f;
+  if(d.y<-.001f){
+   float t=(.94f-o.y)/d.y;
+   if(t>0&&t<4.8f&&chop_near(vadd(o,vmul(d,t)))){distance=t;onBoard=true;}
+  }
+  if(!onBoard&&d.z>.01f&&room_get_env()==ENV_STUDIO){
+   float t=(3.91f-o.z)/d.z;
+   if(t>.05f&&t<1.6f)distance=t;
+  }
  }
  if((carrying||!distance)&&d.y<-.001f){
   float t=(.94f-o.y)/d.y;V3 hit=vadd(o,vmul(d,t));
@@ -141,6 +169,7 @@ void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
  h->squeeze=grip?1:0;h->gripRot=qmul(look,qaxis(v3(0,0,1),forward?-roll:roll));
  if(distance){
   V3 fingerPos=vadd(eye,vmul(qrot(look,v3(0,0,-1)),distance));
+  if(onBoard)fingerPos.y=1.052f-W.rigPos.y;
   h->gripPos=vsub(fingerPos,qrot(look,v3(-.024f,-.013f,-.088f)));
   deskTarget=2;
  }
@@ -225,6 +254,10 @@ bool desktop_splice_ray(V3 eye,Q4 aim){
  if(b.z<a.z-.001f){
   float t=(a.z-12)/(a.z-b.z);
   if(t>.05f&&t<3&&pw_target(vadd(o,vmul(d,t)),false)>=0)return true;
+ }
+ if(d.z>.01f&&wallList.count>1){
+  float t=(3.91f-o.z)/d.z;
+  if(t>.05f&&t<1.7f&&wall_near(vadd(o,vmul(d,t))))return true;
  }
  if(d.y>=-.001f)return false;
  float t=(.94f-o.y)/d.y;

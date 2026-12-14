@@ -46,7 +46,7 @@ function bindPad(el,update){
 if(touch){
  document.documentElement.classList.add('touch')
  const nav=document.querySelector('nav')
- for(const id of ['room','mute','save','help','full'])$(id).classList.add('extra')
+ for(const id of ['room','mute','wav','save','help','full'])$(id).classList.add('extra')
  if(!document.fullscreenEnabled)$('full').hidden=true
  $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
  nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
@@ -106,7 +106,7 @@ go.onclick=async()=>{
  const offset=Module._launch();if(!offset)throw Error('Unable to start WebGL 2 or audio.')
  device=new AudioWorkletNode(ctx,'stereo',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{buffer:Module.HEAPU8.buffer,offset}})
  device.onprocessorerror=()=>fail('Audio worklet stopped');device.connect(ctx.destination)
- ready=true;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
+ ready=true;$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
 }
 boot().catch(fail)
 $('save').onclick=()=>{
@@ -139,3 +139,33 @@ $('midi').onclick=async()=>{
 if(!crossOriginIsolated){$('go').textContent='Preparing audio…'}
 
 
+
+$('wav').onclick=()=>{document.exitPointerLock?.();$('wavFiles').click()}
+let wavTimer
+$('wavFiles').onchange=async e=>{
+ const list=Array.from(e.target.files),fs=Module.FS
+ e.target.value='';$('wav').disabled=true
+ const status=$('wavStatus')
+ clearTimeout(wavTimer)
+ function report(s){status.style.padding=s?'8px 14px':'';status.textContent=s}
+ let count=0
+ try{
+  for(const file of list){
+   report('Reading '+file.name)
+   if(!/\.wav$/i.test(file.name)||file.size>96*1024*1024)continue
+   const base=file.name.slice(0,-4).replace(/[^a-z0-9 _.-]/gi,'_').replace(/^\.+/,'').slice(0,90)||'sample'
+   let name=base+'.wav',suffix=1
+   while(fs.analyzePath('/save/Pulse/'+name).exists)name=base+' '+(++suffix)+'.wav'
+   const path='/save/Pulse/'+name
+   const bytes=new Uint8Array(await file.arrayBuffer())
+   fs.writeFile(path,bytes)
+   Module.HEAPU8.set(new TextEncoder().encode(name+'\0'),Module._wavName())
+   const slot=Module._wavAdd()
+   if(slot<0){fs.unlink(path);if(slot===-2)break;continue}
+   count++
+  }
+  await new Promise((ok,no)=>fs.syncfs(false,e=>e?no(e):ok()))
+  report(count+' of '+list.length+' WAVs added · '+(count?'Pulse / Patchwork FILES':'Check file type, length or free slots'))
+ }catch(err){report('Import error · '+err.message)}
+ finally{$('wav').disabled=false;wavTimer=setTimeout(()=>report(''),6000)}
+}

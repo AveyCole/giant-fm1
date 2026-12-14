@@ -1,8 +1,8 @@
 // Patchwork. UI owns sample edits. Audio holds the lock only during a render;
 // the UI swaps prepared allocations, never loads files while holding it.
 enum { PW_MAX=32000*60, PW_CAPTURE=32000*12 };
-typedef struct {int16_t *pcm; int n,a,b; float tune,tone,gain; int loop,reverse,mute;} PwPad;
-typedef struct {int id,a,b,reverse; double pos; float amp,rate,lp[2];} PwVoice;
+typedef struct {int16_t *pcm; int n,a,b; float tune,tone,gain; int loop,reverse,mute,choke;} PwPad;
+typedef struct {int id,a,b,reverse,release; double pos; float amp,rate,lp[2];} PwVoice;
 static PwPad pwPads[64];
 static PwVoice pwVoices[24];
 // Trim is published as one coherent pair. Never seek a sounding voice on a UI tick.
@@ -33,6 +33,7 @@ static void pw_replace(int i,PwPad p){
  pw_enter();
  int16_t *old=pwPads[i].pcm;
  for(int j=0;j<24;j++)if(pwVoices[j].id==i)pwVoices[j].amp=0;
+ if(p.n&&!p.choke)p.choke=pwPads[i].choke;
  pwTrig[i]=0;pwPads[i]=p;pw_publish_trim(i);
  pw_exit();free(old);
 }
@@ -46,9 +47,14 @@ static bool pw_copy(int i,const int16_t *src,int n){
 static void pw_fire(int i,int event){
  PwPad *p=pwPads+i;
  if(!p->pcm||p->mute)return;
- for(int j=0;j<24;j++)if(pwVoices[j].id==i&&pwVoices[j].amp&&p->loop){
-  pwVoices[j].amp=0;return;
+ bool stop=false;
+ for(int j=0;j<24;j++){
+  PwVoice *v=pwVoices+j;
+  if(!v->amp||v->release)continue;
+  if(v->id==i&&p->loop){v->release=64;stop=true;}
+  else if(p->choke&&(v->id==i||(p->choke>=2&&pwPads[v->id].choke==p->choke)))v->release=64;
  }
+ if(stop)return;
  int j=pwNext++%24;
  for(int k=0;k<24;k++)if(!pwVoices[k].amp){j=k;break;}
  pwVoices[j]=(PwVoice){.id=i,.amp=(event&255)/127.f,.rate=exp2f((p->tune+(event>>8)-32)/12.f)};
@@ -90,6 +96,7 @@ static void pw_audio(int16_t *out,float *dry,int n){
     v->lp[c]+=p->tone*(x+(y-x)*(v->pos-t)-v->lp[c]);
     mix[c]+=v->lp[c]*env*v->amp*p->gain;
    }
+   if(v->release){v->amp*=((float)v->release-1)/v->release;v->release--;}
    v->pos+=v->rate;
    if(v->pos>=len){if(p->loop){
      v->pos-=len;pw_begin_pass(v);

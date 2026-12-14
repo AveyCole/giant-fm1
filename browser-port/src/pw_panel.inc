@@ -20,14 +20,14 @@ static void pw_store(bool save){
  pwBpm=header[1];pwSwing=header[2];pwVolume=header[3];pwDry=!!header[4];
  for(int i=0;i<64;i++){
   PwPad p=pwPads[i];
-  int data[25]={p.n,p.a,p.b,p.tune*100,p.tone*1000,p.gain*1000,p.loop,p.reverse,p.mute};
+  int data[25]={p.n,p.a,p.b,p.tune*100,p.tone*1000,p.gain*1000,p.loop+2*p.choke,p.reverse,p.mute};
   for(int j=0;j<16;j++)data[j+9]=pwBeat[i][j];
   PW_IO(data,sizeof data);
   if(data[0]<0||data[0]>PW_MAX||data[1]<0||data[2]>data[0]||data[2]<data[1]||(data[0]&&data[2]==data[1]))goto fail;
   if(save){if(p.n)PW_IO(p.pcm,p.n*4);}
   else{
    p=(PwPad){.n=data[0],.a=data[1],.b=data[2],.tune=clampf(data[3]/100.f,-24,24),.tone=clampf(data[4]/1000.f,.01f,1),
-     .gain=clampf(data[5]/1000.f,0,2),.loop=!!data[6],.reverse=!!data[7],.mute=!!data[8]};
+     .gain=clampf(data[5]/1000.f,0,2),.loop=data[6]&1,.choke=(unsigned)data[6]<20?data[6]/2:0,.reverse=!!data[7],.mute=!!data[8]};
    if(p.n){
     p.pcm=malloc(p.n*4u);if(!p.pcm)goto fail;
     if(fread(p.pcm,4,p.n,f)!=(size_t)p.n){free(p.pcm);goto fail;}
@@ -67,7 +67,7 @@ static const PwKey pwKeys[]={
  {322,145,32,16,"CHOP",2},{362,145,32,16,"MUTE",2},{322,170,32,16,"LOOP",2},{362,170,32,16,"16 LVL",2},
  {322,205,32,18,"SELECT",0},{362,205,32,18,"TEMPO",0},{322,300,32,17,"-",0},{362,300,32,17,"+",0},
  {322,334,32,18,"SMP REC",3},{362,334,32,18,"SEQ REC",3},{322,365,32,22,"STOP",0},{362,365,32,22,"PLAY",4},
- {165,22,27,12,"TRIM",0},{200,22,27,12,"TUNE",0},{235,22,27,12,"FILTER",0},
+ {165,22,27,12,"TRIM",0},{200,22,27,12,"TUNE",0},{235,22,27,12,"FILES",0},
  {55,70,46,46,"MAIN",5},{128,157,38,38,"K1",5},{200,157,38,38,"K2",5},{272,157,38,38,"K3",5},
  {342,257,51,51,"DATA",5},{56,283,32,94,"LEVEL",6}
 };
@@ -88,23 +88,35 @@ static void pw_play(int i,int vel,int pitch){
  pwTrig[i]=(pitch+32)*256+vel;
  if(pwRecord)pwChanged=true;
 }
+static bool pwFiles;
+static int pwFile,pwLoading=-1;
 static void pw_hit(int pad,int vel){
  int i=pwBank*16+pad;
+ if(pwFiles){pwSel=i;pwDirty=true;return;}
  if(pwMode==1){pw_play(pwSel,vel,pad-4);return;}
  if(pwMode==2){pwBeat[pwSel][pad]=pwBeat[pwSel][pad]?0:8292;pwChanged=pwDirty=true;return;}
  pwSel=i;pwDirty=true;PwPad *p=pwPads+i;
  if(pwSelect){pwSelect=false;pw_note("SELECTED");return;}
  if(pwMode==3){pw_enter();p->mute=!p->mute;pw_exit();pwChanged=true;pw_note(p->mute?"MUTED":"UNMUTED");return;}
  if(pwMode==4){pw_replace(i,(PwPad){0});for(int j=0;j<16;j++)pwBeat[i][j]=0;pwMode=0;pwChanged=true;pw_note("PAD ERASED");return;}
- pw_note("ONE SHOT");pw_play(i,vel,0);
+ pw_note(p->loop?"LOOP":"ONE SHOT");pw_play(i,vel,0);
+}
+static void pw_source_drop(int pad,const int16_t *pcm,CutRange r){
+ int i=pwBank*16+pad;
+ if(pwLoading==i||pwCapture){pw_note("PAD BUSY");return;}
+ pwFiles=false;
+ if(!pw_copy(i,pcm+2*r.a,r.b-r.a)){pw_note("COPY FAILED / MAX 60S");return;}
+ pwSel=i;pwMode=0;pwSelect=false;pwChanged=true;cutStop=true;pw_note("SLICE COPIED");pw_play(i,108,0);
 }
 static void pw_drop(int pad){
- CutRange r=boardCut.list.part[boardCut.list.selected];int i=pwBank*16+pad;
- if(!pw_copy(i,boardCut.pcm+2*r.a,r.b-r.a)){pw_note("COPY FAILED / MAX 60S");return;}
- pwSel=i;pwMode=0;pwChanged=true;cutStop=true;pw_note("SLICE COPIED");pw_play(i,108,0);
+ pw_source_drop(pad,boardCut.pcm,boardCut.list.part[boardCut.list.selected]);
 }
 static int pwPage;
 static void pw_adjust(int k,float x){
+ if(pwFiles){
+  if(k==27){pwFile=(int)roundf(x*fmaxf(0,mi_sample_count()-1));pwDirty=true;}
+  return;
+ }
  PwPad *p=pwPads+pwSel;
  if(!pwPage&&(k==24||k==25)){
   if(!p->n)return;
@@ -131,6 +143,7 @@ static float pw_value(int k){
  PwPad p=pwPads[pwSel];
  if(k==23)return pwVolume*.01f;
  if(k==28)return p.gain/1.6f;
+ if(pwFiles&&k==27)return pwFile/fmaxf(1,mi_sample_count()-1);
  if(k==27)return (pwBpm-45)/175.f;
  if(!pwPage)return k==24?p.a/fmaxf(1,p.b-1):k==25?(p.b-p.a-1)/fmaxf(1,p.n-p.a-1):p.gain/1.6f;
  return k==24?(p.tune+24)/48:k==25?sqrtf(fmaxf(0,(p.tone-.015f)/.985f)):pwSwing/35.f;
@@ -165,9 +178,26 @@ static void pw_chop(void){
  if(done)pwChanged=true;
  pw_note(done?"CHOPPED TO EMPTY PADS":"BANK FULL / TRY BANK");
 }
+static const char *pw_choke_name(int n){
+ static const char *names[]={"POLY","SELF","GRP 1","GRP 2","GRP 3","GRP 4","GRP 5","GRP 6","GRP 7","GRP 8"};
+ return names[n];
+}
 static void pw_key(int k){
  PwPad *p=pwPads+pwSel;pwDirty=true;
- if(k==4){pwShift=!pwShift;pw_note(pwShift?"SHIFT":"READY");return;}
+ if(pwFiles){
+  int n=mi_sample_count();
+  if(k==22||k==18){pwFiles=false;pw_note("READY");if(k==18){pwRun=pwRecord=0;pwStop=1;}}
+  else if(k==5){pwBank=(pwBank+1)%4;pwSel=pwBank*16+pwSel%16;}
+  else if(n&&(k==14||k==15)){pwFile=(pwFile+n+(k==15?1:-1))%n;pw_note("SELECT TO LOAD");}
+  else if(n&&k==12&&pwLoading<0){
+   int ok=mi_import_start(pwFile,PW_MAX);
+   if(ok>0){pwLoading=pwSel;pw_note("LOADING WAV");}
+   else pw_note(ok<0?"TOO LONG / MAX 60S":"LOAD FAILED");
+  }
+  return;
+ }
+ if(pwLoading>=0&&k!=18)return;
+ if(k==4){pwShift=!pwShift;pw_note(pwShift?"SHIFT   MUTE = CHOKE":"READY");return;}
  switch(k){
  case 0:
   if(pwShift&&p->n&&boardCut.hand<0&&sendLoop.state==SEND_IDLE){
@@ -190,7 +220,12 @@ static void pw_key(int k){
   else{pwMode=pwMode==4?0:4;pw_note(pwMode?"ERASE - TAP PAD":"READY");}break;
  case 7:pwRepeat=!pwRepeat;pw_note(pwRepeat?"REPEAT ON":"REPEAT OFF");break;
  case 8:pw_chop();break;
- case 9:pwMode=pwMode==3?0:3;pw_note(pwMode?"TAP TO MUTE":"PLAY PADS");break;
+ case 9:
+  if(pwShift){
+   pw_enter();p->choke=(p->choke+1)%10;pw_exit();pwChanged=true;
+   char msg[28];snprintf(msg,sizeof msg,"CHOKE  %s",pw_choke_name(p->choke));pw_note(msg);break;
+  }
+  pwMode=pwMode==3?0:3;pw_note(pwMode?"TAP TO MUTE":"PLAY PADS");break;
  case 10:pw_enter();if(pwShift)p->reverse=!p->reverse;else p->loop=!p->loop;pw_exit();pwChanged=true;
   pw_note(pwShift?(p->reverse?"REVERSE":"FORWARD"):(p->loop?"LOOP ON":"LOOP OFF"));break;
  case 11:pwMode=pwMode==1?0:1;pw_note(pwMode?"CHROMATIC":"PLAY PADS");break;
@@ -205,7 +240,10 @@ static void pw_key(int k){
  case 18:if(pwCapture==1)pwCapture=2;pwRun=pwRecord=0;pwStop=1;pw_note("STOP");break;
  case 19:pwRun=!pwRun;if(!pwRun)pwRecord=0;pw_note(pwRun?"PLAY":"PAUSE");break;
  case 20:pwPage=0;break;
- case 21:case 22:pwPage=1;break;
+ case 21:pwPage=1;break;
+ case 22:
+  if(pwCapture||pwRecord){pw_note("STOP REC FIRST");break;}
+  pwFiles=true;pwSelect=false;pwMode=0;pw_note("SELECT TO LOAD");break;
  }
  pwShift=false;
 }
@@ -234,6 +272,17 @@ static bool pw_grip(int h,bool down,bool fresh,V3 at,Haptic *hp){
 static void pw_update(float dt,Haptic *hp){
  static bool init;
  if(!init){init=true;pw_store(false);}
+ if(pwLoading>=0){
+  int16_t *pcm=NULL;int n=mi_import_poll(&pcm);
+  if(n){
+   int i=pwLoading;pwLoading=-1;
+   if(n<0)pw_note("READ FAILED");
+   else{
+    pw_replace(i,(PwPad){.pcm=pcm,.n=n,.b=n,.tone=1,.gain=1});
+    pwBank=i/16;pwSel=i;pwChanged=true;pwFiles=false;pw_note("WAV LOADED");pw_play(i,108,0);
+   }
+  }
+ }
  static int prev=-1,counter;
  if(pwStep!=prev){prev=pwStep;pwDirty=true;}
  if((pwCapture||pwRun)&&++counter%5==0)pwDirty=true;
@@ -255,11 +304,17 @@ static void pw_update(float dt,Haptic *hp){
   V3 p[MAX_HEADS],pp[MAX_HEADS];int id[MAX_HEADS],n=in_points(h,p,pp,id);
   for(int j=0;j<n;j++){
    V3 a=pw_local(pp[j]),b=pw_local(p[j]);
-   if(a.z<=21||b.z>21)continue;
-   V3 hit=vadd(pp[j],vmul(vsub(p[j],pp[j]),(a.z-21)/(a.z-b.z)));
+   float plane=14+(W.empty[h]?.009f:TIP_R)/PW_UNIT;
+   if(a.z<=plane||b.z>plane||vlen(vsub(p[j],pp[j]))>.48f)continue;
+   V3 u=vlerp(a,b,(a.z-plane)/(a.z-b.z));V3 hit=pw_at(u.x,u.y,14);
    int t=pw_target(hit,false);
    if(t>=0&&t<16){
     pw_hit(t,clampf(25+(a.z-b.z)*PW_UNIT*43/fmaxf(dt,.001f),32,127));buzz(hp+h,.4f,.018f);
+   }else if(j==0&&!W.empty[h]&&((t>=16&&t<39)||t>=60)){
+    static double last[2];
+    if(W.clock-last[h]>.12&&pw_grip(h,true,true,hit,hp+h)){
+     pw_grip(h,false,false,hit,hp+h);last[h]=W.clock;
+    }
    }
   }
  }
@@ -308,7 +363,7 @@ static void pw_screen(void){
  static uint32_t buf[512*360];Canvas c={buf,512,360};char s[64];
  PwPad p=pwPads[pwSel];cv_clear(&c,rgb(0x091323));
  cv_rect(&c,0,0,512,48,rgb(0x29415a));
- snprintf(s,sizeof s,"%c%02d   %3d BPM   %s",65+pwSel/16,1+pwSel%16,pwBpm,pwRecord?"OVERDUB":pwRun?"PLAY":"STOP");
+ snprintf(s,sizeof s,"%c%02d  %3d BPM  %s  %s",65+pwSel/16,1+pwSel%16,pwBpm,pw_choke_name(p.choke),pwRecord?"OVERDUB":pwRun?"PLAY":"STOP");
  cv_text(&c,s,16,7,2,rgb(0xffeee3),0);
  if(p.n){
   for(int x=0;x<500;x++){
@@ -324,6 +379,22 @@ static void pw_screen(void){
  for(int j=0;j<16;j++)cv_rect(&c,8+j*31,236,27,18,rgb(pwStep==j?0xffffdb:pwBeat[pwSel][j]?0xeb7751:0x324760));
  cv_text(&c,pwNote,12,264,2,rgb(0xffc477),0);
  cv_text(&c,pwPage?"PITCH    FILTER    SWING":"START     END      LEVEL",12,312,2,rgb(0xecf0fd),0);
+ if(pwFiles){
+  int n=mi_sample_count();
+  cv_clear(&c,rgb(0x091323));
+  snprintf(s,sizeof s,"FILES %d/%d    PAD %c%02d",n?pwFile+1:0,n,'A'+pwSel/16,pwSel%16+1);
+  cv_text(&c,s,12,10,2,rgb(0xffc477),0);
+  for(int j=-1;j<=1;j++){
+   if(pwFile+j<0||pwFile+j>=n)continue;
+   snprintf(s,sizeof s,"%.29s",mi_sample_name(pwFile+j));
+   if(!j)cv_rect(&c,0,99,512,52,rgb(0x33536c));
+   cv_text(&c,s,12,110+j*52,2,rgb(j?0x99bccc:0xfff6da),0);
+  }
+  if(!n)cv_text(&c,"ADD WAV TO PULSE / RESTART",12,103,2,rgb(0xffcc87),0);
+  cv_text(&c,"DATA OR +/-   PAD TO TARGET",12,210,2,rgb(0x83dceb),0);
+  cv_text(&c,pwNote,12,260,2,rgb(0xffc477),0);
+  cv_text(&c,"FILES TO EXIT",12,306,2,rgb(0xeeeeee),0);
+ }
  if(!pwLCD)pwLCD=gfx_tex_create(512,360,buf,false);else gfx_tex_update(pwLCD,512,360,buf);
  pwDirty=false;
 }

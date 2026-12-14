@@ -202,11 +202,6 @@ static void rear(int e,const Venue *r){
 		// Cut brass waveform over black felt, with a warm picture light.
 		block(.64f,1.76f,z-.055f,3.44f,1.14f,.11f,0x795439);
 		block(.64f,1.76f,z-.12f,3.37f,1.07f,.03f,0x151f2a);
-		for(int i=-48;i<=48;i++){
-			float t=i/48.f;
-			float a=.04f+.76f*(1-t*t)*fabsf(sinf(t*11+1.5f)*cosf(t*20));
-			block(.64f+t*1.58f,1.76f,z-.151f,.019f,a,.032f,i%12?0xd49864:0xffdda1);
-		}
 		block(.64f,2.47f,z-.123f,1.3f,.05f,.246f,dark);
 		light(.64f,2.438f,z-.205f,1.25f,.018f,.044f,r->lamp);
 	}

@@ -1425,6 +1425,7 @@ static void rebound(Ball *b,double now,float gy){
 	}else b->v.y=sqrtf(2*b->apex*gy);
 }
 static void ball_objects(Ball *b,float r);
+static void thrown_music(int i,V3 prev,V3 now,float dt);
 typedef struct {V3 prev,p,v; float r;} BallContact;
 #define CONTACTS (6+MAX_HEADS)
 static BallContact contacts[2][CONTACTS];
@@ -1544,7 +1545,7 @@ static void balls_update(float dt,Haptic *out){
 					if(b->hv.y<.19f)b->hv.y=0;
 					b->hv.x*=.94f;b->hv.z*=.94f;
 				}
-				ball_objects(b,R);
+				thrown_music(i,p0,b->p,h);ball_objects(b,R);
 				if (b->state == BALL_THROWN && room_box_hits(b->p, qident(), v3(R, R, R), 1)) {
 					// into a wall or a table: back to where it was, and off it, axis by axis (whichever way took it in)
 					V3 p1 = b->p, np = p0, hb = v3(R, R, R);
@@ -2119,10 +2120,13 @@ bool world_hand_empty(int hand) { return hand >= 0 && hand < 2 && W.empty[hand];
 
 // the stick turns a knob, a dial or a pedal's knob only while that hand grips (at it, or pointing at it); otherwise a
 // hand resting by a knob by chance takes nothing: the sticks walk and turn
-static bool knob_stick(int h) {
-	const HandIn *H = &W.hands[h];
-	if (!H->valid || H->squeeze <= 0.6f) return false;
-	return W.hoverEnc[h] >= 0 || W.grabEnc[h] >= 0 || W.hoverDial[h] >= 0 || W.grabDial[h] >= 0 || W.laserKind[h] == LZ_DIAL || pb_hover(h) >= 0 || in_busy(h);
+static bool carrying_item(int h);
+static bool pedal_turning(int h);
+static bool stick_free(int h){
+ if(carrying_item(h))return true;
+ if(W.laserKind[h]==LZ_WEB||W.laserKind[h]==LZ_SHELF)return false;
+ return !W.hands[h].valid||W.hands[h].squeeze<=.6f||
+   (W.grabEnc[h]<0&&W.grabDial[h]<0&&!pedal_turning(h)&&W.laserKind[h]!=LZ_DIAL);
 }
 
 // ---------------------------------------------------------------- each frame
@@ -2171,7 +2175,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	Q4 rig = qaxis(v3(0, 1, 0), W.rigYaw);
 	{
 		const HandIn *L = &stageHands[0];
-		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && !knob_stick(0) && W.laserKind[0] != LZ_WEB && W.laserKind[0] != LZ_SHELF) {
+		if (L->valid && (fabsf(L->stickX) > 0.15f || fabsf(L->stickY) > 0.15f) && stick_free(0)) {
 			float yaw = yaw_of(qmul(rig, headRot));
 			V3 fwd = v3(-sinf(yaw), 0, -cosf(yaw)), right = v3(cosf(yaw), 0, -sinf(yaw));
 			// Slide along walls with the stick. Physical head tracking is always one-to-one.
@@ -2184,7 +2188,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		const HandIn *R = &stageHands[1];
 		// turning: in steps of 30 degrees, one for each flick of the stick (smooth turning makes people sick)
 		float sxr = R->valid ? R->stickX : 0;
-		bool free = !knob_stick(1) && W.laserKind[1] != LZ_SHELF && W.laserKind[1] != LZ_WEB;
+		bool free = stick_free(1);
 		bool flick = fabsf(sxr) > 0.7f;
 		bool turnOn = flick && !W.snapWas && free;
 		if (fabsf(sxr) < 0.3f) W.snapWas = false;
@@ -2420,7 +2424,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			}
 			{   // the stick turns a dial you're at (or pointing at)
 				int dn = W.hoverDial[h] >= 0 ? W.hoverDial[h] : W.laserKind[h] == LZ_DIAL ? W.laserIdx[h] : -1;
-				if (dn >= 0 && W.hoverEnc[h] < 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
+				if (dn >= 0 && W.hoverEnc[h] < 0 && !stick_free(h) && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
 					W.stickRepeat[h] -= dt;
 					if (W.stickRepeat[h] <= 0) { dial_turn(dn, DIAL_SIGN*H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
 				}
@@ -2446,7 +2450,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			}
 			// the thumbstick turns the knob you're near (or holding)
 			int e = W.hoverEnc[h] >= 0 ? W.hoverEnc[h] : W.grabEnc[h];
-			if (e >= 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
+			if (e >= 0 && !stick_free(h) && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {
 				W.stickRepeat[h] -= dt;
 				if (W.stickRepeat[h] <= 0) { turn(e, DIAL_SIGN*H->stickX > 0 ? 1 : -1, hap); W.stickRepeat[h] = fabsf(H->stickX) > 0.95f ? 0.06f : 0.16f; }
 			} else W.stickRepeat[h] = 0;
@@ -4041,7 +4045,7 @@ static void pb_hand(int h, bool sq, bool sqUp, float dt, Haptic *hap, V3 tipW) {
 		while (PB.twist[h] >= det) { PB.twist[h] -= det; pb_turn(hv / 8, hv % 8, 0.03f, hap); }
 		while (PB.twist[h] <= -det) { PB.twist[h] += det; pb_turn(hv / 8, hv % 8, -0.03f, hap); }
 	}
-	if (hv >= 0 && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {   // the stick (while you grip: else it's yours to walk and turn)
+	if (hv >= 0 && !stick_free(h) && H->squeeze > 0.6f && fabsf(H->stickX) > 0.55f) {   // the stick (while you grip: else it's yours to walk and turn)
 		PB.repeat[h] -= dt;
 		if (PB.repeat[h] <= 0) { pb_turn(hv / 8, hv % 8, DIAL_SIGN*H->stickX > 0 ? 0.03f : -0.03f, hap); PB.repeat[h] = fabsf(H->stickX) > 0.95f ? 0.05f : 0.14f; }
 	} else PB.repeat[h] = 0;
@@ -4489,6 +4493,10 @@ static void draw_pedalboard(void) {
 }
 
 #include "instruments.inc"
+static bool pedal_turning(int h){return PB.knobH[h]>=0;}
+static bool carrying_item(int h){
+ return boardCut.hand==h||standMove.hand==h||ball_in(h)>=0||walker_in(h)>=0||holding(h)||pb_carrying(h);
+}
 #include "shared_props.inc"
 #include "layouts.inc"
 static void room_stop_toggle(void){
@@ -4578,6 +4586,7 @@ static void ball_objects(Ball *b,float r){
 	ball_box(b,r,loop_at(v3(0,.36f,-.032f)),loop_rot(),v3(.955f,.31f,.062f));
     ball_box(b,r,loop_center(),loop_rot(),v3(.96f,.40f,.06f));
 	ball_box(b,r,in_w(IN_CUT,v3(0,.862f,0)),IN.q[IN_CUT],v3(1.24f,.11f,.70f));
+    ball_box(b,r,pw_at(267,230,0),qmul(IN.q[IN_CUT],pwAngle()),v3(.8f,.66f,.034f));
     ball_box(b,r,pulse_world(v3(0,-.036f,0)),pulse_rot(),v3(1.16f,.134f,.62f));
 	ball_box(b,r,PB.topC,PB.tq,v3(PB_W,.035f,PB_D));
 	ball_box(b,r,vadd(pb_amp_pos(),v3(0,.20f,0)),PB.yq,v3(.46f,.4f,.26f));

@@ -56,3 +56,14 @@ API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float m
  gfx_begin_eye(mfrustum(-x,x,-y,y,.035f,100),mview(eye,look),eye);world_render();
  return !!W.fw;
 }
+
+static char wavPath[256];
+API char *wavName(void){return wavPath;}
+API int wavAdd(void){
+ if(sendLoop.state!=SEND_IDLE||mi_sample_count()>=192)return -2;
+ char path[300];snprintf(path,sizeof path,"/save/Pulse/%s",wavPath);
+ if(!mi_prepare_hit(path,wavPath))return -1;
+ int slot=mi_commit_hit();
+ if(slot>=0){pwFile=slot;pwDirty=true;pw_note("WAV ADDED / FILES");}
+ return slot;
+}

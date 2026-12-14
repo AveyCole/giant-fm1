@@ -9,7 +9,7 @@ static struct {
 	V3 pos[IN_N]; Q4 q[IN_N]; float yaw[IN_N];
 	// the bed
 	int engine, octave; float knob[5]; unsigned bedTex; bool bedDirty;
-	int bedTouch[16]; float bedGap[16];
+	int bedTouch[32]; float bedGap[32];
 	uint32_t keyDown[25];          // which strike points hold each key (hand * 8 + head)
 	float keyLit[25], travel[25];
 	float btnLit[4];
@@ -574,6 +574,7 @@ static bool localFreeze;
 static float swarmLocal[6],sharedWet;
 static int midiCloudNote=-1;
 static float midiCloudDepth;
+#include "prop_contact.inc"
 static void swarm_update(float dt, Haptic *out) {
     static bool wasLive;
     bool live=jamState==3||(chaos&CLOUDSTORM);
@@ -612,7 +613,13 @@ static void swarm_update(float dt, Haptic *out) {
 		else if (H->squeeze < 0.3f && IN.frozen) IN.frozen = false;
 		buzz(&out[h], 0.05f + 0.25f * mi_swarm_level(), 0.02f);
 	}
-	if(!nin&&midiCloudNote>=0){
+	if(!nin&&propDepth>0){
+        nin=1;depth=propDepth;
+        IN.sw[0]=.5f-.5f*propCloud.z;
+        IN.sw[2]=pitch_in(60+(int)roundf(12*propCloud.y),48,72)-60;
+        IN.sw[4]=.5f+.5f*propCloud.x;
+    }
+    if(!nin&&midiCloudNote>=0){
         nin=1;depth=midiCloudDepth;
         IN.sw[2]=pitch_in(midiCloudNote,48,72)-60;
     }
@@ -804,11 +811,12 @@ static void in_update(float dt, Haptic *out) {
 	#if defined(_WIN32) || defined(MAC_DESKTOP) || defined(__EMSCRIPTEN__)
     midi_update();
 #endif
+    contact_update(dt,out);
     pw_update(dt,out);
     pulse_update(dt,out);
 	bed_update(dt, out);
 	loom_update(dt, out);
-	swarm_update(dt, out);
+	swarm_update(dt, out);propDepth=0;
 	in_points_keep();
 }
 
