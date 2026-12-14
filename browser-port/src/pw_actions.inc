@@ -20,6 +20,33 @@ static void pw_apply(void){
  PwPad p=pwPads[pwSel];
  if(pwCapture||pwLoading>=0){pw_note("BUSY");return;}
  pwChanged=true;
+ if(pwEdit==EDIT_RECALL){
+  if(!pwHistoryMode){
+   if(p.n){pw_note("CHOOSE EMPTY PAD");return;}
+   if(atomic_flag_test_and_set(&pwHistGuard)){pw_note("TRY AGAIN");return;}
+   unsigned n=pwHistorySecs*32000;if(n>pwHistValid)n=pwHistValid;
+   unsigned start=(pwHistCursor+PW_HISTORY-n)%PW_HISTORY,first=PW_HISTORY-start;
+   if(first>n)first=n;
+   memcpy(pwBuffer,pwHistory+start*2,first*4);
+   if(n>first)memcpy(pwBuffer+first*2,pwHistory,4*(n-first));
+   atomic_flag_clear(&pwHistGuard);
+   pwDest=pwSel;pwRecorded=n;pwCapture=3;return;
+  }
+  int target=pwHistorySeq;
+  for(int i=0;i<64;i++)for(int j=0;j<64;j++)if(pwGrid[target][i][j]){pw_note("CHOOSE EMPTY SEQ");return;}
+  int tick=480000/pwBpm,count=0;unsigned span=pwHistorySecs*32000;
+  if(span>64*tick)span=64*tick;
+  pw_enter();
+  unsigned first=0;
+  for(unsigned j=pwPastCount;j>0;j--){
+   PwPast e=pwPast[(pwPastPos-j)%4096];
+   if(pwFrameTime-e.time>span)continue;
+   if(!count)first=e.time;
+   unsigned k=(e.time-first+tick/2)/tick;if(k<64){pwGrid[target][e.pad][k]=e.event;count++;}
+  }
+  if(count)pwBars[target]=(span-1)/(16*tick);
+  pw_exit();pw_note(count?"PAD EVENTS SAVED":"NO RECENT PADS");return;
+ }
  if(pwEdit==EDIT_WARP){
   if(pwPads[pwWarpPad].n||pwWarpPad==pwSel){pw_note("CHOOSE EMPTY PAD");return;}
   int span=p.b-p.a,n=span*pwStretch/100;
@@ -78,6 +105,9 @@ static void pw_apply(void){
     if(pwCopyAction==2&&j<n)pwBeat[i][j+n]=pwBeat[i][j];
     if(pwCopyAction==3)pwBeat[i][j]=0;
    }
+   if(pwCopyAction==1)memcpy(pwLanes[pwCopySeq],pwLanes[pwSeq],sizeof pwLanes[0]);
+   if(pwCopyAction==2)memcpy(pwLanes[pwSeq]+n,pwLanes[pwSeq],n*sizeof(PwLane));
+   if(pwCopyAction==3)memset(pwLanes[pwSeq],0,sizeof pwLanes[0]);
    if(pwCopyAction==1)pwBars[pwCopySeq]=pwBars[pwSeq];
    if(pwCopyAction==2)pwBars[pwSeq]=n/8-1;
    pw_exit();

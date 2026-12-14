@@ -6,7 +6,12 @@ static float pwRing[65536][2],pwEcho[65536][2],pwLow[2],pwBand[2],pwHold[2],pwDe
 static unsigned pwWrite;
 static int pwFxLast;
 static double pwPhase;
+static int pwBusLock[6],pwBusMask;
 static void pw_bus(float *m,int bpm){
+ int target=pwFx,speedVal=pwSpeed,depthVal=pwDepth,mixVal=pwMix,compVal=pwComp;
+ int pwFx=pwBusMask&1?pwBusLock[0]:target,pwSpeed=pwBusMask&2?pwBusLock[1]:speedVal;
+ int pwDepth=pwBusMask&4?pwBusLock[2]:depthVal,pwMix=pwBusMask&8?pwBusLock[3]:mixVal;
+ int pwComp=pwBusMask&16?pwBusLock[4]:compVal;
  int fx=pwFx;
  float depth=pwDepth*.01f,speed=pwSpeed*.01f;
  int beats=1<<(pwSpeed*5/101);

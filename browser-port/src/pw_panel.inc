@@ -228,6 +228,15 @@ static void pw_key(int k){
  if(k==29||(pwShift&&k==3)){pwEdit=pwEdit>=0?-1:0;pwShift=false;pwConfirm=0;pw_note(pwEdit<0?"PLAY":"K1 K2 K3 TO EDIT");return;}
  if(pwEdit>=0){
   if(k==14||k==15){pwEdit=(pwEdit+EDIT_COUNT+(k==15?1:-1))%EDIT_COUNT;pwConfirm=0;pw_note("K1 K2 K3 TO EDIT");return;}
+  if(k==6&&pw_lock_key(0)){
+   if(pwConfirm!=99){pwConfirm=99;pw_note("ERASE AGAIN: PAGE AUTO");return;}
+   pw_enter();
+   for(int s=0;s<64;s++)for(int i=0;i<24;i++){
+    PwLockEvent *e=pwLanes[pwSeq][s].e+i;
+    if(e->key&&(e->key>=13||e->pad==pwSel))for(int j=0;j<3;j++)if(e->key==pw_lock_key(j))*e=(PwLockEvent){0};
+   }
+   pw_exit();pwConfirm=0;pwChanged=true;pw_note("AUTOMATION CLEARED");return;
+  }
   if(k==12){pw_apply();return;}
   if(k!=18&&k!=19){pwEdit=-1;pwConfirm=0;}
  }

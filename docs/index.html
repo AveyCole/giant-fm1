@@ -1,70 +1,137 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,viewport-fit=cover"><title>Giant FM-1 · Web Studio</title><link rel=icon href=icon.png>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#12161d;color:#fff6df;font:15px/1.5 system-ui;overflow:hidden}canvas{width:100vw;height:100dvh;display:block;touch-action:none}button,select{background:#20272f;color:inherit;font:600 14px system-ui;border:1px solid #ffffff35;border-radius:9px;cursor:pointer;padding:11px 14px}button:hover,select:hover{border-color:#77decf}nav{position:fixed;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:6px}#cover{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#0d1119f7,#101821cc 44%,#0d101933),url(cover.jpg) center/cover;overflow:auto}article{width:min(90vw,1100px);padding:28px 0}h1{font-size:clamp(42px,7vw,88px);letter-spacing:-.065em;line-height:1;margin:15px 0 24px}b{color:#79e2c8;letter-spacing:.18em;font-size:12px}p{max-width:430px;color:#d8dce2}#go{background:#ffd18a;color:#1b1e25;padding:15px 27px;font-size:16px;margin:12px 0}#go:disabled{opacity:.72}a{color:#99dfd1}dialog{background:#19212b;color:inherit;border:1px solid #465363;border-radius:18px;max-width:min(92vw,480px);padding:26px}dialog::backdrop{background:#080d18ad}[hidden]{display:none!important}#aim{position:fixed;top:50%;left:50%;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;width:8px;height:8px;pointer-events:none;transform:translate(-50%,-50%)}small{color:#c6ced4}#error{background:#31232b;color:white;position:fixed;bottom:10px;left:10px;max-width:94vw}
-
-#hands,#more{display:none}
-.touch body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.touch #cover{z-index:4;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.touch nav{inset:max(5px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) auto max(6px,env(safe-area-inset-left));gap:4px;z-index:2;justify-content:center}
-.touch button,.touch select{min-height:44px;padding:6px 9px;font-size:13px;touch-action:manipulation}
-.touch #place{min-width:0;width:min(29vw,155px);flex:auto;max-width:220px}
-.touch #more{display:block}
-.touch nav:not(.expanded) .extra{display:none}
-.touch nav.expanded{background:#101821eb;border-radius:12px;padding:4px;max-width:720px;margin:auto}
-.touch #hands{display:flex;position:fixed;inset:auto max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));align-items:end;justify-content:space-between;pointer-events:none;gap:6px}
-#hands>*{pointer-events:auto}
-#hands,#hands *{touch-action:none}
-.stick{position:relative;flex:none;width:clamp(82px,24vmin,122px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff83;background:#0717218c;display:grid;place-items:center}
-.stick i{position:absolute;width:45%;height:45%;border-radius:50%;background:#7cebd84a;border:1px solid #87eddb;box-shadow:0 3px 16px #0004}
-.stick span{font-size:11px;font-weight:bold;letter-spacing:.08em;text-shadow:0 1px 3px #000;z-index:1}
-#look i{background:#ffcf8345;border-color:#ffd28a}
-#tools{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:300px}
-#tools button{min-width:44px;background:#101d28de}
-#hands button.pressed,#hands button:active,.touch #more[aria-expanded=true]{background:#82e5cd;color:#101821}
-#keys{display:flex;position:absolute;bottom:100%;margin-bottom:8px;width:min(100%,600px);left:50%;transform:translateX(-50%);gap:3px}
-#keys button{flex:1;padding:0;background:#fff2da;color:#172635;height:56px}
-.touch dialog{max-height:86dvh;overflow:auto}
-@media(max-height:500px){.touch article{padding:8px 0}.touch h1{font-size:34px;margin:6px 0}.touch article p,.touch #go{margin:5px 0}.touch article p{font-size:13px}.touch article small{font-size:11px}}
-@media(max-width:370px){.touch nav button{padding:4px 6px}.touch #place{width:22vw}.touch #tools button{padding:4px;min-width:38px}}
-
-#sampler{width:min(680px,96vw);max-height:94dvh;background:#14191e;border:1px solid #68716e;padding:12px;color:#f4e9d3;border-radius:16px;overflow:auto;touch-action:pan-y}
-#sampler::backdrop{background:#010409a6}
-#sampler header,#strip,#pwfiles{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-#sampler header{justify-content:space-between}
-#sampler button,#sampler select{font-size:12px;padding:7px 8px;line-height:1.3;touch-action:manipulation}
-#sampler button.on{background:#efb367;color:#151c24}
-#sig{font:600 13px monospace;color:#88e2ce;padding:9px;background:#0b1017;margin:8px 0;min-height:34px}
-#pwgrid,#pads,#pwkeys,#knobs{display:grid;gap:6px}
-#pwgrid{grid-template-columns:1.1fr 1fr;margin:9px 0}
-#pads{grid-template-columns:repeat(4,1fr)}
-#pads button{min-height:42px;touch-action:none;background:#333a43;border-bottom:3px solid #111720;font:600 14px monospace}
-#pads button.filled{border-bottom-color:#5fd8bd}
-#pads button.selected{outline:2px solid #f3b365;outline-offset:-3px}
-#pads button.hit{background:#d8ffed;color:#192929}
-#pwkeys{grid-template-columns:repeat(4,1fr)}
-#knobs{grid-template-columns:repeat(3,1fr);font:12px monospace;color:#efd0a0;margin:10px 0}
-#knobs input{width:100%;accent-color:#f0ac66;touch-action:none}
-#pwfiles select{max-width:53%}
-#sampler [hidden]{display:none}
-@media(max-width:600px){#pwgrid{grid-template-columns:1fr}#sampler{padding:9px}#sampler button{min-height:34px}}
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,viewport-fit=cover"><title>Giant FM-1 · Web Studio</title><link rel=icon href=icon.png>
+
+<style>
+
+*{box-sizing:border-box}body{margin:0;background:#12161d;color:#fff6df;font:15px/1.5 system-ui;overflow:hidden}canvas{width:100vw;height:100dvh;display:block;touch-action:none}button,select{background:#20272f;color:inherit;font:600 14px system-ui;border:1px solid #ffffff35;border-radius:9px;cursor:pointer;padding:11px 14px}button:hover,select:hover{border-color:#77decf}nav{position:fixed;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:6px}#cover{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#0d1119f7,#101821cc 44%,#0d101933),url(cover.jpg) center/cover;overflow:auto}article{width:min(90vw,1100px);padding:28px 0}h1{font-size:clamp(42px,7vw,88px);letter-spacing:-.065em;line-height:1;margin:15px 0 24px}b{color:#79e2c8;letter-spacing:.18em;font-size:12px}p{max-width:430px;color:#d8dce2}#go{background:#ffd18a;color:#1b1e25;padding:15px 27px;font-size:16px;margin:12px 0}#go:disabled{opacity:.72}a{color:#99dfd1}dialog{background:#19212b;color:inherit;border:1px solid #465363;border-radius:18px;max-width:min(92vw,480px);padding:26px}dialog::backdrop{background:#080d18ad}[hidden]{display:none!important}#aim{position:fixed;top:50%;left:50%;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;width:8px;height:8px;pointer-events:none;transform:translate(-50%,-50%)}small{color:#c6ced4}#error{background:#31232b;color:white;position:fixed;bottom:10px;left:10px;max-width:94vw}
+
+
+
+#hands,#more{display:none}
+
+.touch body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+.touch #cover{z-index:4;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+
+.touch nav{inset:max(5px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) auto max(6px,env(safe-area-inset-left));gap:4px;z-index:2;justify-content:center}
+
+.touch button,.touch select{min-height:44px;padding:6px 9px;font-size:13px;touch-action:manipulation}
+
+.touch #place{min-width:0;width:min(29vw,155px);flex:auto;max-width:220px}
+
+.touch #more{display:block}
+
+.touch nav:not(.expanded) .extra{display:none}
+
+.touch nav.expanded{background:#101821eb;border-radius:12px;padding:4px;max-width:720px;margin:auto}
+
+.touch #hands{display:flex;position:fixed;inset:auto max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));align-items:end;justify-content:space-between;pointer-events:none;gap:6px}
+
+#hands>*{pointer-events:auto}
+
+#hands,#hands *{touch-action:none}
+
+.stick{position:relative;flex:none;width:clamp(82px,24vmin,122px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff83;background:#0717218c;display:grid;place-items:center}
+
+.stick i{position:absolute;width:45%;height:45%;border-radius:50%;background:#7cebd84a;border:1px solid #87eddb;box-shadow:0 3px 16px #0004}
+
+.stick span{font-size:11px;font-weight:bold;letter-spacing:.08em;text-shadow:0 1px 3px #000;z-index:1}
+
+#look i{background:#ffcf8345;border-color:#ffd28a}
+
+#tools{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:300px}
+
+#tools button{min-width:44px;background:#101d28de}
+
+#hands button.pressed,#hands button:active,.touch #more[aria-expanded=true]{background:#82e5cd;color:#101821}
+
+#keys{display:flex;position:absolute;bottom:100%;margin-bottom:8px;width:min(100%,600px);left:50%;transform:translateX(-50%);gap:3px}
+
+#keys button{flex:1;padding:0;background:#fff2da;color:#172635;height:56px}
+
+.touch dialog{max-height:86dvh;overflow:auto}
+
+@media(max-height:500px){.touch article{padding:8px 0}.touch h1{font-size:34px;margin:6px 0}.touch article p,.touch #go{margin:5px 0}.touch article p{font-size:13px}.touch article small{font-size:11px}}
+
+@media(max-width:370px){.touch nav button{padding:4px 6px}.touch #place{width:22vw}.touch #tools button{padding:4px;min-width:38px}}
+
+
+
+#sampler{width:min(680px,96vw);max-height:94dvh;background:#14191e;border:1px solid #68716e;padding:12px;color:#f4e9d3;border-radius:16px;overflow:auto;touch-action:pan-y}
+
+#sampler::backdrop{background:#010409a6}
+
+#sampler header,#strip,#pwfiles{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+#sampler header{justify-content:space-between}
+
+#sampler button,#sampler select{font-size:12px;padding:7px 8px;line-height:1.3;touch-action:manipulation}
+
+#sampler button.on{background:#efb367;color:#151c24}
+
+#sig{font:600 13px monospace;color:#88e2ce;padding:9px;background:#0b1017;margin:8px 0;min-height:34px}
+
+#pwgrid,#pads,#pwkeys,#knobs{display:grid;gap:6px}
+
+#pwgrid{grid-template-columns:1.1fr 1fr;margin:9px 0}
+
+#pads{grid-template-columns:repeat(4,1fr)}
+
+#pads button{min-height:42px;touch-action:none;background:#333a43;border-bottom:3px solid #111720;font:600 14px monospace}
+
+#pads button.filled{border-bottom-color:#5fd8bd}
+
+#pads button.selected{outline:2px solid #f3b365;outline-offset:-3px}
+
+#pads button.hit{background:#d8ffed;color:#192929}
+
+#pwkeys{grid-template-columns:repeat(4,1fr)}
+
+#knobs{grid-template-columns:repeat(3,1fr);font:12px monospace;color:#efd0a0;margin:10px 0}
+
+#knobs input{width:100%;accent-color:#f0ac66;touch-action:none}
+
+#pwfiles select{max-width:53%}
+
+#sampler [hidden]{display:none}
+
+@media(max-width:600px){#pwgrid{grid-template-columns:1fr}#sampler{padding:9px}#sampler button{min-height:34px}}
+
 #jamList{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}#sampler{max-width:96vw}
 @media(max-height:480px){#sampler,#jamPanel{padding:8px;font-size:12px}#sampler button,#jamPanel button{min-height:25px;padding:3px;font-size:12px}#sampler p,#jamPanel p{margin:4px}}
-</style>
-<canvas id=stage></canvas><div id=aim></div>
-<nav><select aria-label="Go to instrument" id=place><option value=-1>FM-1</option><option value=0>Meridian</option><option value=1>Loom</option><option value=2>Swarm</option><option value=3>Pulse</option><option value=4>Splice + Patchwork</option><option value=5>Pedalboard</option></select><button id=home>Center</button><button id=room>Room</button><button id=menu>Menu</button><button id=mute>Mute</button><button id=rooms disabled>Rooms</button><button id=patch disabled>Patchwork</button><button id=wav disabled>Import WAV</button><input type=file id=wavFiles hidden multiple accept=".wav,audio/wav"><button id=save>Save</button><button id=help>Controls</button><button id=full>Fullscreen</button><button id=more aria-expanded=false>More</button></nav><output id=wavStatus style="position:fixed;z-index:6;left:50%;transform:translateX(-50%);top:18%;pointer-events:none;background:#142133ef;color:#ffdc97;border-radius:10px"></output>
-<div id=hands hidden>
-<div class=stick id=walk><i></i><span>MOVE</span></div>
-<div id=tools><button id=leftTurn aria-label="Turn left">↶</button><button id=grip>Grip</button><button id=rightTurn aria-label="Turn right">↷</button><button id=toss>Toss</button><button id=showKeys aria-expanded=false>Keys</button></div>
-<div class=stick id=look><i></i><span>LOOK</span></div>
-<div id=keys hidden></div></div>
-<section id=cover><article><b>WEB STUDIO　 /　 PUBLIC JAMS</b><h1>Giant FM-1</h1><p>Play Faded Signal on a giant FM-1. Layer strings and percussion, slice a loop and build a beat on Patchwork.</p><button id=go disabled>Preparing the studio…</button><p id=status>Loading instruments and room models…</p><small>Desktop &amp; touch · WebGL 2 · Headphones recommended<br>For VR, the full firmware hub and shared PC, <a href="https://github.com/AveyCole/giant-fm1/releases/latest" target=_blank rel=noopener>get the native app</a>.</small></article></section>
-<dialog id=sampler>
-<header><strong>PATCHWORK</strong><select id=pwpage aria-label="Edit page"></select><button id=pwclose>Close</button></header>
-<div id=sig></div>
-<div id=pwfiles hidden><select id=wavlist aria-label="Sample"></select><button id=pwload>Load to pad</button><button id=pwdownload>Download</button></div>
-<div id=knobs></div><div id=pwgrid><div id=pads></div><div id=pwkeys></div></div>
-<div id=strip><button id=pwimport>Import WAV</button><button id=pwsave>Save kit</button><small>Shift + Mute cycles choke groups. Select applies edits.</small></div>
-</dialog><dialog id=guide><b>STUDIO CONTROLS</b><p>Walk with WASD. Right-drag to look. Click a key or pad to play. Aim at a control and hold F to grip it. Q and E turn knobs. Press M for the menu and R to switch rooms.</p><p>Play the nearest instrument with the Keys panel, Z X C V B N J K, or the mouse. Select Splice + Patchwork to record, hold the cutter and drag it onto a tile. Release before moving slices. Import WAV adds local files to Pulse and Patchwork. Press FILES, pick a pad, use +/- to browse and SELECT to load. LOOP toggles looping. SHIFT then MUTE cycles Poly, Self and choke groups 1-16.</p><p>Rooms shares audio and avatar movement. Each player controls their own studio.</p><button id=midi>Enable MIDI</button> <select id=ports aria-label="MIDI input" hidden></select><p id=midistatus></p><a href=credits.html target=_blank>Credits and source</a>　<button id=closeHelp>Close</button></dialog><div id=error></div><dialog id=jamPanel><b>PUBLIC ROOMS</b><p>Join to share instrument audio and avatar movement with up to three strangers. No mic. Direct links may reveal your IP to peers. Some networks block these links.</p><div id=jamList></div><p id=jamStatus>Solo</p><label>Others <input id=jamLevel type=range min=0 max=.32 value=.19 step=.01></label> <button id=jamExit>Leave</button> <button id=jamClose>Close</button></dialog>
-<script src="peer.js"></script><script src="studio.js?v=room112"></script><script src="rooms.js?v=112"></script></html>
-
-
+</style>
+
+<canvas id=stage></canvas><div id=aim></div>
+
+<nav><select aria-label="Go to instrument" id=place><option value=-1>FM-1</option><option value=0>Meridian</option><option value=1>Loom</option><option value=2>Swarm</option><option value=3>Pulse</option><option value=4>Splice + Patchwork</option><option value=5>Pedalboard</option></select><button id=home>Center</button><button id=room>Room</button><button id=menu>Menu</button><button id=mute>Mute</button><button id=rooms disabled>Rooms</button><button id=patch disabled>Patchwork</button><button id=wav disabled>Import WAV</button><input type=file id=wavFiles hidden multiple accept=".wav,audio/wav"><button id=save>Save</button><button id=help>Controls</button><button id=full>Fullscreen</button><button id=more aria-expanded=false>More</button></nav><output id=wavStatus style="position:fixed;z-index:6;left:50%;transform:translateX(-50%);top:18%;pointer-events:none;background:#142133ef;color:#ffdc97;border-radius:10px"></output>
+
+<div id=hands hidden>
+
+<div class=stick id=walk><i></i><span>MOVE</span></div>
+
+<div id=tools><button id=leftTurn aria-label="Turn left">↶</button><button id=grip>Grip</button><button id=rightTurn aria-label="Turn right">↷</button><button id=toss>Toss</button><button id=showKeys aria-expanded=false>Keys</button></div>
+
+<div class=stick id=look><i></i><span>LOOK</span></div>
+
+<div id=keys hidden></div></div>
+
+<section id=cover><article><b>WEB STUDIO　 /　 PUBLIC JAMS</b><h1>Giant FM-1</h1><p>Play Faded Signal on a giant FM-1. Layer strings and percussion, slice a loop and build a beat on Patchwork.</p><button id=go disabled>Preparing the studio…</button><p id=status>Loading instruments and room models…</p><small>Desktop &amp; touch · WebGL 2 · Headphones recommended<br>For VR, the full firmware hub and shared PC, <a href="https://github.com/AveyCole/giant-fm1/releases/latest" target=_blank rel=noopener>get the native app</a>.</small></article></section>
+
+<dialog id=sampler>
+
+<header><strong>PATCHWORK</strong><select id=pwpage aria-label="Edit page"></select><button id=pwclose>Close</button></header>
+
+<div id=sig></div>
+
+<div id=pwfiles hidden><select id=wavlist aria-label="Sample"></select><button id=pwload>Load to pad</button><button id=pwdownload>Download</button></div>
+
+<div id=knobs></div><div id=pwgrid><div id=pads></div><div id=pwkeys></div></div>
+
+<div id=strip><button id=pwimport>Import WAV</button><button id=pwsave>Save kit</button><small>Shift + Mute cycles choke groups. Select applies edits.</small></div>
+
+</dialog><dialog id=guide><b>STUDIO CONTROLS</b><p>Walk with WASD. Right-drag to look. Click a key or pad to play. Aim at a control and hold F to grip it. Q and E turn knobs. Press M for the menu and R to switch rooms.</p><p>Play the nearest instrument with the Keys panel, Z X C V B N J K, or the mouse. Select Splice + Patchwork to record, hold the cutter and drag it onto a tile. Release before moving slices. Import WAV adds local files to Pulse and Patchwork. Press FILES, pick a pad, use +/- to browse and SELECT to load. LOOP toggles looping. Arm Seq Rec and play while adjusting Mix, Amp, Filter, Filter Env, FX or master mix/compression to write step automation. Press Erase twice on a page to clear its automation. Recall saves up to 30 seconds of recent mix to an empty pad or recent hits to an empty sequence (four bars maximum). SHIFT then MUTE cycles Poly, Self and choke groups 1-16.</p><p>Rooms shares audio and avatar movement. Each player controls their own studio.</p><button id=midi>Enable MIDI</button> <select id=ports aria-label="MIDI input" hidden></select><p id=midistatus></p><a href=credits.html target=_blank>Credits and source</a>　<button id=closeHelp>Close</button></dialog><div id=error></div><dialog id=jamPanel><b>PUBLIC ROOMS</b><p>Join to share instrument audio and avatar movement with up to three strangers. No mic. Direct links may reveal your IP to peers. Some networks block these links.</p><div id=jamList></div><p id=jamStatus>Solo</p><label>Others <input id=jamLevel type=range min=0 max=.32 value=.19 step=.01></label> <button id=jamExit>Leave</button> <button id=jamClose>Close</button></dialog>
+<script src="peer.js"></script><script src="studio.js?v=room113"></script><script src="rooms.js?v=112"></script></html>
+
+
+
+
+

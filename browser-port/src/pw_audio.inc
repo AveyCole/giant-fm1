@@ -4,7 +4,7 @@ enum { PW_MAX=32000*60, PW_CAPTURE=32000*60 };
 typedef struct {int16_t *pcm; int n,a,b; float tune,tone,gain; int loop,reverse,mute,choke;} PwPad;
 typedef struct {int id,a,b,reverse,release,age,pan; double pos; float amp,rate,lp[2],band[2];} PwVoice;
 static PwPad pwPads[64];
-static PwVoice pwVoices[24];
+static PwVoice pwVoices[32];
 // Trim is published as one coherent pair. Never seek a sounding voice on a UI tick.
 static _Atomic(uint64_t) pwBounds[64];
 static void pw_publish_trim(int i){
@@ -38,6 +38,46 @@ static void pw_queue(int i,int event){
  pwOrder[i]=++pwSerial;
  pwTrig[i]=event;
 }
+// Automation is separate from the base kit. Rebuild playback parameters each step.
+typedef struct {unsigned char pad,key;int16_t value;} PwLockEvent;
+typedef struct {PwLockEvent e[24];} PwLane;
+static PwLane pwLanes[128][64];
+static PwShape pwLive[64];
+static float pwLiveGain[64];
+static int pwLivePan[64];
+static bool pw_valid_lock(int k,int v){
+ static const int lo[]={0,-100,-100,0,0,0,0,0,0,0,-100,10,0,0,0,0,0,0};
+ static const int hi[]={0,100,100,160,1000,5000,100,3,100,100,100,2010,99,16,100,100,100,100};
+ return k>=0&&k<18&&v>=lo[k]&&v<=hi[k];
+}
+static bool pw_write_lock(int seq,int step,int pad,int key,int value){
+ if(!pw_valid_lock(key,value)||!key)return false;
+ PwLockEvent *row=pwLanes[seq][step].e,*slot=NULL;
+ if(key>=13)pad=0;
+ for(int j=0;j<24;j++){
+  if(!row[j].key&&!slot)slot=row+j;
+  if(row[j].key==key&&row[j].pad==pad){slot=row+j;break;}
+ }
+ if(!slot)return false;
+ *slot=(PwLockEvent){pad,key,value};return true;
+}
+static void pw_locks(int seq,int step){
+ memcpy(pwLive,pwShape,sizeof pwLive);pwBusMask=0;
+ for(int i=0;i<64;i++){pwLiveGain[i]=pwPads[i].gain;pwLivePan[i]=101;}
+ if(step<0||step>=64)return;
+ for(int j=0;j<24;j++){
+  PwLockEvent e=pwLanes[seq][step].e[j];int v=e.value;
+  PwShape *a=pwLive+e.pad;
+  switch(e.key){
+   case 0:break;
+   case 1:pwLivePan[e.pad]=a->pan=v;break;case 2:a->fine=v;break;case 3:pwLiveGain[e.pad]=v*.01f;break;
+   case 4:a->attack=(v+5)/10;break;case 5:a->decay=(v+25)/50;break;case 6:a->vel=v;break;
+   case 7:a->type=v;break;case 8:a->cut=100-v;break;case 9:a->res=v;break;
+   case 10:a->env=v;break;case 11:a->envTime=(v-10)/20;break;case 12:a->offset=v;break;
+   default:pwBusMask|=1<<(e.key-13);pwBusLock[e.key-13]=v;break;
+  }
+ }
+}
 #define pwBeat pwGrid[pwSeq]
 static int pw_slot(int j){return pwBar*16+j;}
 static int pw_seq_len(int i){return 16*(pwBars[i]+1);}
@@ -49,7 +89,7 @@ static void pw_exit(void){atomic_flag_clear(&pwLock);}
 static void pw_replace(int i,PwPad p){
  pw_enter();
  int16_t *old=pwPads[i].pcm;
- for(int j=0;j<24;j++)if(pwVoices[j].id==i)pwVoices[j].amp=0;
+ for(int j=0;j<32;j++)if(pwVoices[j].id==i)pwVoices[j].amp=0;
  if(!p.n)pwShape[i]=(PwShape){0};
  pwTrig[i]=0;pwPads[i]=p;pw_publish_trim(i);
  pw_exit();free(old);
@@ -65,16 +105,16 @@ static void pw_single(int i,int event){
  PwPad *p=pwPads+i;
  if(!p->pcm||p->mute||(pwSolo>=0&&pwSolo!=i))return;
  bool stop=false;
- for(int j=0;j<24;j++){
+ for(int j=0;j<32;j++){
   PwVoice *v=pwVoices+j;
   if(!v->amp||v->release)continue;
   if(v->id==i&&p->loop){v->release=64;stop=true;}
   else if(p->choke&&(v->id==i||(p->choke>=2&&pwPads[v->id].choke==p->choke)))v->release=64;
  }
  if(stop)return;
- PwShape sh=pwShape[i];
- int j=pwNext++%24;
- for(int k=0;k<24;k++)if(!pwVoices[k].amp){j=k;break;}
+ PwShape sh=pwRun?pwLive[i]:pwShape[i];
+ int j=pwNext++%32;
+ for(int k=0;k<32;k++)if(!pwVoices[k].amp){j=k;break;}
  pwVoices[j]=(PwVoice){.id=i,.amp=(event&255)/127.f,.rate=exp2f((p->tune+((event>>8)&63)-32)/12.f)};
  pw_begin_pass(&pwVoices[j]);
  int level=event>>14;
@@ -90,8 +130,16 @@ static void pw_fire(int i,int event){
  int link=pwShape[i].link;
  if(link>0&&link<=16&&link!=i%16+1)pw_single(i/16*16+link-1,event);
 }
+enum {PW_HISTORY=32000*30};
+static int16_t pwHistory[PW_HISTORY*2];
+static unsigned pwHistCursor,pwHistValid;
+static atomic_flag pwHistGuard=ATOMIC_FLAG_INIT;
+typedef struct {unsigned time,pad,event;} PwPast;
+static PwPast pwPast[4096];
+static unsigned pwPastPos,pwPastCount,pwFrameTime;
 static void pw_audio(int16_t *out,float *dry,int n){
  if(atomic_flag_test_and_set(&pwLock))return;
+ pw_locks(pwPlayingSeq,pwRun?pwStep:-1);
  static double until;
  static unsigned tick;static int lastSeq=-1;
  static float tail[2],last[2];
@@ -112,12 +160,16 @@ static void pw_audio(int16_t *out,float *dry,int n){
  }
  for(int z=0;z<count;z++){
   int i=ids[z],e=hits[z];
-  if(e){pw_fire(i,e);if(pwRecord&&pwRun&&!pwSongMode){int len=pw_seq_len(pwSeq);pwBeat[i][(tick+len-(until>240000./pwBpm))%len]=e;}}
+  if(e){
+   pwPast[pwPastPos++%4096]=(PwPast){pwFrameTime,i,e};
+   if(pwPastCount<4096)pwPastCount++;
+   pw_fire(i,e);if(pwRecord&&pwRun&&!pwSongMode){int len=pw_seq_len(pwSeq);pwBeat[i][(tick+len-(until>240000./pwBpm))%len]=e;}}
  }
  for(int i=0;i<64;i++)if(atomic_exchange(&pwGateOff[i],0)&&pwShape[i].gate){
   int other=i/16*16+pwShape[i].link-1;
-  for(int j=0;j<24;j++)if((pwVoices[j].id==i||(pwShape[i].link&&pwVoices[j].id==other))&&!pwVoices[j].release)pwVoices[j].release=64;
+  for(int j=0;j<32;j++)if((pwVoices[j].id==i||(pwShape[i].link&&pwVoices[j].id==other))&&!pwVoices[j].release)pwVoices[j].release=64;
  }
+ pwFrameTime+=n;
  float gain=pwVolume*.006f;int bypass=pwDry;
  for(int f=0;f<n;f++){
   if(pwRun&&until--<=0){
@@ -129,17 +181,17 @@ static void pw_audio(int16_t *out,float *dry,int n){
     if(song){pwSongPos=(pwSongPos+1)%pwSongN;seq=pwSong[pwSongPos];}
    }
    pwPlayingSeq=seq;
-   int s=tick++;pwStep=s;
+   int s=tick++;pwStep=s;pw_locks(seq,s);
    if(!pwBounceState&&pwClick&&s%4==0&&(pwClick==1||pwRecord))pwClickLeft=s%16?340:540;
    for(int i=0;i<64;i++){int e=pwGrid[seq][i][s];if(e)pw_fire(i,e);}
    until+=480000./pwBpm*(1+(s%2?-1:1)*pwSwing*.01);
   }
   float mix[2]={0};
-  for(int j=0;j<24;j++){
+  for(int j=0;j<32;j++){
    PwVoice *v=pwVoices+j;if(!v->amp)continue;
    PwPad *p=pwPads+v->id;int len=v->b-v->a;
    if(v->pos>=len||p->mute||(pwSolo>=0&&v->id!=pwSolo)){v->amp=0;continue;}
-   PwShape *sh=&pwShape[v->id];
+   PwShape *sh=&pwLive[v->id];
    int t=(int)v->pos,k=v->reverse?v->b-1-t:v->a+t;
    int next=t+1<len?k+(v->reverse?-1:1):k;
    float env=fminf(1,fminf(t,len-1-t)/64.f);
@@ -158,7 +210,7 @@ static void pw_audio(int16_t *out,float *dry,int n){
      float hi=in-v->lp[c]-(1.4f-sh->res*.012f)*v->band[c];v->band[c]+=fc*hi;
      sig=sh->type==1?v->lp[c]:sh->type==2?hi:v->band[c];
     }
-    mix[c]+=sig*env*v->amp*p->gain*clampf(1+(c?1:-1)*v->pan*.01f,0,1);
+    mix[c]+=sig*env*v->amp*pwLiveGain[v->id]*clampf(1+(c?1:-1)*(pwLivePan[v->id]==101?v->pan:pwLivePan[v->id])*.01f,0,1);
    }
    if(v->release){v->amp*=((float)v->release-1)/v->release;v->release--;}
    v->pos+=v->rate;
@@ -186,6 +238,14 @@ static void pw_audio(int16_t *out,float *dry,int n){
  pw_exit();
 }
 static void pw_sample_bus(const int16_t *out,int n){
+ if(n>0&&n<=PW_HISTORY&&!atomic_flag_test_and_set(&pwHistGuard)){
+  unsigned first=PW_HISTORY-pwHistCursor;if(first>n)first=n;
+  memcpy(pwHistory+pwHistCursor*2,out,first*4);
+  if(n>first)memcpy(pwHistory,out+first*2,(n-first)*4);
+  pwHistCursor=(pwHistCursor+n)%PW_HISTORY;pwHistValid+=n;
+  if(pwHistValid>PW_HISTORY)pwHistValid=PW_HISTORY;
+  atomic_flag_clear(&pwHistGuard);
+ }
  if(pwCapture==2){pwCapture=3;return;}
  if(pwCapture!=1)return;
  int at=pwRecorded;

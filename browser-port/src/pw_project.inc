@@ -5,6 +5,18 @@ typedef struct {
  int bars[128],song[64],cfg[24];
  uint32_t grid[128][64][64];
 } PwExtra;
+static bool pw_lane_file(FILE *f,bool save){
+ uint32_t magic=0x314d5441;
+ if(save)return fwrite(&magic,4,1,f)==1&&fwrite(pwLanes,sizeof pwLanes,1,f)==1;
+ PwLane *a=calloc(1,sizeof pwLanes);if(!a)return false;
+ uint32_t tag;size_t got=fread(&tag,1,4,f);
+ bool ok=(!got&&feof(f))||(got==4&&tag==magic&&fread(a,sizeof pwLanes,1,f)==1);
+ for(int i=0;ok&&i<8192;i++)for(int j=0;j<24;j++){
+  PwLockEvent e=a[i].e[j];if(e.pad>=64||!pw_valid_lock(e.key,e.value)){ok=false;break;}
+ }
+ if(ok){pw_enter();memcpy(pwLanes,a,sizeof pwLanes);pw_exit();}
+ free(a);return ok;
+}
 static bool pw_extra(FILE *f,bool save){
  PwExtra *x=calloc(1,sizeof *x);if(!x)return false;
  if(save){
@@ -13,10 +25,10 @@ static bool pw_extra(FILE *f,bool save){
   int cfg[]={pwSeq,pwSongN,pwFx,pwMix,pwSpeed,pwDepth,pwComp,pwClick,pwInputGain,pwThreshold,pwMono,pwNorm,pwRecSecs,pwFull,pwLevels,pwRepeatRate};
   memcpy(x->cfg,cfg,sizeof cfg);
   for(int i=0;i<128;i++)for(int k=0;k<64;k++)for(int j=0;j<64;j++)x->grid[i][k][j]=pwGrid[i][k][j];
-  bool ok=fwrite(x,sizeof *x,1,f)==1;free(x);return ok;
+  bool ok=fwrite(x,sizeof *x,1,f)==1;free(x);return ok&&pw_lane_file(f,true);
  }
  size_t got=fread(x,1,sizeof *x,f);
- if(!got){free(x);return feof(f)!=0;}
+ if(!got){free(x);return feof(f)&&pw_lane_file(f,false);}
  if(got!=sizeof *x||x->tag!=0x32585057){free(x);return false;}
  for(int i=0;i<64;i++){
   PwShape a=x->shape[i];
@@ -36,7 +48,7 @@ static bool pw_extra(FILE *f,bool save){
  for(int i=0;i<128;i++)for(int k=0;k<64;k++)for(int j=0;j<64;j++){
   int e=x->grid[i][k][j];pwGrid[i][k][j]=e>0&&e<540672&&(e&255)<=127?e:0;
  }
- free(x);return true;
+ free(x);return pw_lane_file(f,false);
 }
 static void pw_normalize(int16_t *pcm,int n){
  int peak=0;

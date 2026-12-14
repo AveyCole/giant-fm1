@@ -1,11 +1,12 @@
 // Encoder pages. The same bounds drive the parameter readout and the three knobs.
-enum { EDIT_MIX,EDIT_AMP,EDIT_FILTER,EDIT_FENV,EDIT_PLAY,EDIT_REPEAT,EDIT_SEQ,EDIT_STEP,EDIT_SONG,EDIT_FX,EDIT_BUS,EDIT_INPUT,EDIT_REC,EDIT_COPY,EDIT_SLICE,EDIT_FILE,EDIT_LINK,EDIT_WARP,EDIT_COUNT };
+enum { EDIT_MIX,EDIT_AMP,EDIT_FILTER,EDIT_FENV,EDIT_PLAY,EDIT_REPEAT,EDIT_SEQ,EDIT_STEP,EDIT_SONG,EDIT_FX,EDIT_BUS,EDIT_INPUT,EDIT_REC,EDIT_COPY,EDIT_SLICE,EDIT_FILE,EDIT_LINK,EDIT_WARP,EDIT_RECALL,EDIT_COUNT };
+static int pwHistorySecs=10,pwHistoryMode,pwHistorySeq;
 static int pwCopySeq,pwConfirm,pwStretch=100,pwWarpPad,pwWarpPitch;
 static int pwEdit=-1,pwEvent,pwSongAction,pwSongSlot,pwCopyTo,pwCopyAction,pwSliceCount=8,pwSliceMode,pwSliceBank,pwFileAction,pwProject,pwChopParts=16,pwEqual;
 static int pwGatePad[2]={-1,-1};
-static const char *pwTitles[]={"MIX","AMP ENVELOPE","FILTER","FILTER ENV","PLAY","PERFORMANCE","SEQUENCE","STEP EDIT","SONG","KNOB FX","MASTER","INPUT","SAMPLING","COPY","CHOP","PROJECT","PAD LINK","STRETCH"};
+static const char *pwTitles[]={"MIX","AMP ENVELOPE","FILTER","FILTER ENV","PLAY","PERFORMANCE","SEQUENCE","STEP EDIT","SONG","KNOB FX","MASTER","INPUT","SAMPLING","COPY","CHOP","PROJECT","PAD LINK","STRETCH","RECALL"};
 typedef struct {const char *name;int val,min,max;} PwParam;
-static PwParam pw_param(int j){
+static PwParam pw_base_param(int j){
  PwShape a=pwShape[pwSel];PwPad p=pwPads[pwSel];
  int e=pwBeat[pwSel][pw_slot(pwEvent)];
  #define ROW(x,v,l,h,y,w,m,n,z,r,o,q) do{PwParam row[]={{x,v,l,h},{y,w,m,n},{z,r,o,q}};return row[j];}while(0)
@@ -26,14 +27,33 @@ static PwParam pw_param(int j){
  case EDIT_COPY:ROW("TO PAD",pwCopyTo+1,1,64,"TO SEQ",pwCopySeq+1,1,128,"ACTION",pwCopyAction,0,3);
  case EDIT_SLICE:ROW("SLICES",pwSliceCount,2,16,"BANK",pwSliceBank+1,1,4,"MODE",pwSliceMode,0,1);
  case EDIT_LINK:ROW("LINK PAD",a.link,0,16,"MUTE",p.mute,0,1,"SOLO",pwSolo==pwSel,0,1);
+ case EDIT_RECALL:ROW("SECONDS",pwHistorySecs,1,30,"TYPE",pwHistoryMode,0,1,"TO SEQ",pwHistorySeq+1,1,128);
  case EDIT_WARP:ROW("LENGTH %",pwStretch,50,200,"PITCH",pwWarpPitch,-12,12,"TO PAD",pwWarpPad+1,1,64);
  default:ROW("SLOT",pwProject+1,1,16,"ACTION",pwFileAction,0,4,"PAD",pwSel+1,1,64);
  }
  #undef ROW
 }
+static int pw_lock_key(int j){
+ return pwEdit>=EDIT_MIX&&pwEdit<=EDIT_FENV?1+3*pwEdit+j:pwEdit==EDIT_FX?13+j:pwEdit==EDIT_BUS&&j<2?16+j:0;
+}
+static PwParam pw_param(int j){
+ PwParam p=pw_base_param(j);
+ int step=pwStep,key=pw_lock_key(j),seq=pwPlayingSeq;
+ if(key&&pwRun&&step>=0&&step<64)for(int i=0;i<24;i++){
+  PwLockEvent e=pwLanes[seq][step].e[i];
+  if(e.key==key&&(key>=13||e.pad==pwSel))p.val=e.value;
+ }
+ return p;
+}
 static void pw_param_set(int j,int v){
  PwShape *a=pwShape+pwSel;PwPad *p=pwPads+pwSel;
  pwConfirm=0;pw_enter();
+ int key=pw_lock_key(j);
+ if(key&&pwRecord&&pwRun&&!pwSongMode&&pwStep>=0&&pwPlayingSeq==pwSeq){
+  bool ok=pw_write_lock(pwSeq,pwStep,pwSel,key,v);
+  pw_exit();pwDirty=pwChanged=true;
+  pw_note(ok?"STEP AUTOMATION":"STEP FULL");return;
+ }
  #define SET(x,y,z) do{if(!j){x;}else if(j==1){y;}else{z;}}while(0)
  switch(pwEdit){
  case EDIT_MIX:SET(a->pan=v,a->fine=v,p->gain=v*.01f);break;
@@ -56,6 +76,7 @@ static void pw_param_set(int j,int v){
  case EDIT_COPY:SET(pwCopyTo=v-1,pwCopySeq=v-1,pwCopyAction=v);break;
  case EDIT_SLICE:SET(pwSliceCount=v,pwSliceBank=v-1,pwSliceMode=v);break;
  case EDIT_LINK:SET(a->link=v,p->mute=v,pwSolo=v?pwSel:-1);break;
+ case EDIT_RECALL:SET(pwHistorySecs=v,pwHistoryMode=v,pwHistorySeq=v-1);break;
  case EDIT_WARP:SET(pwStretch=v,pwWarpPitch=v,pwWarpPad=v-1);break;
  case EDIT_FILE:SET(pwProject=v-1,pwFileAction=v,pwSel=v-1;pwBank=pwSel/16);break;
  }
@@ -76,6 +97,7 @@ static const char *pw_description(int j){
   if(pwEdit==EDIT_REPEAT)return rate[pwRepeatRate];
   if(pwEdit==EDIT_FX)return pwFXNames[pwFx];
  }
+ if(j==1&&pwEdit==EDIT_RECALL)return pwHistoryMode?"PAD EVENTS":"MIX TO PAD";
  if(j==1&&pwEdit==EDIT_REPEAT)return levels[pwLevels];
  if(j==1&&pwEdit==EDIT_FILE)return files[pwFileAction];
  if(j==2){

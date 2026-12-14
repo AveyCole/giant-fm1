@@ -1,7 +1,7 @@
 const $=s=>document.getElementById(s),canvas=$('stage'),go=$('go'),msg=$('status')
 function fail(e){console.error(e);$('error').textContent=String(e?.message||e).slice(0,250)}
 onerror=(m,s,l,c,e)=>fail(e||m);onunhandledrejection=e=>fail(e.reason)
-var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room112":""),onAbort:fail}
+var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room113":""),onAbort:fail}
 async function boot(){
  if(!crossOriginIsolated){
   if(!navigator.serviceWorker)throw Error('Open in a secure, standalone tab in Chrome or Edge.')
@@ -11,7 +11,7 @@ async function boot(){
   sessionStorage.jwreload='1';location.reload();return
  }
  delete sessionStorage.jwreload
- const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room112';s.onerror=no;document.head.append(s)})
+ const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room113';s.onerror=no;document.head.append(s)})
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
@@ -80,7 +80,7 @@ canvas.onpointerdown=e=>{if(owner!==null)return;owner=e.pointerId;canvas.setPoin
 canvas.onpointermove=e=>{if(owner!==e.pointerId&&!(owner===null&&e.pointerType==='mouse'))return;coords(e);if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}}
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(owner===e.pointerId){owner=null;down=right=false}}
 onkeydown=e=>{
- if(!ready||e.repeat||$('sampler').open||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
+ if(!ready||e.repeat||$('jamPanel').open||$('sampler').open||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
  const k=e.key.toLowerCase();keys.add(k)
  if(k==='m')pending|=4;if(k==='r')pending|=8
  if(/^[0-6]$/.test(k)){$('place').value=Number(k)-1;jump()}
@@ -93,10 +93,10 @@ function frame(t){
  const ratio=Math.min(1,1440/innerWidth),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio)
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const dt=Math.min(.05,(t-prev)/1000);prev=t
- const pad=navigator.getGamepads?.().find(x=>x?.mapping==='standard'),btn=i=>pad?.buttons[i]?.pressed,ax=i=>Math.abs(pad?.axes[i])>.18?pad.axes[i]:0
+ const pad=document.querySelector('dialog[open]')?null:navigator.getGamepads?.().find(x=>x?.mapping==='standard'),btn=i=>pad?.buttons[i]?.pressed,ax=i=>Math.abs(pad?.axes[i])>.18?pad.axes[i]:0
  let click=down||pending&1||lastClick
  const turn=pressing('rightTurn')-pressing('leftTurn')
- let bits=pending|(turn||pressing('grip')?2:0)|(pressing('toss')?16:0)|(down||key(' ')||btn(0)||btn(7)?1:0)|(key('f')||btn(1)?2:0)|(btn(9)?4:0)|(btn(2)?8:0)|(key('t')?16:0)
+ let bits=pending|(turn||btn(4)||btn(5)||btn(6)||key('q')||key('e')||pressing('grip')?2:0)|(pressing('toss')?16:0)|(down||key(' ')||btn(0)||btn(7)?1:0)|(key('f')||btn(1)?2:0)|(btn(9)?4:0)|(btn(2)?8:0)|(key('t')||btn(3)?16:0)
  canvas.dataset.fm=Module._drawWeb(w,h,dt,dx+dt*(axis.look[0]+ax(2)+key('arrowright')-key('arrowleft'))*2,dy+dt*(axis.look[1]+ax(3)+key('arrowdown')-key('arrowup'))*2,key('d')-key('a')+ax(0)+axis.walk[0],key('w')-key('s')-ax(1)-axis.walk[1],click?ux:0,click?uy:0,bits,turn+key('e')-key('q')+Number(!!btn(5))-Number(!!btn(4)))
  lastClick=down;pending=dx=dy=0;requestAnimationFrame(frame)
 }
@@ -203,7 +203,7 @@ $('patch').onclick=()=>{
  cancelTouches();$('sampler').showModal()
  if(!$('pwpage').length){
   $('pwpage').add(new Option('Pad controls',-1))
-  for(let i=0;i<18;i++)$('pwpage').add(new Option(pwText(10+i),i))
+  for(let i=0;i<19;i++)$('pwpage').add(new Option(pwText(10+i),i))
  }
  pwRefresh()
 }
