@@ -58,7 +58,7 @@ static void jam_track(float dt,Q4 look){
  }
 }
 static void jam_part(V3 origin,Q4 q,int mesh,V3 off,V3 size,unsigned color,float glow){
- gfx_draw(mesh,mtrs(vadd(origin,qrot(q,off)),q,size),hexcol(color,1),0,NULL,glow);
+ gfx_draw(mesh,mtrs(vadd(origin,qrot(q,vmul(off,miniScale))),q,vmul(size,miniScale)),hexcol(color,1),0,NULL,glow);
 }
 static V3 actor_offset(Performer *actor,int slot){
  V3 head=actor->at[0];Q4 body=qaxis(v3(0,1,0),yaw_of(actor->rot[0]));

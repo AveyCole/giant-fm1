@@ -378,6 +378,7 @@ static int shelf_hits(V3 p, float yaw, V3 stand, int stop, float sc)   // what t
 	if (n < stop) n += sight_hits(stand, vadd(p, qrot(q, v3(0, HUB_Y, 0.10f))), stop);
 	return n;
 }
+static void align_shelf(void);
 static void place_shelf(void)
 {
 	V3 stand = v3(0.0f, 0.0f, DEV.z + BODY_D / 2 + 0.30f);
@@ -400,7 +401,10 @@ static void place_shelf(void)
 	shelfScale = bs;
 	LOGI("hub screen: %s at (%.2f, %.2f) facing %.0f deg, size %.2f, %d in the way", room_env_name(room_get_env()), bp.x, bp.z, by * 57.29578f, bs, bestHits);
 	shelfPos = bp; shelfRot = qaxis(v3(0, 1, 0), by);
-	shelfLeft = bp.x < 0;
+	align_shelf();
+}
+static void align_shelf(void){
+	shelfLeft = shelfPos.x < 0;
 	tube_build();
 	for (int i = 0; i < W.ncart; i++) {   // the cartridges in its store go with it
 		Cart *c = &W.carts[i];
@@ -696,6 +700,7 @@ void world_init(const char *dataDir) {
 }
 
 // Calibrate once per toggle. A fixed offset keeps head and hands in the same space.
+static float miniScale=1;static bool lowGravity;
 static void toggle_height(float eyeY) {
     if(!isfinite(eyeY) || eyeY < .45f || eyeY > 2.5f) return;
     W.raised = !W.raised;
@@ -1072,7 +1077,7 @@ static int ball_near(V3 grip) {
 static float set_tempo(void) { return (float)W.set[SET_TEMPO]; }                    // BPM
 static float set_bar(void) { return 240.0f / set_tempo(); }                          // seconds a bar
 static float set_bounce(void) { return W.set[SET_BOUNCE] / 100.0f; }
-static float set_gravity(void) { return 9.8f * W.set[SET_GRAVITY] / 100.0f; }
+static float set_gravity(void) { return lowGravity?.55f:9.8f * W.set[SET_GRAVITY] / 100.0f; }
 static float set_gate(void) { return W.set[SET_GATE] / 100.0f; }
 static void set_defaults(void) {
 	W.set[SET_TEMPO] = 120; W.set[SET_SYNC] = 0; W.set[SET_SCALE] = 0; W.set[SET_BOUNCE] = 100;
@@ -1519,6 +1524,7 @@ static void balls_update(float dt,Haptic *out){
 			else if(b->state==BALL_THROWN){
 				V3 p0=b->p;
 				b->hv.y-=set_gravity()*h;
+                if(lowGravity&&b->p.y>2.1f&&b->hv.y>0)b->hv.y*=-.82f;
 				b->hv=vmul(b->hv,1-.08f*h/ball_sz(i));
 				b->p=vadd(b->p,vmul(b->hv,h));
                 player_contact(b->p,R,&b->hv,-1,NULL);
@@ -1880,7 +1886,20 @@ static bool trimming[2];
 static void in_grab_update(float dt,Haptic *out); static void in_update(float dt, Haptic *out); static void in_draw(void);   // (Meridian, the Loom, the Swarm: instruments.inc)
 static struct { float hold; bool on, ok, armed; V3 at; } TELE[2];
 // a clear way there at waist height (no wall, no table in between), and not too far
+static V3 pcPos; static Q4 pcRot;
+static float desk_distance(V3 p){
+ V3 q=qrot(qconj(pcRot),vsub(p,pcPos));
+ float x=q.x+.05f,z=q.z-.10f;
+ return x*x+z*z;
+}
+static float desk_step(V3 here,int axis,float delta){
+ float d=room_step(here,axis,delta);
+ V3 next=here;if(axis)next.z+=d;else next.x+=d;
+ float r=desk_distance(next);
+ return r<.72f*.72f&&r<desk_distance(here)?0:d;
+}
 static bool tele_clear(V3 from, V3 to) {
+    if(desk_distance(to)<.72f*.72f)return false;
 	V3 d = vsub(to, from); d.y = 0;
 	float L = vlen(d);
 	if (L > 4.5f) return false;
@@ -1934,8 +1953,8 @@ static void tele_update(float dt){
 			float speed=1.18f*clampf((len-.022f)/.095f,0,1);
 			V3 step=vmul(delta,speed*fminf(dt,.045f)/fmaxf(len,.001f));
 			V3 here=gHeadW;
-			float x=room_step(here,0,step.x); here.x+=x;
-			V3 actual=v3(x,0,room_step(here,1,step.z));
+			float x=desk_step(here,0,step.x); here.x+=x;
+			V3 actual=v3(x,0,desk_step(here,1,step.z));
 			W.rigPos=vadd(W.rigPos,actual);
 			MOVE[h].anchor=vadd(MOVE[h].anchor,actual);
 			continue;
@@ -2108,6 +2127,7 @@ static bool knob_stick(int h) {
 #include "jam.h"
 #include "avatar.inc"
 #include "pass_loop.inc"
+#include "chaos.inc"
 #include "start_menu.inc"
 void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, Haptic out[2]) {
 	room_update(dt);
@@ -2115,7 +2135,17 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	// Keep physics, transport and audio running. Release playing contacts while
     // the menu owns input so selection cannot strike keys or move the rig.
     static const HandIn neutral[2]={0};
+    chaosClock(dt);layout_before();
     if(start_update(stageHands,headPos,headRot,out))stageHands=neutral;
+    HandIn raw=stageHands[1],filtered[2];
+    if(radioRelease&&raw.valid&&raw.trigger<.32f&&!raw.tap)radioRelease=false;
+    if(toy==ORB||(!toy&&radioRelease)){
+        filtered[0]=stageHands[0];filtered[1]=raw;
+        filtered[1].trigger=0;filtered[1].tap=false;stageHands=filtered;
+    }else if(toy){
+        filtered[0]=stageHands[0];filtered[1]=(HandIn){0};stageHands=filtered;
+    }
+    if(miniScale<1)W.rigPos.y=fmaxf(.35f,(headPos.y+W.rigPos.y)*miniScale)-headPos.y;
     if (!W.centred) recentre(headPos, headRot);
 	W.blink += dt;
 	// recentre on B / Y; cycle environment on A / X
@@ -2129,7 +2159,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	}
 	if (room_get_env() != shelfEnv) {
 		shelfEnv = room_get_env();
-		place_shelf(); place_pc(); place_board(); in_place();
+		place_shelf(); place_pc(); place_board(); in_place();layout_home();
 		// A room change can put a player who walked to a far wall outside the new room.
 		V3 here = vadd(W.rigPos, qrot(qaxis(v3(0,1,0), W.rigYaw), headPos));
 		memset(TELE,0,sizeof TELE);moving_hand=-1;MOVE[0].walk=MOVE[1].walk=false;
@@ -2145,9 +2175,9 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 			// Slide along walls with the stick. Physical head tracking is always one-to-one.
 			V3 step = vmul(vadd(vmul(fwd, L->stickY), vmul(right, L->stickX)), 1.4f * fminf(dt,.06f));
 			V3 here = vadd(W.rigPos, qrot(rig, headPos));
-			float dx=room_step(here,0,step.x);
+			float dx=desk_step(here,0,step.x);
 			W.rigPos.x+=dx; here.x+=dx;
-			W.rigPos.z+=room_step(here,1,step.z);
+			W.rigPos.z+=desk_step(here,1,step.z);
 		}
 		const HandIn *R = &stageHands[1];
 		// turning: in steps of 30 degrees, one for each flick of the stick (smooth turning makes people sick)
@@ -2192,6 +2222,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 		W.laserKind[moving_hand]=LZ_NONE;
 	}
 	gHeadW = vadd(W.rigPos, qrot(rig, headPos));
+    raw.aimPos=vadd(W.rigPos,qrot(rig,raw.aimPos));raw.aimRot=qmul(rig,raw.aimRot);
     jam_track(dt,qmul(rig,headRot));
     pt_update(qmul(rig,headRot));
     scene_before(dt);
@@ -2441,6 +2472,7 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 	tube_update(dt);
 	hub_frame(dt);
 	balls_update(dt,out);
+    chaosTick(dt,raw,qmul(rig,headRot),out);
     scene_finish(dt,out);
 	walkers_update(dt);
 	pc_update(dt);
@@ -2494,13 +2526,30 @@ static void route_board(int16_t *out,int frames){
 	}
 }
 #include "avatar_drum.inc"
+// Ramp only the cartridge bus across insert/eject or lock contention.
+static void cart_transition(int16_t *out,int frames,const Firmware *fw){
+    static const Firmware *previous;
+    static int16_t tail[2],from[2];
+    static int remaining;
+    if(fw!=previous){
+        previous=fw;remaining=96;
+        memcpy(from,tail,sizeof tail);
+    }
+    for(int i=0;i<frames && remaining;i++,remaining--)
+        for(int c=0;c<2;c++){
+            int k=i*2+c;
+            out[k]=(from[c]*remaining+out[k]*(96-remaining))/96;
+        }
+    memcpy(tail,out+2*(frames-1),sizeof tail);
+}
 static void render_audio(int16_t *out,int frames) {
 	memset(out,0,frames*2*sizeof *out);
 	static int16_t src[(4096 + 2) * 2];
 	bool locked=pthread_mutex_trylock(&W.audioLock)==0;
 	const Firmware *f = locked?W.fw:NULL;
 	if (!f) {   // no cartridge: the room's other instruments still play
-		if(locked){ W.rsFw=NULL; pthread_mutex_unlock(&W.audioLock); }
+		cart_transition(out,frames,NULL);
+        if(locked){ W.rsFw=NULL; pthread_mutex_unlock(&W.audioLock); }
 		route_board(out,frames);
 		agent_process(out,frames);
 		tape_process(out, frames);
@@ -2559,6 +2608,7 @@ static void render_audio(int16_t *out,int frames) {
 			out[2*i+1] = (int16_t)(r * scale);
 		}
 	}
+    cart_transition(out,frames,f);
 	route_board(out,frames);
 	agent_process(out,frames);
 	tape_process(out, frames);
@@ -2589,7 +2639,7 @@ void world_audio(int16_t *out,int frames){
 			n=frames>256?256:frames-frames%32;
 			render_audio(out,n);
 		}
-		strike_mix(out,n);
+		strike_mix(out,n);chaosAudio(out,n);
         guard_process(&guard,out,n);
         static float roomGain=1.f;
         bool quiet=atomic_load(&roomQuiet);
@@ -2991,7 +3041,7 @@ static void draw_balls(void) {
 		bool lit = false;
 		for (int h = 0; h < 2; h++) if (W.hands[h].valid && ((W.laserKind[h] == LZ_BALL && W.laserIdx[h] == i) || (ball_in(h) < 0 && !holding(h) && ball_near(finger(&W.hands[h])) == i))) lit = true;
 		float d2 = BALL_RAD[i] * 2;
-		gfx_draw(MESH_SPHERE, mtrs(b->p, qident(), v3(d2, d2, d2)), hexcol(BALL_COL[i], 1), 0, NULL, lit ? 0.85f : 0.3f);
+		if((chaos&POTATO)&&i==HOT_BALL)drawPotato(b->p,lit); else gfx_draw(MESH_SPHERE, mtrs(b->p, qident(), v3(d2, d2, d2)), hexcol(BALL_COL[i], 1), 0, NULL, lit ? 0.85f : 0.3f);
 		if (b->state == BALL_BOUNCE) any = true;
 	}
 	if (any) {   // the zone's edge, faintly, while balls bounce in it
@@ -3183,7 +3233,7 @@ static void draw_hands(void) {
 #define KB_H 0.25f
 #define KB_TW 1024
 #define KB_TH 400
-static V3 pcPos; static Q4 pcRot;
+
 static const char *const PC_BTN_NAME[PC_NBTN] = { "< BACK", "HOME", "RELOAD", "KEYBOARD" };
 static unsigned pcStripTex, kbTex;
 static uint32_t kbPx[KB_TW * KB_TH];
@@ -3200,6 +3250,7 @@ static struct {
 	float btnFlash[PC_NBTN];
 } PC = { .toucher = -1, .kbHover = { -1, -1 }, .kbFlash = -1, .kbDrawn = -1 };
 
+#include "pc_session.inc"
 static V3 pc_w(V3 l) { return vadd(pcPos, qrot(pcRot, l)); }
 static Q4 kb_rot(void) { return qmul(pcRot, qaxis(v3(1, 0, 0), KB_TILT)); }
 static V3 pc_btn_l(int i) { return v3(PC_SCR_C.x - PC_SCR_W / 2 + PC_SCR_W * (i + 0.5f) / PC_NBTN, PC_BTN_Y, PC_SCR_C.z + 0.004f); }
@@ -3322,14 +3373,14 @@ static void kb_press(int i, Haptic *hap) {
 	PC.kbFlash = i; PC.kbFlashT = 0.12f;
 	buzz(hap, 0.25f, 0.015f);
 	switch (k->code) {
-	case 1: web_type(NULL, 1); break;
-	case 2: web_type(NULL, 2); break;
+	case 1: studio_type(NULL, 1); break;
+	case 2: studio_type(NULL, 2); break;
 	case 3: PC.shift = !PC.shift; break;
 	case 4: PC.kbOpen = false; break;
 	default: {
 		char s[8]; snprintf(s, sizeof s, "%s", k->out);
 		if (PC.shift && s[0] >= 'a' && s[0] <= 'z' && !s[1]) s[0] = (char)(s[0] - 32);
-		web_type(s, 0);
+		studio_type(s, 0);
 		PC.shift = false;
 	}
 	}
@@ -3337,7 +3388,7 @@ static void kb_press(int i, Haptic *hap) {
 static void pc_button(int i, Haptic *hap) {
 	PC.btnFlash[i] = 1;
 	buzz(hap, 0.4f, 0.03f);
-	if (i == 0) web_back(); else if (i == 1) web_home(); else if (i == 2) web_reload(); else PC.kbOpen = !PC.kbOpen;
+	if (i == 0) studio_back(); else if (i == 1) studio_home(); else if (i == 2) studio_reload(); else PC.kbOpen = !PC.kbOpen;
 }
 
 // the laser: the screen, its buttons, the beige keyboard, the glass keyboard's keys
@@ -3382,14 +3433,14 @@ static void pc_input(int h, float dt, Haptic *hap) {
 			float t = vdot(vsub(c, o), n) / dn, u, v, z;
 			scr_uv(vadd(o, vmul(d, t)), &u, &v, &z);
 			u = clampf(u, 0, 1); v = clampf(v, 0, 1);
-			if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; web_touch(2, u, v); }
+			if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; studio_touch(2, u, v); }
 		}
-		if (up) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+		if (up) { studio_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
 	} else if (edge && PC.toucher < 0) {
 		if (kind == LZ_WEB) {
 			float u, v, z; scr_uv(W.laserHit[h], &u, &v, &z);
 			PC.tu = clampf(u, 0, 1); PC.tv = clampf(v, 0, 1); PC.toucher = h; PC.touchMode = 1;
-			web_touch(0, PC.tu, PC.tv);
+			studio_touch(0, PC.tu, PC.tv);
 			buzz(hap, 0.2f, 0.012f);
 		} else if (kind == LZ_PCBTN) pc_button(idx, hap);
 		else if (kind == LZ_PCKB) { PC.kbOpen = !PC.kbOpen; buzz(hap, 0.4f, 0.03f); }
@@ -3399,18 +3450,18 @@ static void pc_input(int h, float dt, Haptic *hap) {
 	if (kind == LZ_WEB && fabsf(H->stickY) > 0.3f) {
 		PC.scrollAcc[h] += -H->stickY * 1600 * dt;
 		int dy = (int)PC.scrollAcc[h];
-		if (dy) { web_scroll(dy); PC.scrollAcc[h] -= (float)dy; }
+		if (dy) { studio_scroll(dy); PC.scrollAcc[h] -= (float)dy; }
 	} else PC.scrollAcc[h] = 0;
 	// the mallet's head on the glass: a touchscreen
 	V3 tip = W.tip[h];
 	float u, v, z; scr_uv(tip, &u, &v, &z);
 	bool inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
 	if (PC.toucher == h && PC.touchMode == 2) {
-		if (!inside || z > 0.03f || z < -0.15f) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
-		else if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; web_touch(2, u, v); }
+		if (!inside || z > 0.03f || z < -0.15f) { studio_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+		else if (fabsf(u - PC.tu) + fabsf(v - PC.tv) > 0.002f) { PC.tu = u; PC.tv = v; studio_touch(2, u, v); }
 	} else if (PC.toucher < 0 && inside && z < TIP_R && PC.tipZ[h] >= TIP_R && z > -0.10f) {
 		PC.tu = u; PC.tv = v; PC.toucher = h; PC.touchMode = 2;
-		web_touch(0, u, v);
+		studio_touch(0, u, v);
 		buzz(hap, 0.3f, 0.015f);
 	}
 	PC.tipZ[h] = z;
@@ -3431,9 +3482,9 @@ static void pc_input(int h, float dt, Haptic *hap) {
 	} else PC.kbTipZ[h] = 1;
 }
 static void pc_update(float dt) {
-	web_frame();
+	web_frame();pc_sync();
 	if (web_take_keys()) PC.kbOpen = true;
-	if (PC.toucher >= 0 && !W.hands[PC.toucher].valid) { web_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
+	if (PC.toucher >= 0 && !W.hands[PC.toucher].valid) { studio_touch(1, PC.tu, PC.tv); PC.toucher = -1; }
 	PC.kbAnim += ((PC.kbOpen ? 1.0f : 0.0f) - PC.kbAnim) * fminf(1, dt * 12);
 	if (PC.kbFlashT > 0 && (PC.kbFlashT -= dt) <= 0) PC.kbFlash = -1;
 	for (int i = 0; i < PC_NBTN; i++) PC.btnFlash[i] = fmaxf(0, PC.btnFlash[i] - dt * 4);
@@ -3535,9 +3586,11 @@ static void draw_pc(void) {
 	// the screen: the browser, live (until it's up: a dark glass and a word)
 	unsigned wt = web_tex();
 	M4 sm = mtrs(pc_w(PC_SCR_C), pcRot, v3(PC_SCR_W, PC_SCR_H, 1));
-	if (wt) { float uv[4] = { 0, 0, 1, 1 }; gfx_draw_ext(MESH_QUAD, sm, wt, uv, col(1, 1, 1, 1), 0.0f); }
+	if(studio_guest())gfx_draw(MESH_QUAD,sm,col(1,1,1,1),guestPC,NULL,1);
+    else if (wt) { float uv[4] = { 0, 0, 1, 1 }; gfx_draw_ext(MESH_QUAD, sm, wt, uv, col(1, 1, 1, 1), 0.0f); }
 	else gfx_draw(MESH_QUAD, sm, hexcol(0x0d1a14, 1), 0, NULL, 1.0f);
-	// the buttons under it
+	if(pcLive)pbox(v3(PC_SCR_C.x,1.319f,.174f),v3(.22f,.009f,.005f),0xff7242,1);
+    // the buttons under it
 	{
 		float uv[4] = { 0, 0, 1, 1 };
 		gfx_draw(MESH_QUAD, mtrs(pc_w(v3(PC_SCR_C.x, PC_BTN_Y, PC_SCR_C.z + 0.002f)), pcRot, v3(PC_SCR_W, PC_SCR_W / 8, 1)), col(1, 1, 1, 1), pcStripTex, uv, 0.35f);
@@ -3940,7 +3993,7 @@ static void pb_put_down(int h) {
 	}
 	PB.ped[p].from = PB.ped[p].p; PB.ped[p].fromQ = PB.ped[p].q; PB.ped[p].t = 0;
 	pb_sync_fx();
-	pb_save();
+	pb_save();layout_auto();
 }
 static void pb_turn(int p, int k, float d, Haptic *hap) {
 	if (p == FX_PEDALS) {
@@ -4424,6 +4477,7 @@ static void draw_pedalboard(void) {
 
 #include "instruments.inc"
 #include "shared_props.inc"
+#include "layouts.inc"
 static void room_stop_toggle(void){
     static float readyAt;
     if(W.clock<readyAt)return;
@@ -4431,6 +4485,7 @@ static void room_stop_toggle(void){
     bool quiet=!atomic_load(&roomQuiet);
     atomic_store(&roomQuiet,quiet);
     if(!quiet)return;
+    toyReset();randomDeck=false;beginEvent(0);
     rack.run=false;panel.record=false;edited=true;
     for(int i=0;i<8;i++)atomic_store(manual+i,0);
     publish_beat();
@@ -4465,7 +4520,7 @@ void world_render(void) {
 	draw_toys();
 	for (int i = 0; i < W.ncart; i++) draw_cart(&W.carts[i]);
 	draw_pc();
-    draw_peer();scene_draw();
+    draw_peer();scene_draw();chaosDraw();
 	draw_hands();
 	in_draw();
 	draw_lasers();
@@ -4473,6 +4528,7 @@ void world_render(void) {
 	draw_palm();
 	draw_tube_glass();
 	draw_glass();
+    if(!pt.seed&&!startCard.open&&(chaos||toy)){glClear(GL_DEPTH_BUFFER_BIT);chaosBanner();}
     if(pt.seed&&!startCard.open){glClear(GL_DEPTH_BUFFER_BIT);pt_draw();}
     if(startCard.open && startCard.anchored){glClear(GL_DEPTH_BUFFER_BIT);draw_start();}
 }

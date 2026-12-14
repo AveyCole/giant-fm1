@@ -1,0 +1,5 @@
+"Funny Rubber Chicken - Lowpoly" by Vyacheslav
+https://skfb.ly/pFzKX
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Converted from GLB, resized and reoriented for Giant FM-1. The base-color texture was resampled. Squeeze and pitch motion added in game.

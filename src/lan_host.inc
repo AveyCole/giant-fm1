@@ -31,6 +31,10 @@ static void lan_host(JamSocket fd){
   }
   JamPacket a;
   while(jam_get(&jamTx,&a))if(count>1)room_mix(fd,slots,NULL,&a,count);
+  PcSlice slice;
+  if(count>1&&pcLive)for(int b=0;b<(count<=2?4:count<=4?3:2)&&pc_slice(&slice,now,b);b++)
+   for(int i=1;i<8;i++)if(slots[i].active&&slots[i].modern)
+    pc_lan_send(fd,&slots[i].addr,slots[i].lanID,&slice,sizeof slice);
   if(count>1&&now-poseSent>=32){
    poseSent=now;LanRoster roster={J_ROSTER,0,++poseSeq,count};
    pthread_mutex_lock(&poseLock);
@@ -67,6 +71,7 @@ static void lan_host(JamSocket fd){
   if(a.tag==J_HELLO&&n==12){l->last=now;continue;}
   if(!l->active)continue;
   if(a.tag==J_BYE){l->last=now-4000;continue;}
+  if(a.tag==J_PC&&n==12+sizeof(PcEvent))pc_net_input(seat,a.pcm);
   if(a.tag==J_SCENE&&n==sizeof(SceneWire))scene_receive(seat,a.pcm,a.seq,now);
   if(a.tag==J_AUDIO&&n==sizeof a&&(int32_t)(a.seq-l->received)>0){
    l->last=now;l->received=a.seq;jam_put(&l->queue,&a);

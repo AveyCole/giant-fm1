@@ -543,7 +543,7 @@ static bool localFreeze;
 static float swarmLocal[6],sharedWet;
 static void swarm_update(float dt, Haptic *out) {
     static bool wasLive;
-    bool live=jamState==3;
+    bool live=jamState==3||(chaos&CLOUDSTORM);
     if(live&&!wasLive){memcpy(swarmLocal,IN.sw,sizeof swarmLocal);localFreeze=IN.frozen;sharedWet=IN.sw[5];}
     if(live||wasLive){memcpy(IN.sw,swarmLocal,sizeof swarmLocal);IN.frozen=localFreeze;}
     wasLive=live;
@@ -590,6 +590,13 @@ static void swarm_update(float dt, Haptic *out) {
         for(int i=0;i<6;i++){
             float v=i==2?.5f+IN.sw[i]/24:IN.sw[i];
             localCloud.value[i]=(uint8_t)roundf(255*clampf(v,0,1));
+        }
+        if((chaos&CLOUDSTORM)){
+            V3 dir=qrot(pt.head,v3(0,0,-1));
+            float motion=W.hands[0].valid?W.hands[0].gripPos.y-gHeadW.y:dir.y;
+            localCloud=(CloudGesture){{(uint8_t)(128+98*sinf(gHeadW.x)),144,(uint8_t)(128+45*clampf(motion,-1,1)),188,(uint8_t)(128+100*sinf(gHeadW.z)),110},1,0};
+            for(int k=0;k<6;k++)IN.sw[k]=localCloud.value[k]/255.f;
+            IN.sw[2]=(IN.sw[2]-.5f)*24;
         }
         if(partnerCloud.active){
             for(int i=0;i<6;i++){
@@ -660,7 +667,7 @@ static void move_stand(int h,V3 at,bool down,float dt,Haptic *out){
         stand_set(k,place);
 		int env=room_get_env();
 		standMove.savedYaw[env][k]=stand_yaw(k);standMove.saved[env][k]=place; standMove.custom[env][k]=true;
-		standMove.hand=-1;
+		standMove.hand=-1;layout_auto();
 		buzz(out+h,.32f,.02f);
 	}
 }

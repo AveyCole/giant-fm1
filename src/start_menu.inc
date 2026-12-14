@@ -9,45 +9,126 @@ static struct {
     unsigned tex;
 } startCard;
 #include "room_panel.inc"
+#include "chaos_menu.inc"
+#if defined(_WIN32) || defined(MAC_DESKTOP)
+#define GAMEPAD_PANEL
+#include "pad_map.inc"
+#endif
+static bool layoutPage,layout_failed;
+static int confirmSlot=-1;
+static const char *layoutNote="";
+static void layout_read(void),layout_auto(void),layout_home(void),layout_before(void);
+static const char *layout_action(int key);
+static int layout_slot(int env,int index);
+static int layout_hit(int x,int y){
+ for(int i=0;i<4;i++)if(y>=132+105*i&&y<216+105*i){
+  if(i==3)return x>=48&&x<544?6:x>=576&&x<1072?7:-1;
+  if(x>=432&&x<738)return 2*i;
+  if(x>=754&&x<1072)return 2*i+1;
+ }
+ return -1;
+}
+static void layout_draw(Canvas *c){
+ int env=room_get_env();
+ cv_text(c,"ROOM LAYOUTS",48,32,3,rgb(0xe6efe9),0);
+ cv_text(c,room_env_name(env),1068,38,2,rgb(0x84ddc5),2);
+ cv_text(c,"SOLO MOVES AUTOSAVE   /   SAVED SLOTS STAY AS YOU LEFT THEM",48,91,1,rgb(0xacbec8),0);
+ for(int i=0;i<3;i++){
+  int y=132+i*105;
+  char lab[48];snprintf(lab,sizeof lab,"SLOT %d   %s",i+1,layout_slot(env,i+1)?"SAVED":"EMPTY");
+  cv_text(c,lab,57,y+30,2,rgb(0xded7c9),0);
+  room_button(c,i*2,432,y,306,84,confirmSlot==i?"OVERWRITE?":"SAVE");
+  room_button(c,i*2+1,754,y,318,84,"LOAD");
+ }
+ room_button(c,6,48,447,496,84,confirmSlot==3?"RESET ROOM?":"DEFAULT POSITIONS");
+ room_button(c,7,576,447,496,84,"BACK");
+ cv_text(c,layoutNote,560,561,2,rgb(0xffcf91),1);
+}
 static bool menuWas;
 void world_load_size(void){
     memset(&startCard,0,sizeof startCard);
     menuWas=sizeRequested=false;
+#ifdef GAMEPAD_PANEL
+    padLoad();
+#endif
     startCard.hover[0]=startCard.hover[1]=-1;
     char path[384];snprintf(path,sizeof path,"%s/fm-size.txt",W.dataDir);
     FILE *f=fopen(path,"r");
     if(f){int n=fgetc(f)-'0';if(n>=0&&n<4)startCard.focus=n;fclose(f);}
     jam_preference(false);
-    set_fm_size(startCard.focus);
+    set_fm_size(startCard.focus);layout_read();
 }
 static int size_hit(V3 p){
     if(roomPage)return room_hit(p);
     int x=(int)lroundf(p.x*1000+560),y=(int)lroundf(310-p.y*1000);
     bool hostRow=jamState==3&&is_room_host();
-    if(hostRow&&x>=44&&x<1076&&y>=444&&y<508)return 12;
+    if(layoutPage)return layout_hit(x,y);
+    if(chaosPage)return chaosHit(x,y);
+#ifdef GAMEPAD_PANEL
+    if(controlsOpen)return controlHit(x,y);
+    if(y>=444&&y<508&&x>=44&&x<1076)return x>=734?14:hostRow&&x>=387?13:12;
+#endif
+    if(x>=44&&x<1076&&y>=444&&y<508)return hostRow&&x>=560?13:12;
     if(y>=30&&y<142&&x>=44&&x<1076&&(x-44)%208<200){
         int k=(x-44)/208;return k<2?6+k:7+k;
     }
+    if(y>=374&&y<434&&x>=44&&x<1076)return x>=734?16:hostRow?15:-1;
     if(y>=518&&y<606){
         for(int i=0;i<3;i++)if(x>=40+347*i&&x<378+347*i)return i==2?8:4+i;
     }
     for(int i=0;i<4;i++){
         int left=44+260*i;
         if(x<left||x>=left+252)continue;
-        if(y>=162&&y<(hostRow?432:510))return i;
+        if(y>=162&&y<366)return i;
     }
     return -1;
+}
+static bool main_panel(void){
+    if(layoutPage)return false;
+#ifdef GAMEPAD_PANEL
+    if(controlsOpen)return false;
+#endif
+    return !roomPage&&!chaosPage;
+}
+static void move_start_focus(int dir){
+    if(layoutPage){int n=startCard.focus+dir;if(n>=0&&n<8)startCard.focus=n;return;}
+    if(!main_panel()){
+        int first=roomPage&&jamMode?20:0;
+        int count=chaosPage?(toyShelf?9:14):roomPage?23-first:20;
+        startCard.focus=first+(startCard.focus-first+dir+count)%count;
+        return;
+    }
+    // Action IDs are stable across layouts. Traverse only the visible rows.
+    static const int order[]={
+        6,7,9,10,11,
+        0,1,2,3,15,16,
+        12,13,
+#ifdef GAMEPAD_PANEL
+        14,
+#endif
+        4,5,8
+    };
+    int n=sizeof order/sizeof order[0],i=0;
+    while(i<n&&order[i]!=startCard.focus)i++;
+    if(i==n){startCard.focus=order[0];return;}
+    i+=dir;
+    if(i>=0&&i<n&&(order[i]==13||order[i]==15)&&!(jamState==3&&is_room_host()))i+=dir;
+    if(i>=0&&i<n)startCard.focus=order[i];
 }
 static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
     bool menu=hands[0].menu;
     bool toggle=sizeRequested||(menu&&!menuWas);
     sizeRequested=false;menuWas=menu;
+#ifdef GAMEPAD_PANEL
+    if(toggle&&startCard.open&&controlsOpen&&captureSlot>=0){captureSlot=-1;startCard.paint=-1;toggle=false;}
+    if(toggle&&!startCard.open){controlsOpen=false;captureSlot=-1;}
+#endif
     if(toggle&&!startCard.open){
-        roomPage=roomReveal=false;
+        layoutPage=toyShelf=chaosPage=roomPage=roomReveal=false;
         unsigned tex=startCard.tex;
         memset(&startCard,0,sizeof startCard);
         startCard.tex=tex;startCard.paint=-1;startCard.open=true;
-        for(int i=0;i<4;i++)if(fmSizes[i]==fmSize)startCard.focus=i;
+        startCard.focus=6;startCard.stick=true;
         for(int h=0;h<2;h++)startCard.held[h]=true;
         PM.hand=-1;PM.show=0;
     }else if(toggle)startCard.closing=true;
@@ -57,6 +138,7 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
         startCard.center=vadd(eye,qrot(startCard.face,v3(0,-.065f,-1.06f)));
         startCard.anchored=true;
     }
+    if(main_panel()&&(startCard.focus==13||startCard.focus==15)&&!(jamState==3&&is_room_host()))startCard.focus=12;
     bool stick=false,down=false;
     int choice=-1;
     for(int h=0;h<2;h++){
@@ -74,11 +156,8 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
             p.x=clampf(p.x,-.554f,.554f);p.y=clampf(p.y,-.302f,.302f);p.z=.012f;
             startCard.cursor[h]=vadd(startCard.center,qrot(startCard.face,p));
         }
-        if(fabsf(a->stickX)>.65f){
-            if(!startCard.stick&&!stick){
-                int first=roomPage&&jamMode?20:0, count=roomPage?23-first:(jamState==3&&is_room_host()?13:12);
-                startCard.focus=first+(startCard.focus-first+(a->stickX>0?1:count-1))%count;
-            }
+        if(fabsf(a->stickX)>(startCard.stick?.30f:.65f)){
+            if(!startCard.stick&&!stick)move_start_focus(a->stickX>0?1:-1);
             stick=true;
         }
         bool press=a->trigger>(startCard.held[h]?.32f:.63f)||a->btnLower;
@@ -89,13 +168,33 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
         down|=press;startCard.held[h]=press;
     }
     startCard.stick=stick;
+    if(layoutPage&&choice>=0){
+        if(choice==7){layoutPage=false;startCard.focus=16;}
+        else layoutNote=layout_action(choice);
+        choice=-1;startCard.paint=-1;
+    }else if(main_panel()&&choice==16){
+        layoutPage=true;startCard.focus=0;confirmSlot=-1;layoutNote=layout_failed?"AUTOSAVE FAILED  /  CHECK STORAGE":"";
+        startCard.paint=-1;choice=-1;
+    }
+#ifdef GAMEPAD_PANEL
+    if(controlsOpen&&choice>=0){controlAction(choice);startCard.paint=-1;choice=-1;}
+    else if(!chaosPage&&!roomPage&&choice==14){controlsOpen=true;startCard.focus=0;startCard.paint=-1;choice=-1;}
+#endif
+    if(chaosPage&&choice>=0){
+        selectChaos(choice);
+        startCard.paint=-1;choice=-1;
+    }else if(choice==12&&!roomPage){chaosPage=true;toyShelf=false;startCard.focus=1;startCard.paint=-1;choice=-1;}
     if(roomPage&&choice>=0){room_action(choice);choice=-1;}
     else if(choice==8||(jamMode>=3&&(choice==4||choice==5))){
         if(jamMode==1||jamMode==2)jam_stop();
         else {roomPage=true;roomReveal=false;roomError=0;startCard.focus=22;}
         startCard.paint=-1;choice=-1;
     }
-    if(choice==12){if(pt_toggle())startCard.closing=true;choice=-1;startCard.paint=-1;}
+    if(choice==15){
+        if(pcLive)pc_reset();else pc_switch();
+        choice=-1;startCard.paint=-1;
+    }
+    if(choice==13){if(pt_toggle()){beginEvent(0);randomDeck=false;startCard.closing=true;}choice=-1;startCard.paint=-1;}
     if(choice>=6){
         if(choice==6)jamTint=(jamTint+1)%10;
         if(choice==7)jamLook=(jamLook+1)%6;
@@ -108,7 +207,7 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
     if(choice>=4){jam_choose(choice-3);choice=-1;}
     if(choice>=0){
         startCard.focus=choice;startCard.closing=true;
-        set_fm_size(choice);
+        set_fm_size(choice);layout_auto();
         char path[384];snprintf(path,sizeof path,"%s/fm-size.txt",W.dataDir);
         FILE *f=fopen(path,"w");if(f){fputc('0'+choice,f);fclose(f);}
     }
@@ -120,15 +219,19 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
 static void draw_start(void){
     int state=jamState,mode=jamMode;
     int code=startCard.focus+8*(startCard.hover[0]+1)+80*(startCard.hover[1]+1)+800*state+6400*mode+25600*(jamTint+6*jamLook);
-    code+=1000000*roomCount+10000000*lanPending;
+    code^=pcLive?0x20000000:0;code+=1000000*roomCount+10000000*lanPending;
     bool gameButton=state==3&&is_room_host();
     bool ready=gameButton&&pt_roster()!=1;
     code+=pt.seed?300000000:ready?200000000:0;
     if(roomPage)code=1000000+startCard.focus+32*(startCard.hover[0]+1)+1024*(startCard.hover[1]+1)+32768*state+262144*mode+2097152*roomCount;
-    if(startCard.paint!=code){
+    if(chaosPage)code=-1000000+startCard.focus+16*(startCard.hover[0]+1)+300*(startCard.hover[1]+1)+6000*paintHue+42000*chaos+1600000*randomDeck+3200000*toy+16000000*state+120000000*!!lanPending+240000000*!!mode;
+    if(!startCard.tex||startCard.paint!=code){
         static uint32_t px[1120*620];
         Canvas c={px,1120,620};cv_clear(&c,rgb(0x101b20));
-        if(roomPage)room_draw_panel(&c);else{
+#ifdef GAMEPAD_PANEL
+        if(controlsOpen)controlsDraw(&c);else
+#endif
+        if(layoutPage)layout_draw(&c);else if(chaosPage)chaosPanel(&c);else if(roomPage)room_draw_panel(&c);else{
         const char *titles[]={"AVATAR COLOR","HEADWEAR","FACE","JACKET","HIT SOUND"};
         const char *values[]={jamNames[jamTint],jamLooks[jamLook],jamFaces[jamFace],jamCoats[jamCoat],jamSounds[jamSound]};
         for(int i=0;i<5;i++){
@@ -144,21 +247,32 @@ static void draw_start(void){
             int x=40+i*260,m=x+130;
             bool active=i==startCard.focus,over=i==startCard.hover[0]||i==startCard.hover[1];
             uint32_t accent=rgb(over?0xffb371:active?0x79e4ca:0xaabbbc);
-            cv_rect(&c,x+4,162,252,gameButton?270:348,rgb(over?0x4a3529:active?0x193e40:0x1e2d35));
+            cv_rect(&c,x+4,162,252,204,rgb(over?0x4a3529:active?0x193e40:0x1e2d35));
             cv_rect(&c,x+4,162,252,5,accent);
+            if(fmSize==fmSizes[i])cv_rect(&c,m-32,355,64,5,rgb(0x79e4ca));
             int w=(int)(210*fmSizes[i]),h=w*365/640;
-            int a=m-w/2,b=(gameButton?244:277)-h/2;
+            int a=m-w/2,b=(244)-h/2;
             cv_rect(&c,a,b,w,h,rgb(0x10171a));
             cv_rect(&c,a+4,b+3,w-8,h-6,rgb(0x38464b));
             cv_rect(&c,a+w/4,b+7,w/5,h/3,accent);
             for(int j=0;j<4;j++)cv_rect(&c,a+w/2+j*w/9,b+8,w/16,w/16,rgb(0x13191f));
             for(int j=0;j<16;j++)cv_rect(&c,a+6+j*(w-12)/16,b+h*2/3,(w-12)/16-1,h/4,rgb(0xe8decb));
-            cv_text(&c,names[i],m,gameButton?316:364,3,accent,1);
-            char line[32];snprintf(line,sizeof line,"%.2f M",2.2*fmSizes[i]);
-            cv_text(&c,line,m,gameButton?378:426,2,rgb(0xf2e6d8),1);
-            if(active&&!gameButton)cv_text(&c,"A / X",m,476,1,accent,1);
+            
+            char line[32];snprintf(line,sizeof line,"%s %.2f M",names[i],2.2*fmSizes[i]);
+            cv_text(&c,line,m,319,2,rgb(0xf2e6d8),1);
+            
         }
-        if(gameButton)room_button(&c,12,44,444,1032,64,pt.seed?"END PASS THE LOOP  /  FREE PLAY":ready?"PASS THE LOOP   /   DRAW CHALLENGE CARDS":"PASS THE LOOP   /   WAITING FOR AN UPDATED PLAYER");
+        if(gameButton)room_button(&c,15,44,374,683,60,pcLive?"STOP SHARING PC":"SHARE PC  /  ALL CAN CONTROL");
+        else cv_text(&c,state==3?(pcLive?"SHARED PC  /  ALL CAN TYPE":"PC PRIVATE  /  HOST CAN SHARE"):"FURNITURE AND INSTRUMENT POSITIONS",385,397,2,rgb(0x79e4ca),1);
+        room_button(&c,16,734,374,338,60,"LAYOUTS");
+#ifdef GAMEPAD_PANEL
+        room_button(&c,12,44,444,gameButton?338:683,64,"CHAOS JAM / TOYS");
+        if(gameButton)room_button(&c,13,387,444,338,64,pt.seed?"END PASS THE LOOP":ready?"PASS THE LOOP":"WAITING FOR PLAYER");
+        room_button(&c,14,734,444,338,64,"CONTROLS");
+#else
+        room_button(&c,12,44,444,gameButton?506:1032,64,"CHAOS JAM  /  TOYS");
+        if(gameButton)room_button(&c,13,560,444,516,64,pt.seed?"END PASS THE LOOP":ready?"PASS THE LOOP":"WAITING FOR PLAYER");
+#endif
         const char *labels[]={"HOST LAN JAM","JOIN LAN JAM"};
         if(mode){
             labels[0]=state==2?"ACCEPT PLAYER":state==3?"LIVE  /  LEAVE":state==4?"ERROR  /  CLOSE":state==5?"LOST  /  CLOSE":mode==1?"WAITING  /  STOP":"SEARCHING  /  STOP";

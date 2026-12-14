@@ -13,7 +13,7 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
  V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,look),v3(0,0,-1));
  h->valid=true;h->aimRot=h->gripRot=look;h->trigger=press;
  h->aimPos=h->gripPos=vadd(eye,vmul(qrot(look,v3(0,0,-1)),.15f));
- if(startCard.open)return;
+ if(startCard.open||toy)return;
  float hubDist=ray_box(o,d,hub_c(),hub_q(),v3(.64f*shelfScale,.41f*shelfScale,.03f));
  float pcDist=ray_box(o,d,pc_w(PC_SCR_C),pcRot,v3(.34f,.30f,.025f));
  V3 hit;float best=5.8f;

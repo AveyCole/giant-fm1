@@ -1,0 +1,4 @@
+#!/bin/bash
+args=()
+for arg in "$@";do case "$arg" in -Wl,-exported_symbols_list|-Wl,*/list|-nodefaultlibs|-lSystem|-arch|arm64|-mmacosx-version-min=*|-Wl,-syslibroot,*) ;; -dynamiclib) args+=("-shared");; *) args+=("$arg");; esac; done
+exec zig cc -target aarch64-macos.12.0 "${args[@]}"

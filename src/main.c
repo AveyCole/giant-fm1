@@ -113,7 +113,7 @@ static void audio_open(void) {
 	aaudio_result_t r = AAudioStreamBuilder_openStream(b, &s);
 	AAudioStreamBuilder_delete(b);
 	if (r != AAUDIO_OK) { LOG("audio: %s", AAudio_convertResultToText(r)); return; }
-	AAudioStream_setBufferSizeInFrames(s, AAudioStream_getFramesPerBurst(s) * 3);
+	AAudioStream_setBufferSizeInFrames(s, AAudioStream_getFramesPerBurst(s) * 2);
 	startGain=0;
 	atomic_store(&audioBlocks,0);atomic_store(&audioPeak,0);
 	queue_init(&mixQueue,AAudioStream_getFramesPerBurst(s));
@@ -125,7 +125,7 @@ static void audio_open(void) {
 
 static void audio_service(bool active){
 	static double check,retry;
-	static int last;
+	static int last,lastXruns;
 	struct timespec ts;clock_gettime(CLOCK_MONOTONIC,&ts);
 	double now=ts.tv_sec+ts.tv_nsec*1e-9;
 	int fault=atomic_exchange(&audioFault,0);
@@ -134,11 +134,15 @@ static void audio_service(bool active){
 		audio_close();retry=0;
 		if(!active)return;
 	}
-	if(!stream && now>=retry){audio_open();retry=now+1;check=now+2;last=0;}
+	if(!stream && now>=retry){audio_open();retry=now+1;check=now+2;last=lastXruns=0;}
 	if(stream && now>=check){
 		int blocks=atomic_load(&audioBlocks);
 		int peak=atomic_exchange(&audioPeak,0);
 		unsigned gaps=atomic_exchange(&mixQueue.gaps,0);
+        int xruns=AAudioStream_getXRunCount(stream);
+        int burst=AAudioStream_getFramesPerBurst(stream),size=AAudioStream_getBufferSizeInFrames(stream);
+        if(xruns>lastXruns && size<4*burst)AAudioStream_setBufferSizeInFrames(stream,size+burst);
+        lastXruns=xruns;
         if(peak || gaps || blocks==last) LOG("audio: %d callbacks, peak %d, xruns %d, mixer gaps %u",blocks-last,peak,AAudioStream_getXRunCount(stream),gaps);
 		if(blocks==last)audio_close();
 		last=blocks;check=now+2;

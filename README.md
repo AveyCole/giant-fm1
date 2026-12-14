@@ -1,5 +1,23 @@
 # Giant FM-1
 
+Play solo or jam with up to eight people on **Meta Quest, Windows and Apple Silicon**. Multiplayer is included in the standard build. Use the same release on every device.
+
+[Download for Quest](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
+
+## Start a jam
+
+On the same network, choose **Host LAN Jam** on one device and **Join LAN Jam** on the others. Accept each player on the host. For internet play, follow the [private room guide](Private-Jams.txt). The host runs the session.
+
+Play together in Free Play, take turns in Pass the Loop or mix Chaos Jam modes. Try avatar percussion, the musical rubber chicken, and ribbon and step painting. Move instruments together or unplug an FX cable with the laser.
+
+**Layouts** gives you three snapshots per room plus automatic solo saves. [Transfer layouts between builds](Layouts.txt) by copying your layout file while the app is closed.
+
+**Share PC** lets everyone in the room see and control the host’s in-game browser at once. Share only with trusted players and avoid sensitive pages. Guests see a reduced-resolution feed without browser audio. Stop sharing in the main menu.
+
+The Apple Silicon app is ad-hoc signed and has not been notarized by Apple. macOS may block it from opening.
+
+## Support and showcase
+
 [Support on Ko-fi](https://ko-fi.com/aveycole) | [Buy Me a Coffee](https://buymeacoffee.com/aveycole)
 
 [![Giant FM-1 on Quest](media/showcase.jpg)](media/Giant-FM1.mp4)
@@ -14,7 +32,7 @@ up again. A hub firmware is the FM-1's own firmware file (`.fwsc`), fetched when
 emulated FM-1 (fm1-emu); the built-in ones are native ports. In each environment the screen finds open floor near the
 FM-1, clear of the walls and furniture.
 
-The current rooms share a 2.20 m wide FM-1 with its playing surface at 0.90 m. A / X fades between rooms. The player keeps their position if there is space, otherwise the change returns them to the keyboard. Stick movement slides along walls. Physical movement stays one-to-one.
+The rooms default to a 2.20 m wide FM-1 with its playing surface at 0.90 m. A / X fades between rooms. The player keeps their position if there is space, otherwise the change returns them to the keyboard. Stick movement slides along walls. Physical movement stays one-to-one.
 
 The monitor mix has a stereo peak ceiling of half digital full scale, with additional attenuation for high-energy bursts. The limiter follows tape playback and does not change saved WAV files.
 
@@ -87,7 +105,7 @@ The FM-1 needs a cartridge from the Firmware Hub. Meridian and the Loom can be p
 |---|---|
 | Meridian glissando | Keep a fingertip or mallet on the front of the keys and slide sideways. Slide farther back to include raised keys. |
 | FM-1 and Meridian knobs | Place the index fingertip on a control. Grip, pull the trigger or pinch, then drag vertically or twist. The first motion selects the gesture until release. |
-| Moving equipment | Pinch or grip Meridian's front handles, the Loom's side rails, the Swarm's floor base, stem or upper rim, or the pedalboard's front handles or looper posts. Move by hand, stick or the other hand's palm walk. Teal marks a clear spot. Release to set down or release on amber to use the last clear spot. Positions are remembered per room during the session. |
+| Moving equipment | Pinch or grip Meridian's front handles, the Loom's side rails, the Swarm's floor base, stem or upper rim, or the pedalboard's front handles or looper posts. Move by hand, stick or the other hand's palm walk. Teal marks a clear spot. Release to set down or release on amber to use the last clear spot. Solo moves autosave per room. Open Layouts to save or recall an arrangement. |
 | Loom | Sweep across the twelve strings or grab a highlighted string, pull sideways or toward you, then release. Drag the four faders horizontally. The voice fader selects one of six models. |
 | Mallets | strike keys and buttons; grip a knob to turn it (or point at a far one and grip). Harder strikes play louder (velocity, where the firmware reads it; on the others the volume follows your strikes). The FM-1 is solid: a mallet stops on the keys and holds them down while it rests there |
 | Grip while a mallet rests on keys | let go of it: it lies there holding them down until you grip it again (or CLEAR in SETTINGS) |

@@ -13,3 +13,11 @@ void web_type(const char *text, int key);        // text, or a key: 1 backspace,
 void web_back(void), web_home(void), web_reload(void);
 bool web_take_keys(void);      // a text box was just tapped (asking clears it)
 bool web_loading(void);
+
+int studio_sharing(void);
+int studio_guest(void);
+unsigned studio_texture(void);
+void studio_touch(int,float,float);
+void studio_scroll(int);
+void studio_type(const char*,int);
+void studio_home(void),studio_back(void),studio_reload(void);

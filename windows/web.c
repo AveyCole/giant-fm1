@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "web.h"
+#include <stdint.h>
 enum{BW=800,BH=600,SZ=BW*BH*4};
 static volatile LONG *shared;
 static GLuint tex;
@@ -34,7 +35,7 @@ void web_frame(void){
  static bool tried;
  if(!tried){tried=true;launch();}
  if(!proc||WaitForSingleObject(proc,0)==WAIT_OBJECT_0){monitorFailed=true;return;}
- shared[4]=monitorFocus;
+ shared[4]=monitorFocus||studio_sharing();
  int n=shared[0];if(!n||serial==n)return;serial=n;
  if(!tex){glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
@@ -56,7 +57,7 @@ void web_reload(void){send_input(6,0,0);}
 void monitorClose(void){if(shared)shared[3]=1;if(map)CloseHandle(map);}
 int monitorSerial(void){return serial;}
 void panelDraw(int w,int h,float x,float y,unsigned image){
- bool hub=image!=0;if(!image)image=tex;
+ bool hub=image!=0;if(!image)image=studio_guest()?studio_texture():tex;
  if(!image)return;
  ((PFNGLUSEPROGRAMPROC)wglGetProcAddress("glUseProgram"))(0);
  glDisable(GL_CULL_FACE);glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);
@@ -70,4 +71,14 @@ void panelDraw(int w,int h,float x,float y,unsigned image){
  glDisable(GL_TEXTURE_2D);if(hub)glDisable(GL_FRAMEBUFFER_SRGB);
  if(x>=0){glPointSize(13);glColor3f(.1,.16,.18);glBegin(GL_POINTS);glVertex2f(2*x-1,1-2*y);glEnd();glPointSize(8);glColor3f(.3,1,.8);glBegin(GL_POINTS);glVertex2f(2*x-1,1-2*y);glEnd();}
  glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glViewport(0,0,w,h);
+}
+
+int browser_pixels(uint32_t *dst){
+ if(!shared||!serial)return 0;
+ const unsigned char *src=(const unsigned char*)shared+4096+(serial%2)*SZ;
+ for(int y=0;y<240;y++)for(int x=0;x<320;x++){
+  const unsigned char *v=src+4*((y*5/2+1)*800+x*5/2+1);
+  *dst++=v[2]|(v[1]<<8)|(v[0]<<16);
+ }
+ return 1;
 }

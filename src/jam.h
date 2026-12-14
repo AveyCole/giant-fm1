@@ -91,7 +91,8 @@ static uint32_t jam_now(void){
  struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
  return (uint32_t)(t.tv_sec*1000ULL+t.tv_nsec/1000000);
 }
-enum { J_HELLO=0x314d4647,J_OK,J_AUDIO,J_BYE,J_POSE,J_ROSTER,J_SCENE };
+enum { J_HELLO=0x314d4647,J_OK,J_AUDIO,J_BYE,J_POSE,J_ROSTER,J_SCENE,J_PC };
+#include "pc_wire.inc"
 #include "scene_wire.inc"
 #include "online.inc"
 #include "lan_host.inc"
@@ -124,6 +125,8 @@ static void *jam_worker(void *arg){
  
   if(linked&&now-last>3000){jamState=5;break;}
   if(linked){
+   PcEvent ev;
+   for(int k=0;k<8&&pc_pop(&ev);k++)pc_lan_send(fd,&peer,id,&ev,sizeof ev);
    while(jam_get(&jamTx,&p)){
     p.tag=J_AUDIO;p.id=id;p.seq=++seq;
     sendto(fd,(char*)&p,sizeof p,0,(struct sockaddr*)&peer,sizeof peer);
@@ -155,6 +158,7 @@ static void *jam_worker(void *arg){
 
   if(!linked)continue;
   if(p.tag==J_OK&&!host){last=now;continue;}
+  if(p.tag==J_PC&&size==12+sizeof(PcSlice)){pc_receive(p.pcm,now);continue;}
   if(size==sizeof(SceneWire)&&p.tag==J_SCENE){
    scene_receive(0,p.pcm,p.seq,now);continue;
   }
@@ -205,7 +209,7 @@ static int jamStarted;
 static void jam_stop(void){
  jamMode=0;
  if(jamStarted)pthread_join(jamThread,NULL);
- jamState=jamStarted=jamAccept=roomCount=0;
+ pc_reset();jamState=jamStarted=jamAccept=roomCount=0;
  crypto_wipe(roomPass,sizeof roomPass);
 }
 static void jam_choose(int mode){
@@ -215,7 +219,7 @@ static void jam_choose(int mode){
   return;
  }
  pthread_mutex_lock(&poseLock);poseTime=0;poseOut.style=0;memset(roomTimes,0,sizeof roomTimes);memset(sceneTime,0,sizeof sceneTime);memset(&sceneTx,0,sizeof sceneTx);pthread_mutex_unlock(&poseLock);
- jamTx.r=jamTx.w;jamMode=mode;jamState=1;
+ pc_reset();jamTx.r=jamTx.w;jamMode=mode;jamState=1;
  jamStarted=!pthread_create(&jamThread,NULL,mode>=3?room_worker:jam_worker,(void*)(intptr_t)mode);
  if(!jamStarted)jamState=4;
 }

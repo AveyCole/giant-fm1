@@ -1,0 +1,36 @@
+GIANT FM-1   /   ROOM LAYOUTS
+
+Open the main menu and choose LAYOUTS. Each environment has its own
+working arrangement and three saved slots. The working copy updates
+after solo moves. SAVE stores a separate snapshot. Saving to a used slot
+asks for a second press. LOAD also makes that arrangement your startup
+choice. DEFAULT POSITIONS resets placement without deleting saved slots.
+
+Layouts include Meridian, Loom, Swarm, Pulse, the chopping table,
+pedalboard, pedal order, FM-1 size, PC desk and firmware shelf placement.
+The desk and shelf follow the room placement system. Built-in scenery
+does not become movable. Layout files contain no samples or browser data.
+
+In a jam, only the host can load or reset the room. Use SAVE explicitly
+to keep a jam arrangement. The six movable stands sync between players.
+Pedal order, scale and fixed furniture are local preferences.
+
+MOVE TO ANOTHER DEVICE
+Close Giant FM-1 first. Copy layouts-v1.fm1 from the source folder to
+the corresponding folder on the destination. Back up an existing file
+first. The file replaces all layout slots together. Start the game again.
+There is no cloud sync. An update in place uses your existing file.
+
+Windows    %LOCALAPPDATA%\GiantFM1\
+Mac        ~/Library/Application Support/AveyCole/GiantFM1/
+Quest      /sdcard/Android/data/com.aveycole.giantfm1/files/
+
+If the Quest folder is hidden in a USB file browser, with USB debugging
+authorized use these commands from the folder containing adb.
+
+Export from Quest
+adb pull /sdcard/Android/data/com.aveycole.giantfm1/files/layouts-v1.fm1 .
+
+Import to Quest
+adb push layouts-v1.fm1 /sdcard/Android/data/com.aveycole.giantfm1/files/
+

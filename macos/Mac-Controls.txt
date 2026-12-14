@@ -1,0 +1,50 @@
+Giant FM-1   /   Apple Silicon preview
+macOS 12 or later on an M-series Mac
+
+Expand the ZIP using Archive Utility and drag Giant FM-1 to Applications.
+This cross-compiled preview is ad hoc signed. It has no Apple Developer ID
+or notarization. macOS may block launch. No macOS runtime test was available.
+
+Play
+WASD or left stick walks. Right drag, arrow keys or right stick looks.
+Click an instrument, or use Space / A / right trigger at the reticle.
+Hold F or B to grip. Turn knobs with Q and E or the controller bumpers.
+T throws. C or X changes room. 0 or Y returns to the FM-1.
+Use 1 through 6 for instrument positions and [ or ] to change presets.
+Command-Return or Option-Return toggles fullscreen. Esc closes a panel or quits.
+
+H opens the firmware catalog. Click to select and scroll for pages.
+L opens Pulse parameter locks. Click the lane, step and parameter, or use
+arrows to navigate. Tab cycles tracks. Minus and equals adjust the value.
+Space toggles a step, Delete removes a lock, Return runs or stops Pulse.
+Click the studio computer or press Tab or Create to browse with WebKit inside the game window.
+Use the address bar for a website. Choose Return to room to keep your page on the studio computer.
+
+M or controller Start opens the main menu. Use the pointer or left/right
+and A to select. In Chaos Jam, cycle the side cards and press the middle
+mode to toggle it. Enable several modes to mix, or choose Shuffle.
+Brush Color and Instrument apply to both Ribbon Brush and Step Spray.
+Use Preview to audition. Pick either in Toys. Raise the brush about 25 cm
+to move one scale step. New strokes remember their own color and sound.
+Choose Hands to put the brush away. Loop Grenade uses the previous four
+seconds of local audio. It releases your hand when thrown.
+
+Host LAN or Join LAN starts a local jam. Allow local network access if
+prompted. Host accepts each joining player. Everyone should use the same
+build generation. Private online rooms are in the main menu.
+Save data and desktop.log are in ~/Library/Application Support/AveyCole/GiantFM1/
+For credits see Show Package Contents > Contents > Resources > Notices.
+
+DualSense and Xbox controllers
+Connect via USB or pair with the operating system over Bluetooth. Open M or Options / Menu, then Controls.
+Select an action, release the selection button, then press the button or trigger to assign.
+If it already has an action, the two swap. Changes save automatically on this computer.
+Swap Sticks exchanges movement and look. Invert Y reverses vertical look. Defaults restores the layout.
+Menu navigation stays on its physical controls. Use left/right and Cross or A, or use the mouse. Esc cancels capture.
+
+Default DualSense controls
+Left stick moves. Right stick looks. L3 or R3 changes height.
+Cross taps. R2 plays. Circle grips. Turn with L1 or R1 while gripping.
+R1 with R2 throws. Square changes room. Triangle returns to the FM-1.
+Create opens the studio browser. D-pad left opens the Hub. L2 and D-pad up opens Pulse locks.
+

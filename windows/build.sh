@@ -46,7 +46,15 @@ $C $F -Wa,-Isrc -c src/{gfx,canvas,venues,fx,tape,agent_looper,json}.c web.c 2>e
 cp "$S/world.c" src/world.c;sed -i 's/\.section .rodata/.section .rdata/g;s/\.previous/.text/g;s/glClear(GL_DEPTH_BUFFER_BIT)/desktop_depth()/;s/^\s*draw_hands();/\/\/ Desktop reticle replaces tracked hands./' src/world.c
 echo '#include "reach.inc"' >>src/world.c
 $C $F -Wa,-Isrc -c src/world.c src/monocypher/monocypher.c 2>world.log || { head -18 world.log; exit 1; }
-$C $F -c desktop.c -o desktop.o 2>derr || { head -18 derr;exit 1; }
-$P -s -static -mwindows -Wl,--gc-sections -o "$W/GiantFM1.exe" *.o -lbcrypt -lws2_32 -lwinhttp -lopengl32 -lgdi32 -lwinmm -lxinput9_1_0 -lpthread 2>link.log || { head -12 link.log; exit 1; }
-cp GiantFM1.exe "$D/"
+# Pin both SDL headers and the x64 runtime used for PlayStation and Xbox input.
+curl -fsSL https://www.libsdl.org/release/SDL2-2.32.10.tar.gz -o sdl-source.tar.gz
+curl -fsSL https://www.libsdl.org/release/SDL2-2.32.10-win32-x64.zip -o sdl-win.zip
+echo "5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165  sdl-source.tar.gz" | sha256sum -c -
+echo "6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb  sdl-win.zip" | sha256sum -c -
+tar xf sdl-source.tar.gz
+python3 -m zipfile -e sdl-win.zip runtime
+$C $F -ISDL2-2.32.10/include -c desktop.c -o desktop.o 2>derr || { head -18 derr;exit 1; }
+$P -s -static -mwindows -Wl,--gc-sections -o "$W/GiantFM1.exe" *.o runtime/SDL2.dll -lbcrypt -lws2_32 -lwinhttp -lopengl32 -lgdi32 -lwinmm -lxinput9_1_0 -lpthread 2>link.log || { head -12 link.log; exit 1; }
+cp GiantFM1.exe runtime/SDL2.dll "$D/"
+cp SDL2-2.32.10/LICENSE.txt "$D/SDL-LICENSE.txt"
 

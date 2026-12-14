@@ -72,6 +72,7 @@ static void scene_before(float dt){
    if(!partnerCloud.active||g.value[5]>partnerCloud.value[5])partnerCloud=g;
   }
  }
+ chaosNet(&shared,incoming,times,host);
  controls_receive(incoming,times,host);
  if(!host&&times[0]){
   memcpy(shared.bed,incoming[0].bed,sizeof shared.bed);
@@ -150,9 +151,9 @@ static void scene_before(float dt){
  }
 }
 static V3 drum_center(Performer *a,int n){
- return n==0?a->at[0]:n==1?vadd(a->at[0],v3(0,-.33f,0)):a->at[n-1];
+ return n==0?a->at[0]:n==1?vadd(a->at[0],v3(0,-.33f*miniScale,0)):a->at[n-1];
 }
-static float drum_radius(int n){return n==0?.16f:n==1?.235f:.086f;}
+static float drum_radius(int n){return miniScale*(n==0?.16f:n==1?.235f:.086f);}
 static void drum_hit(int s,int zone,float speed,int hand,Haptic *out){
  if(hitWait[s][zone]>0)return;
  unsigned profile=(performers[s].style>>26)&3;
@@ -316,7 +317,7 @@ static void scene_finish(float dt,Haptic *out){
    V3 at=prop_pos(*p),v=prop_vel(*p);
    float step=fminf(dt,.05f);stickAge[me]+=step;
    for(int sub=0;sub<4;sub++){
-    v.y-=9.81f*step/4;
+    v.y-=(lowGravity?.5f:9.81f)*step/4;if(lowGravity&&at.y>2.1f&&v.y>0)v.y*=-.72f;
     V3 next=vadd(at,vmul(v,step/4));
     if(next.y<.045f){next.y=.045f;v.y=fabsf(v.y)*.45f;v.x*=.84f;v.z*=.84f;}
     if(room_box_hits(next,qident(),v3(.028f,.028f,.028f),1)){next=at;v=vmul(v,-.48f);}
@@ -332,7 +333,7 @@ static void scene_finish(float dt,Haptic *out){
   }
   if(is_room_host()&&(!p->held||p->held==3)){p->owner=SJ_FREE;p->held=0;p->revision++;}
  }
- pt_send(&shared,me);
+ chaosSend(&shared);pt_send(&shared,me);
  pthread_mutex_lock(&poseLock);sceneTx=shared;pthread_mutex_unlock(&poseLock);
 }
 static void scene_draw(void){

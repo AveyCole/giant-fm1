@@ -4,13 +4,16 @@
 #ifdef _WIN32
 #include <bcrypt.h>
 static int room_random(void *p,int n){return BCryptGenRandom(NULL,p,n,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0;}
+#elif defined(__APPLE__)
+#include <stdlib.h>
+static int room_random(void *p,int n){arc4random_buf(p,n);return 1;}
 #else
 #include <sys/random.h>
 static int room_random(void *p,int n){return getrandom(p,n,0)==n;}
 #endif
 #include <stdio.h>
 #define ROOM_PORT 39742
-enum { ROOM_HELLO=1,ROOM_OFFER,ROOM_CONFIRM,ROOM_READY,ROOM_SOUND,ROOM_MOVE,ROOM_EXIT,ROOM_SCENE };
+enum { ROOM_HELLO=1,ROOM_OFFER,ROOM_CONFIRM,ROOM_READY,ROOM_SOUND,ROOM_MOVE,ROOM_EXIT,ROOM_SCENE,ROOM_PC };
 static char roomIP[16],roomPass[33];
 static const char roomHex[]="0123456789ABCDEF";
 static atomic_int roomCount,roomSeat;
@@ -116,6 +119,14 @@ static void *room_worker(void *arg){
     if(host)room_mix(fd,links,key,&audio,roomCount);
     else room_send(fd,server,key,ROOM_SOUND,audio.pcm,1024);
    }
+   if(host){
+    PcSlice slice;
+    if(pcLive&&roomCount>1)for(int b=0;b<(roomCount<=2?4:roomCount<=4?3:2)&&pc_slice(&slice,now,b);b++)for(int i=1;i<8;i++)
+     if(links[i].active)room_send(fd,links+i,key,ROOM_PC,&slice,sizeof slice);
+   }else{
+    PcEvent ev;
+    for(int k=0;k<8&&pc_pop(&ev);k++)room_send(fd,server,key,ROOM_PC,&ev,sizeof ev);
+   }
    if(now-poseSent>=32){
     poseSent=now;
     SceneFrame scene=scene_copy();
@@ -182,6 +193,11 @@ static void *room_worker(void *arg){
   if(kind==ROOM_EXIT){
    if(!host){jamState=5;break;}
    memset(l,0,sizeof *l);continue;
+  }
+  if(kind==ROOM_PC){
+   if(host&&n==sizeof(PcEvent))pc_net_input(seat,data);
+   if(!host&&n==sizeof(PcSlice))pc_receive(data,now);
+   continue;
   }
   if(kind==ROOM_SCENE&&n==sizeof(SceneFrame))scene_receive(seat,data,(uint32_t)seq,now);
   if(kind==ROOM_SOUND&&n==1024){

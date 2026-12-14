@@ -5,6 +5,8 @@
 #include <GL/gl.h>
 #include <stdio.h>
 #include "world.h"
+#define SDL_MAIN_HANDLED
+#include "desktop_pad.h"
 #include "gfx.h"
 #include "room.h"
 extern int loadGL(void);
@@ -31,16 +33,34 @@ static volatile LONG running=1;
 static volatile LONG peak;
 static DWORD WINAPI sound(void *p){
  HWAVEOUT out;WAVEFORMATEX fmt={WAVE_FORMAT_PCM,2,32000,128000,4,16,0};
- if(waveOutOpen(&out,WAVE_MAPPER,&fmt,0,0,CALLBACK_NULL)){fprintf(stderr,"no audio device\n");return 1;}
- timeBeginPeriod(1);
- enum { buffers=4 }; WAVEHDR h[buffers]={0};short pcm[buffers][512];
- for(int i=0;i<buffers;i++){h[i].lpData=(char*)pcm[i];h[i].dwBufferLength=1024;waveOutPrepareHeader(out,h+i,sizeof *h);}
- for(int i=0;running;i=(i+1)%buffers){
- while(running&&(h[i].dwFlags&WHDR_INQUEUE))Sleep(1);
- world_audio(pcm[i],256);for(int k=0;k<512;k++)if(abs(pcm[i][k])>peak)peak=abs(pcm[i][k]);
- waveOutWrite(out,h+i,sizeof *h);
+ HANDLE ready=CreateEvent(NULL,FALSE,FALSE,NULL);
+ if(!ready)return 1;
+ if(waveOutOpen(&out,WAVE_MAPPER,&fmt,(DWORD_PTR)ready,0,CALLBACK_EVENT)){CloseHandle(ready);fprintf(stderr,"no audio device\n");return 1;}
+ SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
+ enum { frames=128, initial=6, buffers=10 };
+ WAVEHDR h[buffers]={0};short pcm[buffers][2*frames];
+ int prepared=0,depth=initial,gaps=0;
+ for(;prepared<buffers;prepared++){
+  h[prepared].lpData=(char*)pcm[prepared];h[prepared].dwBufferLength=sizeof pcm[0];
+  if(waveOutPrepareHeader(out,h+prepared,sizeof *h))goto finish;
  }
- waveOutReset(out);for(int i=0;i<buffers;i++)waveOutUnprepareHeader(out,h+i,sizeof *h);waveOutClose(out);timeEndPeriod(1);return 0;
+ // Prime before playback. Grow only if the driver reports every buffer returned.
+ waveOutPause(out);
+ unsigned sent=0,done=0;
+ while(running){
+  while(done!=sent && (h[done%buffers].dwFlags&WHDR_DONE))done++;
+  if(done==sent && sent){gaps++;if(depth<buffers)depth++;}
+  if(sent-done>=(unsigned)depth){WaitForSingleObject(ready,20);continue;}
+  int i=sent%buffers;
+  world_audio(pcm[i],frames);
+  for(int k=0;k<2*frames;k++)if(abs(pcm[i][k])>peak)peak=abs(pcm[i][k]);
+  if(waveOutWrite(out,h+i,sizeof *h))break;
+  if(++sent==initial)waveOutRestart(out);
+ }
+finish:
+ fprintf(stderr,"audio queue %d ms, empty events %d\n",depth*4,gaps);
+ waveOutReset(out);for(int i=0;i<prepared;i++)waveOutUnprepareHeader(out,h+i,sizeof *h);
+ waveOutClose(out);CloseHandle(ready);return 0;
 }
 static void fullscreen(HWND w){
  static WINDOWPLACEMENT saved={sizeof saved};
@@ -64,8 +84,8 @@ static LRESULT CALLBACK proc(HWND w,UINT m,WPARAM a,LPARAM b){
  if(m==WM_SYSCHAR&&a==VK_RETURN)return 0;
  if(catalog&&m==WM_MOUSEWHEEL){pages+=GET_WHEEL_DELTA_WPARAM(a)>0?-1:1;return 0;}
  if(lockOpen&&m==WM_MOUSEWHEEL){wheelLocks+=GET_WHEEL_DELTA_WPARAM(a)/120;return 0;}
- if(monitorFocus&&m==WM_CHAR){monitorChar((int)a);return 0;}
- if(monitorFocus&&m==WM_MOUSEWHEEL){web_scroll(-GET_WHEEL_DELTA_WPARAM(a));return 0;}
+ if(monitorFocus&&m==WM_CHAR){if(studio_guest()){char t[2]={(char)a,0};if(a>=32&&a<=126)studio_type(t,0);else if(a==8||a==13)studio_type(NULL,a==8?1:2);}else monitorChar((int)a);return 0;}
+ if(monitorFocus&&m==WM_MOUSEWHEEL){studio_scroll(-GET_WHEEL_DELTA_WPARAM(a));return 0;}
  if(m==WM_CLOSE){running=0;return 0;}return DefWindowProc(w,m,a,b);
 }
 static float axis(int v){float x=v/32768.f;return fabsf(x)<.17f?0:copysignf(powf((fabsf(x)-.17f)/.83f,1.5f),x);}
@@ -107,13 +127,26 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   SendMessage(win,WM_SYSKEYDOWN,VK_RETURN,1L<<29);GetWindowRect(win,&after);
   fprintf(stderr,"fullscreen=%d restore=%d\n",full,EqualRect(&before,&after));
  }
+ SDL_SetMainReady();
+ SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
+ SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
  DWORD last=GetTickCount();float yaw=0,pitch=-.7f,eyeY=1.38f,roll=0;bool high=false;int old=0;
  for(int frame=0;running;frame++){
   MSG msg;while(PeekMessage(&msg,NULL,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessage(&msg);}
   bool active=GetForegroundWindow()==win&&!test;
   DWORD now=GetTickCount();float dt=test?.025f:clampf((now-last)*.001f,.001f,.05f);last=now;
-  XINPUT_STATE state={0};if(active)for(int i=0;i<4;i++)if(!XInputGetState(i,&state))break;
-  XINPUT_GAMEPAD g=state.Gamepad;
+  SDL_PumpEvents();SDL_FlushEvents(SDL_FIRSTEVENT,SDL_LASTEVENT);
+  DesktopState pad=gamePadState(active);
+  int kind=sourceKind;
+  if(active&&!kind)for(int i=0;i<4;i++){
+    XINPUT_STATE state={0};if(XInputGetState(i,&state))continue;
+    XINPUT_GAMEPAD x=state.Gamepad;kind=1;pad.bits=x.wButtons;
+    pad.a[0]=x.sThumbLX;pad.a[1]=-x.sThumbLY;pad.a[2]=x.sThumbRX;pad.a[3]=-x.sThumbRY;
+    pad.a[4]=x.bLeftTrigger*128;pad.a[5]=x.bRightTrigger*128;break;
+  }
+  mapDesktopPad(kind,&pad.bits,pad.a);
+  XINPUT_GAMEPAD g={.wButtons=pad.bits,.sThumbLX=pad.a[0],.sThumbLY=clampf(-pad.a[1],-32767,32767),
+    .sThumbRX=pad.a[2],.sThumbRY=clampf(-pad.a[3],-32767,32767),.bLeftTrigger=pad.a[4]/128,.bRightTrigger=pad.a[5]/128};
   int b=g.wButtons|(KEY('M')?16:0)|(KEY('R')?16384:0)|(KEY('H')?32768:0)|(KEY(VK_RETURN)&&!KEY(VK_MENU)?4096:0)|(KEY('Q')?256:0)|(KEY('E')?512:0)|(KEY('C')?64:0);
   bool editing=edit_locks(win,g,active,dt,demo,frame);
   if(editing){active=false;b=0;memset(&g,0,sizeof g);}
@@ -141,7 +174,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     b=0;active=false;memset(&g,0,sizeof g);
   }
   if((tab&&!tabWas&&!sizing())||(test&&!verify&&(frame==200||frame==318))){
-    if(mouseDown)web_touch(1,mx,my);mouseDown=false;
+    if(mouseDown)studio_touch(1,mx,my);mouseDown=false;
     monitorFocus=!monitorFocus;
     SetWindowTextA(win,monitorFocus?"Studio browser   |   Tab / View to exit    F5 home    F6 back    F7 refresh    Mouse or stick to aim":"Giant FM-1    |    Tab / View browser    Menu size    X room    Y home");
   }
@@ -152,14 +185,14 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
    RECT rc;GetClientRect(win,&rc);int z=min(rc.right/4,rc.bottom/3);
    if(!test&&z>0&&(oldMouse.x!=p.x||oldMouse.y!=p.y)){mx=.5f+(p.x-rc.right*.5f)/(4*z);my=.5f+(p.y-rc.bottom*.5f)/(3*z);}oldMouse=p;
    mx=clampf(mx+axis(g.sThumbLX)*dt*.72f,0,1);my=clampf(my-axis(g.sThumbLY)*dt*.96f,0,1);
-   if(fabsf(axis(g.sThumbRY))>.05f)web_scroll((int)(-axis(g.sThumbRY)*dt*1150));
+   if(fabsf(axis(g.sThumbRY))>.05f)studio_scroll((int)(-axis(g.sThumbRY)*dt*1150));
    bool click=KEY(VK_LBUTTON)||(b&4096)||g.bRightTrigger>60;
-   if(test){mx=.33f;my=.419f;click=frame==240;if(frame==247)web_type("FM1 monitor test",0);}
-   if(click!=mouseDown)web_touch(click?0:1,mx,my);
-   else if(click)web_touch(2,mx,my);
+   if(test){mx=.33f;my=.419f;click=frame==240;if(frame==247)studio_type("FM1 monitor test",0);}
+   if(click!=mouseDown)studio_touch(click?0:1,mx,my);
+   else if(click)studio_touch(2,mx,my);
    mouseDown=click;
    static int cmdOld;int cmd=KEY(VK_F5)?1:KEY(VK_F6)||(b&8192)?2:KEY(VK_F7)?3:0;
-   if(cmd!=cmdOld){if(cmd==1)web_home();if(cmd==2)web_back();if(cmd==3)web_reload();}cmdOld=cmd;
+   if(cmd!=cmdOld){if(cmd==1)studio_home();if(cmd==2)studio_back();if(cmd==3)studio_reload();}cmdOld=cmd;
    active=false;b=0;memset(&g,0,sizeof g);
    if(monitorFailed)SetWindowTextA(win,"Browser unavailable - check FM1Monitor.exe and WebView2 Runtime. Tab to leave.");
   }
@@ -210,7 +243,8 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     POINT point={0};RECT bounds={0};
     GetClientRect(win,&bounds);GetCursorPos(&point);ScreenToClient(win,&point);
     static POINT lastPoint;static bool pointer;
-    float move=axis(g.sThumbLX)+!!(b&8)-!!(b&4)+KEY(VK_RIGHT)-KEY(VK_LEFT);
+    int step=(!!(b&10)||KEY(VK_RIGHT)||KEY(VK_DOWN))-(!!(b&5)||KEY(VK_LEFT)||KEY(VK_UP));
+    float move=step?step:axis(g.sThumbLX);
     if(mouse||point.x!=lastPoint.x||point.y!=lastPoint.y)pointer=true;
     if(fabsf(move)>.65f||(b&4096))pointer=false;
     lastPoint=point;
@@ -255,5 +289,5 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
    char file[40];sprintf(file,"shot%d.ppm",frame);FILE*f=fopen(file,"wb");fprintf(f,"P6\n%d %d\n255\n",w,h);char*buf=malloc(w*h*3);glPixelStorei(GL_PACK_ALIGNMENT,1);glReadPixels(0,0,w,h,GL_RGB,GL_UNSIGNED_BYTE,buf);for(int j=h-1;j>=0;j--)fwrite(buf+j*w*3,3,w,f);free(buf);fclose(f);fprintf(stderr,"frame %d peak %ld menu %d GL %d\n",frame,peak,sizing(),glGetError());}
   SwapBuffers(dc);if(test&&frame==(demo?64:verify?915:367))break;if(!test)Sleep(active?1:30);else if(verify)Sleep(13);else if(frame>=200&&frame<318)Sleep(20);
  }
- fprintf(stderr,"monitor frames %d\n",monitorSerial());monitorClose();running=0;WaitForSingleObject(thread,INFINITE);world_pause();fprintf(stderr,"done peak %ld\n",peak);return 0;
+ fprintf(stderr,"monitor frames %d\n",monitorSerial());releasePad();SDL_Quit();monitorClose();running=0;WaitForSingleObject(thread,INFINITE);world_pause();fprintf(stderr,"done peak %ld\n",peak);return 0;
 }

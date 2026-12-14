@@ -421,3 +421,42 @@ void gfx_mesh_sub(int mesh, int first, const GfxVtx *v, int n) {
 	glBufferSubData(GL_ARRAY_BUFFER, first * (GLsizeiptr)sizeof(GfxVtx), n * (GLsizeiptr)sizeof(GfxVtx), v);
 	glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
+
+#ifdef __ANDROID__
+// Read only the external WebView texture, never the eye buffer.
+int browser_pixels(uint32_t *dst){
+ extern unsigned web_tex(void);
+ static GLuint fb,tex;
+ if(!extProg||!web_tex())return 0;
+ GLint draw,read,v[4],vao,program,unit;
+ glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
+ glGetIntegerv(GL_VIEWPORT,v);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vao);
+ glGetIntegerv(GL_CURRENT_PROGRAM,&program);glGetIntegerv(GL_ACTIVE_TEXTURE,&unit);
+ glActiveTexture(GL_TEXTURE0);
+ GLint old;glGetIntegerv(GL_TEXTURE_BINDING_2D,&old);
+ if(!fb){
+  glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);
+  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);
+  glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,320,240);
+  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,tex,0);
+ }
+ glBindFramebuffer(GL_FRAMEBUFFER,fb);
+ int ok=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+ if(ok){
+  GLboolean sc=glIsEnabled(GL_SCISSOR_TEST),cu=glIsEnabled(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);glDisable(GL_CULL_FACE);
+  glViewport(0,0,320,240);
+  M4 save=PV;int enc=encodeOut;float gain=sceneGain;
+  PV=mtrs(v3(0,0,0),qident(),v3(1,1,1));encodeOut=1;sceneGain=1;
+  gfx_draw_ext(MESH_QUAD,mtrs(v3(0,0,0),qident(),v3(2,-2,1)),web_tex(),NULL,col(1,1,1,1),0);
+  glReadPixels(0,0,320,240,GL_RGBA,GL_UNSIGNED_BYTE,dst);
+  PV=save;encodeOut=enc;sceneGain=gain;
+  if(sc)glEnable(GL_SCISSOR_TEST);
+  if(!cu)glDisable(GL_CULL_FACE);else glEnable(GL_CULL_FACE);
+ }
+ glBindTexture(GL_TEXTURE_2D,old);glActiveTexture(unit);
+ glBindFramebuffer(GL_DRAW_FRAMEBUFFER,draw);glBindFramebuffer(GL_READ_FRAMEBUFFER,read);
+ glViewport(v[0],v[1],v[2],v[3]);glBindVertexArray(vao);glUseProgram(program);
+ return ok;
+}
+#endif

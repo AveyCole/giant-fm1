@@ -3,9 +3,10 @@
 enum { SJ_STANDS=6, SJ_BALL=6, SJ_STICK=12, SJ_TOTAL=20, SJ_FREE=8 };
 typedef struct {float x,y,z,yaw,vx,vy,vz; uint8_t owner,held,kind,revision;} SharedProp;
 typedef struct {uint8_t value[6],active,freeze;} CloudGesture;
+typedef struct {int16_t x,y,z;int8_t ox,oz;uint8_t oy,kind,seq,erase;} ToyWire;
 typedef struct {CloudGesture cloud;uint32_t venue,keys[8],buttons[8],sticks[8];uint32_t bed[8],loom[8],pulse[8];
  uint16_t controls[11],changes;uint32_t version[11];
- SharedProp prop[SJ_TOTAL];} SceneFrame;
+ SharedProp prop[SJ_TOTAL];ToyWire toy[8];uint8_t event,remaining,serial,count;} SceneFrame;
 typedef struct {uint32_t tag,id,seq;SceneFrame frame;} SceneWire;
 _Static_assert(sizeof(SceneFrame)<=1024,"room packet");
 static SceneFrame sceneTx,sceneRx[8];
