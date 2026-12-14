@@ -32,6 +32,41 @@ API void note(int i,int on){if(i>=0&&i<27)midi_push(1,on?144:128,i+53,on?99:0);}
 API void webmidi(int s,int n,int v){midi_push(0,s,n,v);}
 API void releaseNotes(void){midi_clear();}
 API void saveKit(void){pw_save_exit();beat_file(true);mix_file(true);layout_auto();}
+static float localPose[22],incoming[22];
+static Performer guests[4];
+API float *jamWeb(int slot){
+ if(slot<0)return localPose;
+ if(slot>=4)return incoming;
+ Performer *a=guests+slot;
+ a->seen=incoming[0]>=0;
+ if(a->seen){
+ a->style=(unsigned)incoming[0]&0xfffff;
+ for(int i=0;i<3;i++){
+ float *p=incoming+1+i*7;
+ a->at[i]=v3(p[0],p[1],p[2]);a->rot[i]=qnorm(((Q4){p[3],p[4],p[5],p[6]}));
+ }}
+ return incoming;
+}
+static void roomActors(V3 eye,Q4 look){
+ localPose[0]=256|jamTint|(jamLook<<4)|(jamFace<<12)|(jamCoat<<16);
+ for(int i=0;i<3;i++){
+ V3 v=eye;Q4 q=look;
+ if(i){
+ HandIn *h=W.hands+i-1;
+ if(h->valid&&h->gripPos.y>0){v=h->gripPos;q=h->gripRot;}
+ else v=vadd(eye,qrot(look,v3(i==1?-.23f:.23f,-.38f,-.34f)));
+ }
+ float *p=localPose+1+i*7;
+ p[0]=v.x;p[1]=v.y;p[2]=v.z;p[3]=q.x;p[4]=q.y;p[5]=q.z;p[6]=q.w;
+ }
+ for(int j=0;j<4;j++)if(guests[j].seen){
+ Performer a=guests[j];
+ float gap=vlen(vsub(eye,a.at[0]));
+ V3 shift=qrot(qaxis(v3(0,1,0),yaw_of(look)),vmul(v3((j%2?1:-1)*(.54f+.32f*(j/2)),0,-.44f),fmaxf(0,1-gap/.75f)));
+ for(int i=0;i<3;i++)a.at[i]=vadd(a.at[i],shift);
+ draw_actor(&a,8);
+ }
+}
 API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float my,float u,float v,int bits,float spin){
  dt=clampf(dt,.001f,.05f);az-=dx;el=clampf(el-dy,-1.49f,1.45f);
  V3 eye=v3(0,webHeight,0);Q4 look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),el));
@@ -53,7 +88,7 @@ API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float m
  world_height(dt,eye.y,false);world_update(dt,h,eye,look,hp);
  V3 p;Q4 q;world_rig(&p,&q);eye=vadd(p,qrot(q,eye));look=qmul(q,look);
  glViewport(0,0,width,height);glClearColor(.03,.03,.04,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
- gfx_begin_eye(mfrustum(-x,x,-y,y,.035f,100),mview(eye,look),eye);world_render();
+ gfx_begin_eye(mfrustum(-x,x,-y,y,.035f,100),mview(eye,look),eye);world_render();roomActors(eye,look);
  return !!W.fw;
 }
 
@@ -66,4 +101,69 @@ API int wavAdd(void){
  int slot=mi_commit_hit();
  if(slot>=0){pwFile=slot;pwDirty=true;pw_note("WAV ADDED / FILES");}
  return slot;
+}
+
+
+API int pwWeb(int k,int value){
+ if(k==0)return pwSel;
+ if(k==1)return pwFiles?pwFile:-1;
+ if(k==2)return pwEdit;
+ if(k==3)return pwPads[pwSel].n;
+ if(k==4)return pwPads[pwSel].choke;
+ if(k==5)return pwPads[pwSel].loop;
+ if(k==6)return pwMode;
+ if(k==7)return pwStep;
+ if(k==8)return pwShift;
+ if(k==9)return pwBank;
+ if(k==10)return pwRun;
+ if(k==11)return pwLoading;
+ if(k==12)return mi_sample_count();
+ if(k==13)return pwBpm;
+ if(k==14)return pwBounceState;
+ if(k==15)return pwSelect;
+ if(k==16)return pwRecord;
+ if(k==17)return pwCapture;
+ if(k==18)return pwSeq;
+ if(k==19)return pwBar;
+ if(k==20)return pwPage;
+ if(k==21)return pwRepeat;
+ if(k==22)return pwVolume;
+ if(k==23)return pwFiles;
+ if(k==24)return pwSongN;
+ if(k==25)return pwSongPos;
+ if(k==26)return pwPlayingSeq;
+ if(k==27)return pwSolo;
+ if(k==28)return pwFx;
+ if(k==29)return pwEdit>=0?EDIT_COUNT:0;
+ if(k==30&&value>=0&&value<16)return pwMode==2?pwBeat[pwSel][pw_slot(value)]!=0:pwPads[pwBank*16+value].n>0;
+ if(k==31&&value>=0&&value<16)return pwFlash[pwBank*16+value]>0;
+ if(k==32&&value>=0&&value<16)pw_hit(value,110);
+ if(k==33&&value>=0&&value<64)pwGateOff[value]=1;
+ if(k==34&&value>=0&&(value<=22||value==29))pw_key(value);
+ if(k==35&&value>=0&&value<EDIT_COUNT&&!pwFiles&&!pwBounceState){pwEdit=value;pwConfirm=0;pwDirty=true;pwShift=false;}
+ if(k==36&&value>=0&&value<3)return (int)roundf(1000*pw_value(24+value));
+ if(k>=37&&k<=39&&!pwBounceState)pw_adjust(k-13,clampf(value*.001f,0,1));
+ if(k==40&&pwFiles&&mi_has_sample(value)){pwFile=value;pwDirty=true;}
+ return 0;
+}
+API const char *pwLabel(int k){
+ static char label[128];
+ if(k==0)return pwNote;
+ if(k==1)return pw_choke_name(pwPads[pwSel].choke);
+ if(k==2)return pwFXNames[pwFx];
+ if(k>=10&&k<10+EDIT_COUNT)return pwTitles[k-10];
+ if(k>=100&&k<292)return mi_sample_name(k-100);
+ if(k>=3&&k<6){
+  int j=k-3;
+  if(pwEdit<0){
+   const char *names[]={"Start","End","Level","Pitch","Filter","Swing"};
+   snprintf(label,sizeof label,"%s  %d%%",names[j+3*pwPage],(int)roundf(100*pw_value(j+24)));
+  }else{
+   PwParam p=pw_param(j);const char *name=pw_description(j);
+   if(name)snprintf(label,sizeof label,"%s  %s",p.name,name);
+   else snprintf(label,sizeof label,"%s  %d",p.name,p.val);
+  }
+  return label;
+ }
+ return "";
 }

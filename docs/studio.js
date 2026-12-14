@@ -1,7 +1,7 @@
 const $=s=>document.getElementById(s),canvas=$('stage'),go=$('go'),msg=$('status')
 function fail(e){console.error(e);$('error').textContent=String(e?.message||e).slice(0,250)}
 onerror=(m,s,l,c,e)=>fail(e||m);onunhandledrejection=e=>fail(e.reason)
-var Module={canvas,onAbort:fail}
+var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room112":""),onAbort:fail}
 async function boot(){
  if(!crossOriginIsolated){
   if(!navigator.serviceWorker)throw Error('Open in a secure, standalone tab in Chrome or Edge.')
@@ -11,7 +11,7 @@ async function boot(){
   sessionStorage.jwreload='1';location.reload();return
  }
  delete sessionStorage.jwreload
- const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js';s.onerror=no;document.head.append(s)})
+ const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room112';s.onerror=no;document.head.append(s)})
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
@@ -46,7 +46,7 @@ function bindPad(el,update){
 if(touch){
  document.documentElement.classList.add('touch')
  const nav=document.querySelector('nav')
- for(const id of ['room','mute','wav','save','help','full'])$(id).classList.add('extra')
+ for(const id of ['room','mute','rooms','patch','wav','save','help','full'])$(id).classList.add('extra')
  if(!document.fullscreenEnabled)$('full').hidden=true
  $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
  nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
@@ -80,7 +80,7 @@ canvas.onpointerdown=e=>{if(owner!==null)return;owner=e.pointerId;canvas.setPoin
 canvas.onpointermove=e=>{if(owner!==e.pointerId&&!(owner===null&&e.pointerType==='mouse'))return;coords(e);if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}}
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(owner===e.pointerId){owner=null;down=right=false}}
 onkeydown=e=>{
- if(!ready||e.repeat||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
+ if(!ready||e.repeat||$('sampler').open||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
  const k=e.key.toLowerCase();keys.add(k)
  if(k==='m')pending|=4;if(k==='r')pending|=8
  if(/^[0-6]$/.test(k)){$('place').value=Number(k)-1;jump()}
@@ -106,7 +106,7 @@ go.onclick=async()=>{
  const offset=Module._launch();if(!offset)throw Error('Unable to start WebGL 2 or audio.')
  device=new AudioWorkletNode(ctx,'stereo',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{buffer:Module.HEAPU8.buffer,offset}})
  device.onprocessorerror=()=>fail('Audio worklet stopped');device.connect(ctx.destination)
- ready=true;$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
+ ready=true;$('rooms').disabled=$('patch').disabled=$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
 }
 boot().catch(fail)
 $('save').onclick=()=>{
@@ -169,3 +169,80 @@ $('wavFiles').onchange=async e=>{
  }catch(err){report('Import error · '+err.message)}
  finally{$('wav').disabled=false;wavTimer=setTimeout(()=>report(''),6000)}
 }
+
+const pw=(k,v=0)=>Module._pwWeb(k,v)
+function pwText(k){
+ const p=Module._pwLabel(k),a=Module.HEAPU8
+ return new TextDecoder().decode(a.slice(p,a.indexOf(0,p)))
+}
+function pwButton(host,id,text,action){
+ const el=document.createElement('button')
+ el.textContent=text;el.id=id;$(host).append(el)
+ if(action)el.onclick=()=>{action();pwRefresh()}
+ return el
+}
+const pwKeys=['Sample','Seq','Pad FX','Knob FX','Shift','Bank','Erase','Repeat','Chop','Mute','Loop','16 Lvl','Select','Tap','−','+','Smp Rec','Seq Rec','Stop','Play','Trim','Tune','Files']
+pwKeys.forEach((s,i)=>pwButton('pwkeys','pk'+i,s,()=>pw(34,i)))
+for(let i of [12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3]){
+ const pad=pwButton('pads','pp'+i,String(i+1).padStart(2,'0'))
+ let voice=-1
+ pad.onpointerdown=e=>{
+  pad.setPointerCapture(e.pointerId)
+  voice=(!pw(23)&&!pw(15)&&pw(6)<=1)?(pw(6)===1?pw(0):pw(9)*16+i):-1
+  pw(32,i);pwRefresh()
+ }
+ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{if(voice>=0)pw(33,voice);voice=-1}
+ pad.onclick=e=>{if(!e.detail){pw(32,i);pwRefresh()}}
+}
+for(let i=0;i<3;i++){
+ const label=document.createElement('label')
+ label.innerHTML='<span id="pl'+i+'"></span><input type="range" id="pr'+i+'" min="0" max="1000">'
+ $('knobs').append(label);$('pr'+i).oninput=e=>{pw(i+37,+e.target.value);pwRefresh()}
+}
+$('patch').onclick=()=>{
+ cancelTouches();$('sampler').showModal()
+ if(!$('pwpage').length){
+  $('pwpage').add(new Option('Pad controls',-1))
+  for(let i=0;i<18;i++)$('pwpage').add(new Option(pwText(10+i),i))
+ }
+ pwRefresh()
+}
+$('pwclose').onclick=()=>$('sampler').close()
+$('pwpage').onchange=e=>{let page=+e.target.value;if(pw(23))pw(34,22);if(page>=0)pw(35,page);else if(pw(2)>=0)pw(34,29);pwRefresh()}
+$('pwload').onclick=()=>pw(34,12)
+$('wavlist').onchange=e=>pw(40,+e.target.value)
+$('pwdownload').onclick=()=>{
+ const name=pwText(100+pw(1))
+ if(!name||name.includes('/')||name.includes('\\'))return
+ const data=Module.FS.readFile('/save/Pulse/'+name)
+ const url=URL.createObjectURL(new Blob([data],{type:'audio/wav'}))
+ const link=document.createElement('a');link.href=url;link.download=name;link.click()
+ setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+$('pwsave').onclick=()=>{$('save').click();$('pwsave').textContent='Saving…';setTimeout(()=>$('pwsave').textContent=$('save').textContent,900)}
+$('pwimport').onclick=()=>{$('sampler').close();$('wav').click()}
+function pwRefresh(){
+ if(!$('sampler').open)return
+ const pad=pw(0),file=pw(23),mode=pw(6),page=pw(2)
+ $('pwpage').value=page
+ $('pwfiles').hidden=!file;$('knobs').hidden=!!file
+ $('sig').textContent=String.fromCharCode(65+pw(9))+String(pad%16+1).padStart(2,'0')+'  ·  '+pw(13)+' BPM  ·  '+pwText(1)+'  ·  '+(pw(5)?'LOOP':'ONE SHOT')+'  ·  '+(pw(14)?'Exporting mix':page===8?'Song '+pw(24)+' / Seq '+(1+pw(26)):pwText(0))
+ if(file){
+  const list=$('wavlist')
+  if(list.length!==pw(12)){list.length=0;for(let i=0;i<pw(12);i++)list.add(new Option(pwText(i+100),i))}
+  list.value=pw(1);$('pwdownload').disabled=$('pwload').disabled=!list.length||pw(11)>=0
+ }
+ for(let j=0;j<3;j++){
+  $('pl'+j).textContent=pwText(3+j)
+  if(document.activeElement!==$('pr'+j))$('pr'+j).value=pw(36,j)
+ }
+ for(let i=0;i<16;i++){
+  const cl=$('pp'+i).classList
+  cl.toggle('filled',!!pw(30,i));cl.toggle('hit',mode===2?pw(7)===pw(19)*16+i:!!pw(31,i))
+  cl.toggle('selected',mode===5?pw(28)===i+1:mode===2?false:pad%16===i)
+ }
+ const active=[-1,mode===2?1:-1,mode===5?2:-1,mode===3?9:-1,mode===1?11:-1,mode===4?6:-1,pw(5)?10:-1,pw(8)?4:-1,pw(10)?19:-1,pw(15)?12:-1,pw(16)?17:-1,pw(17)?16:-1,pw(21)?7:-1,file?22:-1]
+ pwKeys.forEach((s,i)=>$('pk'+i).classList.toggle('on',active.includes(i)))
+}
+setInterval(pwRefresh,100)
+

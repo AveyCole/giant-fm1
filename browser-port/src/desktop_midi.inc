@@ -38,6 +38,7 @@ static int midi_nearest(V3 eye){
 static void midi_off(unsigned char *held,int note){
  int id=*held;*held=0;
  if(!id)return;
+ if(id>=160&&id<224){pwGateOff[id-160]=1;return;}
  if(id<=FM1_KEYS){
   int k=id-1;
   if(midiRefs[k]&&!--midiRefs[k]){
@@ -67,7 +68,7 @@ static void midi_event(MidiMsg m,int target){
  midi_off(held,n);
  if((m.status&240)!=144||!v||roomQuiet)return;
  float vel=v/127.f;
- if(target==IN_CUT){int pad=(n+12)%16;pw_play(pwMode==1?pwSel:pwBank*16+pad,v,pwMode==1?pad-4:0);return;}
+ if(target==IN_CUT){int pad=(n+12)%16;int i=pwMode==1?pwSel:pwBank*16+pad;*held=160+i;pw_play(i,pwFull?127:v,pwMode==1?pad-4:0);return;}
  else if(target==MIDI_FM&&W.fw){
   int k=midi_fold(n,53,79);*held=k+1;
   if(!midiRefs[k]++&&!W.keyBy[k])scaled_key(k,true,v);
