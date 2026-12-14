@@ -272,7 +272,7 @@ static bool start_update(const HandIn hands[2],V3 eye,Q4 head,Haptic *out){
     if(choice>=6){
         if(choice==6)jamTint=(jamTint+1)%10;
         if(choice==7)jamLook=(jamLook+1)%7;
-        if(choice==9)jamFace=(jamFace+1)%5;
+        if(choice==9)jamFace=(jamFace+1)%10;
         if(choice==11)jamSound=(jamSound+1)%3;
         if(choice==10)jamCoat=(jamCoat+1)%5;
         startCard.paint=-1;
@@ -309,7 +309,7 @@ static void draw_start(void){
         if(midiPage)midi_draw(&c);else if(controlsOpen)controlsDraw(&c);else
 #endif
         if(scalePage)scale_draw(&c);else if(layoutPage)layout_draw(&c);else if(chaosPage)chaosPanel(&c);else if(roomPage)room_draw_panel(&c);else{
-        const char *titles[]={"AVATAR COLOR","HEADWEAR","FACE","JACKET","HIT SOUND"};
+        const char *titles[]={"AVATAR COLOR","HEADWEAR","CAT STYLE","JACKET","HIT SOUND"};
         const char *values[]={jamNames[jamTint],jamLooks[jamLook],jamFaces[jamFace],jamCoats[jamCoat],jamSounds[jamSound]};
         for(int i=0;i<5;i++){
             int x=44+i*208,k=i<2?6+i:7+i;
@@ -317,7 +317,7 @@ static void draw_start(void){
             cv_rect(&c,x,30,200,112,rgb(hi?0x754128:0x203b42));
             cv_rect(&c,x,30,200,5,rgb(jamColors[jamTint]));
             cv_text(&c,titles[i],x+100,50,1,rgb(0xf2e6d8),1);
-            cv_text(&c,values[i],x+100,83,2,rgb(jamColors[jamTint]),1);
+            cv_text(&c,values[i],x+100,83,i==2&&jamFace==9?1:2,rgb(jamColors[jamTint]),1);
         }
         const char *names[]={"HUGE","LARGE","MEDIUM","COMPACT"};
         for(int i=0;i<4;i++){
@@ -381,5 +381,14 @@ static void draw_start(void){
         draw_beam(SW(startCard.origin[h]),tip,tint,.002f,.91f);
         gfx_draw(MESH_SPHERE,mtrs(tip,qident(),v3(.014f,.014f,.014f)),tint,0,NULL,1);
     }
+    Q4 facing=qmul(r,startCard.face);
+    Performer model={.seen=true,.style=jamTint|(jamLook<<4)|(jamFace<<12)|(jamCoat<<16)};
+    model.at[0]=vadd(SW(startCard.center),qrot(facing,v3(.805,.058,-.12)));
+    model.rot[0]=qmul(facing,qaxis(v3(0,1,0),2.55f));
+    for(int i=1;i<=2;i++){
+        model.rot[i]=model.rot[0];
+        model.at[i]=vadd(model.at[0],qrot(model.rot[0],v3(i==1?.146:-.146,-.265,-.16)));
+    }
+    draw_actor(&model,8);
     #undef SW
 }
