@@ -14,3 +14,4 @@ bash mi.sh
 bash cc src/{world,venues,gfx,canvas,hub,fw_hub,fw_open,firmware,json,agent_looper,tape,fx,monocypher/monocypher}.c cart_obv.c third_party/fadedsignal-fm1/firmware/src/faded.c random.c
 bash linkweb
 cp site/game.{wasm,js} src/{robot,cart_art,radio,potato,chicken}.bin "$root/docs/"
+cd "$root" && python3 browser-port/models.py

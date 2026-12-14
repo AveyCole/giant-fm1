@@ -15,8 +15,8 @@ async function boot(){
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
-  let response=await fetch(name+'.bin');if(!response.ok)throw Error(name+' missing')
-  let data=await response.arrayBuffer();await core;Module.HEAPU8.set(new Uint8Array(data),Module._asset(i));go.textContent='Loading '+(++loaded)+' / 5'
+  let response=await fetch(name+'.model.json');if(!response.ok)throw Error(name+' missing')
+  const bytes=Uint8Array.from(atob(await response.json()),ch=>ch.charCodeAt(0));let data=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();await core;Module.HEAPU8.set(new Uint8Array(data),Module._asset(i));go.textContent='Loading '+(++loaded)+' / 5'
  }))
  const fs=Module.FS;fs.mkdir('/save')
  try{fs.mount(Module.IDBFS,{autoPersist:true},'/save');await new Promise(resolve=>fs.syncfs(true,resolve))}catch(e){console.warn(e)}
@@ -137,4 +137,5 @@ $('midi').onclick=async()=>{
  }catch(e){$('midistatus').textContent=e.message}
 }
 if(!crossOriginIsolated){$('go').textContent='Preparing audio…'}
+
 
