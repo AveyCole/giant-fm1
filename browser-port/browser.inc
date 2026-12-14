@@ -36,7 +36,8 @@ API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float m
  dt=clampf(dt,.001f,.05f);az-=dx;el=clampf(el-dy,-1.49f,1.45f);
  V3 eye=v3(0,webHeight,0);Q4 look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),el));
  if(sizing())look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),-.06f));
- float x=.84f,y=atanf(tanf(x)*height/width);
+ float aspect=(float)width/height;
+ float x=atanf(clampf(1.32f*aspect,.64f,1.115f)),y=atanf(tanf(x)/aspect);
  V3 dir=vnorm(qrot(look,v3(u*tanf(x),v*tanf(y),-1)));
  Q4 aim=qmul(qaxis(v3(0,1,0),atan2f(-dir.x,-dir.z)),qaxis(v3(1,0,0),asinf(dir.y)));
  HandIn h[2]={0};Haptic hp[2]={0};bool play=bits&1;

@@ -20,20 +20,65 @@ async function boot(){
  }))
  const fs=Module.FS;fs.mkdir('/save')
  try{fs.mount(Module.IDBFS,{autoPersist:true},'/save');await new Promise(resolve=>fs.syncfs(true,resolve))}catch(e){console.warn(e)}
- go.disabled=false;go.textContent='Enter studio  →';msg.textContent='Click to enable audio. Use WASD to walk and right-drag to look.'
+ go.disabled=false;go.textContent='Enter studio  →';msg.textContent=touch?'Tap to enable audio. Landscape gives you more room to play.':'Click to enable audio. Use WASD to walk and right-drag to look.'
 }
 let lastClick=false,pending=0,down=false,right=false,ux=0,uy=0,dx=0,dy=0,prev=0,keys=new Set(),held=new Set(),ctx,device,ready=false
 const notes='z x cv b njk',key=k=>+keys.has(k)
-function jump(){if(ready)Module._jump(+$('place').value)}
+
+const touch=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0
+const axis={walk:[0,0],look:[0,0]},contacts=new Map()
+let owner=null
+function cancelTouches(){
+ for(const release of [...contacts.values()])release()
+ owner=null;down=right=false;pending=dx=dy=0;lastClick=false
+}
+function bindPad(el,update){
+ el.onpointerdown=e=>{
+  if(!ready||el.classList.contains('pressed'))return
+  e.preventDefault();el.setPointerCapture(e.pointerId);el.classList.add('pressed')
+  const stop=()=>{contacts.delete(e.pointerId);el.classList.remove('pressed');el.onpointermove=null;update(null)}
+  contacts.set(e.pointerId,stop)
+  el.onpointermove=m=>{if(m.pointerId===e.pointerId)update(m)}
+  el.onpointerup=el.onpointercancel=el.onlostpointercapture=m=>{if(m.pointerId===e.pointerId&&contacts.has(m.pointerId))stop()}
+  update(e)
+ }
+}
+if(touch){
+ document.documentElement.classList.add('touch')
+ const nav=document.querySelector('nav')
+ for(const id of ['room','mute','save','help','full'])$(id).classList.add('extra')
+ if(!document.fullscreenEnabled)$('full').hidden=true
+ $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
+ nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
+ document.querySelector('#guide p').textContent='Move with the left stick and look with the right. Tap or drag on instruments. Aim the center dot and hold Grip to pick up objects. Hold either curved arrow to turn a knob. Tap Keys for an eight-note keyboard. Hold several notes to play chords.'
+ for(const id of ['walk','look'])bindPad($(id),e=>{
+  const rect=$(id).getBoundingClientRect(),r=rect.width/2
+  let x=e?e.clientX-rect.left-r:0,y=e?e.clientY-rect.top-r:0
+  const len=Math.hypot(x,y),scale=len<4?0:1/Math.max(len,r*.73)
+  axis[id]=[x*scale,y*scale]
+  $(id).firstElementChild.style.transform='translate('+x*scale*r*.55+'px,'+y*scale*r*.55+'px)'
+ })
+ for(const id of ['grip','toss','leftTurn','rightTurn'])bindPad($(id),e=>{if(e&&e.type==='pointerdown')pending|=id==='toss'?16:2})
+ $('showKeys').onclick=()=>{cancelTouches();$('keys').hidden=!$('keys').hidden;$('showKeys').setAttribute('aria-expanded',!$('keys').hidden)}
+ for(let j=0;j<8;j++){
+  const button=document.createElement('button');button.textContent=j+1;$('keys').append(button)
+  bindPad(button,e=>{if(!e||e.type==='pointerdown')Module._note([7,9,11,12,14,16,18,19][j],e?1:0)})
+ }
+ addEventListener('resize',cancelTouches)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)window.onblur()})
+ $('guide').addEventListener('close',cancelTouches)
+}
+const pressing=id=>+$(id).classList.contains('pressed')
+function jump(){if(touch)cancelTouches();if(ready)Module._jump(+$('place').value)}
 $('place').onchange=jump;$('home').onclick=jump;$('room').onclick=()=>pending|=8;$('menu').onclick=()=>pending|=4
 $('help').onclick=()=>$('guide').showModal();$('closeHelp').onclick=()=>$('guide').close()
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 $('mute').onclick=async()=>{if(ctx.state==='running')await ctx.suspend();else await ctx.resume();$('mute').textContent=ctx.state==='running'?'Mute':'Unmute'}
 function coords(e){ux=e.clientX/innerWidth*2-1;uy=1-e.clientY/innerHeight*2}
 canvas.oncontextmenu=e=>e.preventDefault()
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);coords(e);if(e.button===2)right=true;else {down=true;pending|=1}}
-canvas.onpointermove=e=>{coords(e);if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}}
-canvas.onpointerup=canvas.onpointercancel=()=>{down=right=false}
+canvas.onpointerdown=e=>{if(owner!==null)return;owner=e.pointerId;canvas.setPointerCapture(e.pointerId);coords(e);if(e.button===2)right=true;else {down=true;pending|=1}}
+canvas.onpointermove=e=>{if(owner!==e.pointerId&&!(owner===null&&e.pointerType==='mouse'))return;coords(e);if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(owner===e.pointerId){owner=null;down=right=false}}
 onkeydown=e=>{
  if(!ready||e.repeat||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
  const k=e.key.toLowerCase();keys.add(k)
@@ -43,15 +88,16 @@ onkeydown=e=>{
  if(k===' ')e.preventDefault()
 }
 onkeyup=e=>{let k=e.key.toLowerCase();keys.delete(k);if(held.delete(k))Module._note(notes.indexOf(k)+7,0)}
-onblur=()=>{for(const k of held)Module._note(notes.indexOf(k)+7,0);held.clear();if(ready)Module._releaseNotes();keys.clear();down=right=false;pending=0}
+onblur=()=>{cancelTouches();for(const k of held)Module._note(notes.indexOf(k)+7,0);held.clear();if(ready)Module._releaseNotes();keys.clear();down=right=false;pending=0}
 function frame(t){
  const ratio=Math.min(1,1440/innerWidth),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio)
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const dt=Math.min(.05,(t-prev)/1000);prev=t
  const pad=navigator.getGamepads?.().find(x=>x?.mapping==='standard'),btn=i=>pad?.buttons[i]?.pressed,ax=i=>Math.abs(pad?.axes[i])>.18?pad.axes[i]:0
  let click=down||pending&1||lastClick
- let bits=pending|(down||key(' ')||btn(0)||btn(7)?1:0)|(key('f')||btn(1)?2:0)|(btn(9)?4:0)|(btn(2)?8:0)|(key('t')?16:0)
- canvas.dataset.fm=Module._drawWeb(w,h,dt,dx+dt*(ax(2)+key('arrowright')-key('arrowleft'))*2,dy+dt*(ax(3)+key('arrowdown')-key('arrowup'))*2,key('d')-key('a')+ax(0),key('w')-key('s')-ax(1),click?ux:0,click?uy:0,bits,key('e')-key('q')+Number(!!btn(5))-Number(!!btn(4)))
+ const turn=pressing('rightTurn')-pressing('leftTurn')
+ let bits=pending|(turn||pressing('grip')?2:0)|(pressing('toss')?16:0)|(down||key(' ')||btn(0)||btn(7)?1:0)|(key('f')||btn(1)?2:0)|(btn(9)?4:0)|(btn(2)?8:0)|(key('t')?16:0)
+ canvas.dataset.fm=Module._drawWeb(w,h,dt,dx+dt*(axis.look[0]+ax(2)+key('arrowright')-key('arrowleft'))*2,dy+dt*(axis.look[1]+ax(3)+key('arrowdown')-key('arrowup'))*2,key('d')-key('a')+ax(0)+axis.walk[0],key('w')-key('s')-ax(1)-axis.walk[1],click?ux:0,click?uy:0,bits,turn+key('e')-key('q')+Number(!!btn(5))-Number(!!btn(4)))
  lastClick=down;pending=dx=dy=0;requestAnimationFrame(frame)
 }
 go.onclick=async()=>{
@@ -60,7 +106,7 @@ go.onclick=async()=>{
  const offset=Module._launch();if(!offset)throw Error('Unable to start WebGL 2 or audio.')
  device=new AudioWorkletNode(ctx,'stereo',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{buffer:Module.HEAPU8.buffer,offset}})
  device.onprocessorerror=()=>fail('Audio worklet stopped');device.connect(ctx.destination)
- ready=true;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(jump,300)
+ ready=true;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
 }
 boot().catch(fail)
 $('save').onclick=()=>{
@@ -91,3 +137,4 @@ $('midi').onclick=async()=>{
  }catch(e){$('midistatus').textContent=e.message}
 }
 if(!crossOriginIsolated){$('go').textContent='Preparing audio…'}
+

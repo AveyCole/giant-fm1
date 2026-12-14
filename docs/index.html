@@ -1,8 +1,39 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>JamWizard VR · Web Studio</title><link rel=icon href=icon.png>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1,viewport-fit=cover"><title>JamWizard VR · Web Studio</title><link rel=icon href=icon.png>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12161d;color:#fff6df;font:15px/1.5 system-ui;overflow:hidden}canvas{width:100vw;height:100dvh;display:block;touch-action:none}button,select{background:#20272f;color:inherit;font:600 14px system-ui;border:1px solid #ffffff35;border-radius:9px;cursor:pointer;padding:11px 14px}button:hover,select:hover{border-color:#77decf}nav{position:fixed;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:6px}#cover{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,#0d1119f7,#101821cc 44%,#0d101933),url(cover.jpg) center/cover;overflow:auto}article{width:min(90vw,1100px);padding:28px 0}h1{font-size:clamp(42px,7vw,88px);letter-spacing:-.065em;line-height:1;margin:15px 0 24px}b{color:#79e2c8;letter-spacing:.18em;font-size:12px}p{max-width:430px;color:#d8dce2}#go{background:#ffd18a;color:#1b1e25;padding:15px 27px;font-size:16px;margin:12px 0}#go:disabled{opacity:.72}a{color:#99dfd1}dialog{background:#19212b;color:inherit;border:1px solid #465363;border-radius:18px;max-width:min(92vw,480px);padding:26px}dialog::backdrop{background:#080d18ad}[hidden]{display:none!important}#aim{position:fixed;top:50%;left:50%;border:2px solid white;border-radius:50%;box-shadow:0 0 3px black;width:8px;height:8px;pointer-events:none;transform:translate(-50%,-50%)}small{color:#c6ced4}#error{background:#31232b;color:white;position:fixed;bottom:10px;left:10px;max-width:94vw}
+
+#hands,#more{display:none}
+.touch body{overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.touch #cover{z-index:4;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.touch nav{inset:max(5px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) auto max(6px,env(safe-area-inset-left));gap:4px;z-index:2;justify-content:center}
+.touch button,.touch select{min-height:44px;padding:6px 9px;font-size:13px;touch-action:manipulation}
+.touch #place{min-width:0;width:min(29vw,155px);flex:auto;max-width:220px}
+.touch #more{display:block}
+.touch nav:not(.expanded) .extra{display:none}
+.touch nav.expanded{background:#101821eb;border-radius:12px;padding:4px;max-width:720px;margin:auto}
+.touch #hands{display:flex;position:fixed;inset:auto max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));align-items:end;justify-content:space-between;pointer-events:none;gap:6px}
+#hands>*{pointer-events:auto}
+#hands,#hands *{touch-action:none}
+.stick{position:relative;flex:none;width:clamp(82px,24vmin,122px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff83;background:#0717218c;display:grid;place-items:center}
+.stick i{position:absolute;width:45%;height:45%;border-radius:50%;background:#7cebd84a;border:1px solid #87eddb;box-shadow:0 3px 16px #0004}
+.stick span{font-size:11px;font-weight:bold;letter-spacing:.08em;text-shadow:0 1px 3px #000;z-index:1}
+#look i{background:#ffcf8345;border-color:#ffd28a}
+#tools{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;max-width:300px}
+#tools button{min-width:44px;background:#101d28de}
+#hands button.pressed,#hands button:active,.touch #more[aria-expanded=true]{background:#82e5cd;color:#101821}
+#keys{display:flex;position:absolute;bottom:100%;margin-bottom:8px;width:min(100%,600px);left:50%;transform:translateX(-50%);gap:3px}
+#keys button{flex:1;padding:0;background:#fff2da;color:#172635;height:56px}
+.touch dialog{max-height:86dvh;overflow:auto}
+@media(max-height:500px){.touch article{padding:8px 0}.touch h1{font-size:34px;margin:6px 0}.touch article p,.touch #go{margin:5px 0}.touch article p{font-size:13px}.touch article small{font-size:11px}}
+@media(max-width:370px){.touch nav button{padding:4px 6px}.touch #place{width:22vw}.touch #tools button{padding:4px;min-width:38px}}
 </style>
 <canvas id=stage></canvas><div id=aim></div>
-<nav><select aria-label="Go to instrument" id=place><option value=-1>FM-1</option><option value=0>Meridian</option><option value=1>Loom</option><option value=2>Swarm</option><option value=3>Pulse</option><option value=4>Splice + Patchwork</option><option value=5>Pedalboard</option></select><button id=home>Center</button><button id=room>Room</button><button id=menu>Menu</button><button id=mute>Mute</button><button id=save>Save</button><button id=help>Controls</button><button id=full>Fullscreen</button></nav>
-<section id=cover><article><b>WEB STUDIO　 /　 SOLO PREVIEW</b><h1>JamWizard VR</h1><p>Play Faded Signal on a giant FM-1. Layer strings and percussion, slice a loop and build a beat on Patchwork.</p><button id=go disabled>Preparing the studio…</button><p id=status>Loading instruments and room models…</p><small>Desktop · WebGL 2 · Headphones recommended<br>For multiplayer, VR, the full firmware hub and shared PC, <a href="https://github.com/AveyCole/giant-fm1/releases/latest" target=_blank rel=noopener>get the native app</a>.</small></article></section>
-<dialog id=guide><b>STUDIO CONTROLS</b><p>Walk with WASD. Right-drag to look. Click a key or pad to play. Aim at a control and hold F to grip it. Q and E turn knobs. Press M for the menu and R to switch rooms.</p><p>Play the nearest instrument with Z X C V B N J K or use the mouse. Select Splice + Patchwork to record, then choose MOVE and drag slices onto pads.</p><p>Solo desktop preview. No headset, network jams, shared PC or external cartridges in this build.</p><button id=midi>Enable MIDI</button> <select id=ports aria-label="MIDI input" hidden></select><p id=midistatus></p><a href=credits.html target=_blank>Credits and source</a>　<button id=closeHelp>Close</button></dialog><div id=error></div><script src=studio.js></script></html>
+<nav><select aria-label="Go to instrument" id=place><option value=-1>FM-1</option><option value=0>Meridian</option><option value=1>Loom</option><option value=2>Swarm</option><option value=3>Pulse</option><option value=4>Splice + Patchwork</option><option value=5>Pedalboard</option></select><button id=home>Center</button><button id=room>Room</button><button id=menu>Menu</button><button id=mute>Mute</button><button id=save>Save</button><button id=help>Controls</button><button id=full>Fullscreen</button><button id=more aria-expanded=false>More</button></nav>
+<div id=hands hidden>
+<div class=stick id=walk><i></i><span>MOVE</span></div>
+<div id=tools><button id=leftTurn aria-label="Turn left">↶</button><button id=grip>Grip</button><button id=rightTurn aria-label="Turn right">↷</button><button id=toss>Toss</button><button id=showKeys aria-expanded=false>Keys</button></div>
+<div class=stick id=look><i></i><span>LOOK</span></div>
+<div id=keys hidden></div></div>
+<section id=cover><article><b>WEB STUDIO　 /　 SOLO PREVIEW</b><h1>JamWizard VR</h1><p>Play Faded Signal on a giant FM-1. Layer strings and percussion, slice a loop and build a beat on Patchwork.</p><button id=go disabled>Preparing the studio…</button><p id=status>Loading instruments and room models…</p><small>Desktop &amp; touch · WebGL 2 · Headphones recommended<br>For multiplayer, VR, the full firmware hub and shared PC, <a href="https://github.com/AveyCole/giant-fm1/releases/latest" target=_blank rel=noopener>get the native app</a>.</small></article></section>
+<dialog id=guide><b>STUDIO CONTROLS</b><p>Walk with WASD. Right-drag to look. Click a key or pad to play. Aim at a control and hold F to grip it. Q and E turn knobs. Press M for the menu and R to switch rooms.</p><p>Play the nearest instrument with the Keys panel, Z X C V B N J K, or the mouse. Select Splice + Patchwork to record, then choose MOVE and drag slices onto pads.</p><p>Solo preview. No headset, network jams, shared PC or external cartridges in this build.</p><button id=midi>Enable MIDI</button> <select id=ports aria-label="MIDI input" hidden></select><p id=midistatus></p><a href=credits.html target=_blank>Credits and source</a>　<button id=closeHelp>Close</button></dialog><div id=error></div><script src="studio.js?v=touch2"></script></html>
+
