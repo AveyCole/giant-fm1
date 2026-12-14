@@ -190,14 +190,13 @@ static int catSurface(int f,unsigned base,unsigned chest,int kind){
    if(f==4&&x>.24f+.1f*t)c=0xe69854;
    hair=longhair?.017f:.008f;
   }
-  if(f==8&&kind!=2){
-   float m=sinf(12*x+3*y+z)*cosf(11*y-5*x)+t*.43f;
-   if(!kind&&z<0&&u<.44f&&y<.22f)m-=1.3f;
-   if(!kind&&x>.12f&&x<.36f&&y>.24f&&y<.61f)m+=1;
-   if(kind==1&&u<.21f)m+=.85f;
-   if(m>.32f)c=m>1.13f?0xc48f56:m>.79f?0x986038:0x5b4336;
+  // Map the Blender chest pigment onto the continuous torso. Mirror azimuth
+  // to match the face bake without importing the separate portrait ruff.
+  if(f==8&&kind==3){
+   const unsigned char *pigment=catBake[4][j]+9*(N-i)+3;
+   c=((unsigned)pigment[0]<<16)|(pigment[1]<<8)|pigment[2];
   }
-  Col C=hexcol(c,1);float shade=.81f+.27f*noise+.055f*t+.08f*y;
+  Col C=hexcol(c,1);float shade=.81f+.27f*noise+(f==8?0:.055f*t)+.08f*y;
   v[k]=(GfxVtx){{X,Y,Z},{x,y,z},{0,0},{C.r*shade,C.g*shade,C.b*shade,hair*(.9f+.2f*noise)}};
   if(portraitIndex(f)>=0&&kind<3){
    const unsigned char *data=catBake[portraitIndex(f)*3+kind][j]+9*i;
