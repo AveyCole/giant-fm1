@@ -1,0 +1,1 @@
+find mutable/{plaits,rings,clouds,stmlib/dsp,stmlib/utils} src/mi.cc -name '*.cc'|grep -v string_synth_part|xargs -P5 -I@ bash -c 'em++ -pthread -DTEST -O3 -Imutable -Isrc -I. -std=gnu++14 -D_USE_MATH_DEFINES -w -ffast-math -c "$1" -o "obj/${1//\//_}.o"' _ @

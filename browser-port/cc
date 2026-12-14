@@ -1,0 +1,5 @@
+#!/bin/bash
+F=third_party/fadedsignal-fm1/firmware
+for f in "$@";do
+ emcc -O2 -pthread -DTEST -include sys/select.h -DDINGHY_HOST -DCART_NO_WM '-DAPP_VER="3.8"' -I$F/hal -I$F/src -I$F/gen -I. -Isrc -Wno-error=implicit-function-declaration -c $f -o obj/$(basename $f).o 2>$(basename $f).log || { cat $(basename $f).log;exit 1; }
+done
