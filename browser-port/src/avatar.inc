@@ -103,7 +103,11 @@ static int catGroom(int f,int kind,const GfxVtx *v,int n,int h){
   float dx,dy,dz;
   if(kind==2){
    dx=.006f*x;dy=.010f+.009f*y;dz=.009f*z;
-  }else if(kind==1||kind==3){
+  }else if(kind==3){
+   dx=.027f*x+.005f*clump;
+   dy=-.021f+.006f*clump;
+   dz=.018f*z;
+  }else if(kind==1){
    dx=(.028f+.008f*y)*x+.009f*clump;dy=-.046f+.008f*y+.009f*clump;dz=.022f*z;
   }else{
    float cheek=expf(-catSq((y+.33f)*1.85f));
@@ -177,12 +181,14 @@ static int catSurface(int f,unsigned base,unsigned chest,int kind){
    hair=.004f;
   }
   if(kind==3){
-   X=x*(.146f-.018f*y+.014f*expf(-catSq((y-.25f)*4)));
-   Y=.199f*y;Z=.134f*z+.017f*(1-y);c=base;
-   if(z<0&&u<.38f+.24f*y+.032f*t)c=chest;
+   float shoulder=expf(-catSq((y-.24f)*3.2f));
+   X=x*(.143f+.024f*shoulder+.024f*y*y);
+   Y=.239f*y;Z=(.137f+.03f*y)*z+.015f-.042f*y;c=base;
+   if(f==9)c=z<.25f?chest:base;
+   if(z<0&&u<.61f+.075f*y+.035f*t)c=chest;
    if(f==1||f==5)if(u>.55f&&cosf(23*y+z*4)>.43f)c=f==1?0x954821:0x425376;
    if(f==4&&x>.24f+.1f*t)c=0xe69854;
-   hair=longhair?.021f:.008f;
+   hair=longhair?.017f:.008f;
   }
   if(f==8&&kind!=2){
    float m=sinf(12*x+3*y+z)*cosf(11*y-5*x)+t*.43f;
@@ -275,8 +281,7 @@ static void draw_actor(Performer *actor,int slot){
  unsigned bib=face==2?0xdcb993:face==5||(face==7||face==8)?F:milk;
  unsigned toe=face==2?point:bib;
  
- catFur(face,F,bib,3,vadd(head,qrot(body,vmul(v3(0,-.292,.018),miniScale))),body);
- catFur(face,F,bib,1,vadd(head,qrot(body,vmul(v3(0,-.174,-.043),miniScale))),body);
+ catFur(face,F,bib,3,vadd(head,qrot(body,vmul(v3(0,-.242,.006),miniScale))),body);
  catFur(face,F,bib,0,head,q);
  for(int side=-1;side<=1;side+=2){
   float x=side;
@@ -335,6 +340,7 @@ static void draw_actor(Performer *actor,int slot){
 
 
 static void draw_peer(void){for(int i=0;i<8;i++)draw_actor(performers+i,i);}
+
 
 
 
