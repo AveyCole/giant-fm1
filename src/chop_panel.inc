@@ -1,7 +1,7 @@
 // All hit tests and drawing use the same local tabletop coordinates.
 // A captive tape cutter returns to its cradle on release or tracking loss.
 enum { CUT_TOOL=11 };
-static const V3 toolHome={.482f,1.052f,-.238f};
+static const V3 toolHome={.504f,1.052f,-.238f};
 static V3 toolPoint;
 static bool toolLatched;
 static bool tool_near(V3 p){
@@ -78,14 +78,17 @@ static bool chop_grip(int h,bool down,bool fresh,V3 at,Haptic *hp){
         if(boardCut.button==CUT_TOOL&&down)tool_update(p,hp);
         if(boardCut.button<0){
             int start=cut_target(p.x);
+            pwHover=W.hands[h].valid?pw_target(at,true):-1;
             boardCut.lift=v3((cut_x(start)+cut_x(start+cut_length(l->part[l->selected])))*.5f,fmaxf(.976f,p.y),p.z);
-            boardCut.drop=fabsf(p.x)<.61f&&fabsf(p.z)<.25f?start:-1;
+            boardCut.drop=fabsf(p.x)<.61f&&fabsf(p.z)<.25f&&p.y<1.05f?start:-1;
+            if(p.y>1.035f)boardCut.lift=p;
             if(!down&&W.hands[h].valid){
-                if(cut_move(boardCut.drop))buzz(hp,.27f,.02f);
+                if(pwHover>=0){pw_drop(pwHover);buzz(hp,.77f,.042f);}
+                else if(cut_move(boardCut.drop))buzz(hp,.27f,.02f);
                 else if(boardCut.drop>=0)send_message("SLICE LIMIT - UNDO OR RESET");
             }
         }
-        if(!down){boardCut.hand=-1;boardCut.button=-1;}
+        if(!down){pwHover=-1;boardCut.hand=-1;boardCut.button=-1;}
         return true;
     }
     if(!fresh||!chop_near(at)||standMove.hand>=0||boardCut.hand>=0)return false;
@@ -95,7 +98,7 @@ static bool chop_grip(int h,bool down,bool fresh,V3 at,Haptic *hp){
     }else if(p.z>.18f){
         int key=(int)clampf(floorf((p.x+.57f)/.114f),0,9);
         chop_button(key);boardCut.button=key;
-    }else if(fabsf(p.z)<.163f&&l->count){
+    }else if(fabsf(p.z)<.163f&&l->count&&sendLoop.state==SEND_IDLE){
         int i=cut_index(p.x);
         if(boardCut.knife){
             if(!cut_split(i,cut_frame(p.x)))send_message(l->count==CUT_MAX?"128 SLICE LIMIT":"CUT FURTHER FROM EDGE");
@@ -179,6 +182,14 @@ static void chop_draw(void){
         float span=b-a,gap=fminf(.003f,span*.10f);
         V3 p=v3((a+b)*.5f,.929f,0);
         if(lift)p=boardCut.lift;
+        if(lift&&p.y>1.035f){
+            float u[]={start/(float)boardCut.frames,0,end/(float)boardCut.frames,1};
+            Q4 tilt=qmul(q,pwAngle());
+            V3 tile=vadd(CW(p.x,p.y,p.z),qrot(tilt,v3(0,.056f,.042f)));
+            boxq(tile,tilt,v3(.088f,.056f,.009f),hexcol(0xe68d36,1),.6f);
+            gfx_draw(MESH_QUAD,mtrs(vadd(tile,qrot(tilt,v3(0,0,.005f))),tilt,v3(.082f,.05f,1)),col(1,1,1,1),boardCut.texture,u,.9f);
+            start=end;continue;
+        }
         bool mark=l->count&&i==l->selected;
         CB(p.x,p.y,p.z,span-gap,.019f,.305f,mark?0xdca164:0x586365,.18f);
         float uv[]={l->count?start/(float)boardCut.frames:0,0,l->count?end/(float)boardCut.frames:1,1};
@@ -199,7 +210,7 @@ static void chop_draw(void){
     }
     char status[128];
     snprintf(status,sizeof status,"%s   /   %c   %.2fs   /   %02d SLICES    > PULSE %d    %s",
-        boardCut.knife?"CUT":"MOVE",l->count?'A'+boardCut.bank:'-',boardCut.frames/32000.,l->count,
+        boardCut.knife?"CUT":"MOVE",l->count?boardCut.bank==2?'P':'A'+boardCut.bank:'-',boardCut.frames/32000.,l->count,
         panel.track+1,sendLoop.timer>0?sendLoop.notice:boardCut.knife?"PINCH TO SPLIT":"LIFT AND DROP");
     if(!boardCut.keys||strcmp(status,boardCut.status)){
         static uint32_t pixels[1600*256];Canvas c={pixels,1600,256};

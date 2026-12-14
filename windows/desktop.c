@@ -19,6 +19,7 @@ extern bool monitorFocus,monitorFailed;
 #include "hub.h"
 extern float station(int,float);
 extern int test_contacts(void),desktop_target(void);
+extern bool desktop_splice_ray(V3,Q4);
 extern void desktop_grip(HandIn*,V3,Q4,bool,float);
 extern void desktop_report(void);
 static bool catalog,lockOpen;
@@ -48,6 +49,7 @@ static void mix_audio(int16_t *pcm,int frames){
  for(int k=0;k<2*frames;k++)if(abs(pcm[k])>m)m=abs(pcm[k]);
  if(m>peak)peak=m;
 }
+#include "endpoint.inc"
 static DWORD WINAPI sound(void *p){
  SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_HIGHEST);
  while(running&&queue_fill(&playback,mix_audio)){}
@@ -63,6 +65,14 @@ static HANDLE open_audio(void){
  spec.samples=256;spec.callback=pull_audio;
  refill=CreateEvent(NULL,FALSE,FALSE,NULL);
  if(!refill)return NULL;
+ opened=CreateEvent(NULL,TRUE,FALSE,NULL);
+ HANDLE native=opened?CreateThread(NULL,0,native_audio,NULL,0,NULL):NULL;
+ if(native){
+  WaitForSingleObject(opened,INFINITE);
+  if(nativeReady){fprintf(stderr,"Native WASAPI active\n");return native;}
+  WaitForSingleObject(native,INFINITE);CloseHandle(native);
+ }
+ if(opened)CloseHandle(opened);
  // Prefer shared-mode WASAPI. Keep SDL's fallback for legacy endpoints.
  const char *drivers[]={"wasapi","directsound","winmm"};
  for(int i=0;i<3&&!output;i++){
@@ -82,6 +92,7 @@ static void close_audio(HANDLE worker){
  running=0;
  if(!worker)return;
  SetEvent(refill);WaitForSingleObject(worker,INFINITE);
+ if(nativeReady){audio_report();CloseHandle(worker);CloseHandle(opened);CloseHandle(refill);return;}
  SDL_CloseAudioDevice(output);
  fprintf(stderr,"Audio callbacks %u, mixer underruns %u, final reserve %u frames\n",
          atomic_load(&callbacks),atomic_load(&playback.gaps),atomic_load(&playback.target));
@@ -103,18 +114,33 @@ static void fullscreen(HWND w){
  }
 }
 extern bool room_key(int);
+extern bool desk_keyboard_near(V3,Q4),desk_keyboard_touch(void);
+static bool deskTyping,deskNear,escapeConsumed;
+static void desk_focus(HWND win,bool on){
+ if(on==deskTyping)return;
+ deskTyping=on;
+ SetWindowTextA(win,on?"Studio PC   |   Keyboard active   |   Esc to walk":"Giant FM-1   |   Click the PC to type   |   Tab browser   |   M menu");
+}
+static bool game_key(int k){
+ return !deskTyping||k==VK_LBUTTON||k==VK_RBUTTON||k==VK_TAB||k==VK_ESCAPE;
+}
 static LRESULT CALLBACK proc(HWND w,UINT m,WPARAM a,LPARAM b){
- if(m==WM_CHAR&&room_key((int)a))return 0;
+ if(m==WM_KILLFOCUS){desk_focus(w,false);escapeConsumed=false;}
+ if(m==WM_KEYUP&&a==VK_ESCAPE)escapeConsumed=false;
+ if(m==WM_KEYDOWN&&a==VK_ESCAPE&&deskTyping){desk_focus(w,false);escapeConsumed=true;return 0;}
+ if(m==WM_KEYDOWN&&a==VK_F8&&deskNear&&!(b&(1L<<30))){desk_focus(w,!deskTyping);return 0;}
+ if(m==WM_CHAR&&deskTyping&&(a<32&&a!=8&&a!=13))return 0;
+ if(m==WM_CHAR&&!deskTyping&&room_key((int)a))return 0;
  if(m==WM_SYSKEYDOWN&&a==VK_RETURN&&(b&(1L<<29))){if(!(b&(1L<<30)))fullscreen(w);return 0;}
  if(m==WM_SYSCHAR&&a==VK_RETURN)return 0;
  if(catalog&&m==WM_MOUSEWHEEL){pages+=GET_WHEEL_DELTA_WPARAM(a)>0?-1:1;return 0;}
  if(lockOpen&&m==WM_MOUSEWHEEL){wheelLocks+=GET_WHEEL_DELTA_WPARAM(a)/120;return 0;}
- if(monitorFocus&&m==WM_CHAR){if(studio_guest()){char t[2]={(char)a,0};if(a>=32&&a<=126)studio_type(t,0);else if(a==8||a==13)studio_type(NULL,a==8?1:2);}else monitorChar((int)a);return 0;}
- if(monitorFocus&&m==WM_MOUSEWHEEL){studio_scroll(-GET_WHEEL_DELTA_WPARAM(a));return 0;}
+ if((monitorFocus||deskTyping)&&m==WM_CHAR){if(studio_guest()){char t[2]={(char)a,0};if(a>=32&&a<=126)studio_type(t,0);else if(a==8||a==13)studio_type(NULL,a==8?1:2);}else monitorChar((int)a);return 0;}
+ if((monitorFocus||deskTyping)&&m==WM_MOUSEWHEEL){studio_scroll(-GET_WHEEL_DELTA_WPARAM(a));return 0;}
  if(m==WM_CLOSE){running=0;return 0;}return DefWindowProc(w,m,a,b);
 }
 static float axis(int v){float x=v/32768.f;return fabsf(x)<.17f?0:copysignf(powf((fabsf(x)-.17f)/.83f,1.5f),x);}
-#define KEY(k) (active&&(GetAsyncKeyState(k)&0x8000)!=0)
+#define KEY(k) (active&&game_key(k)&&(GetAsyncKeyState(k)&0x8000)!=0)
 #include "lock_input.inc"
 static void dot(int x,int y,int w,int h,float c){
  glScissor(x,y,w,h);glClearColor(c,c,.92f*c,1);glClear(GL_COLOR_BUFFER_BIT);
@@ -160,6 +186,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
  SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
  DWORD last=GetTickCount();float yaw=0,pitch=-.7f,eyeY=1.38f,roll=0;bool high=false;int old=0;
  for(int frame=0;running;frame++){
+  if(frame%600==599)audio_report();
   MSG msg;while(PeekMessage(&msg,NULL,0,0,PM_REMOVE)){TranslateMessage(&msg);DispatchMessage(&msg);}
   bool active=GetForegroundWindow()==win&&!test;
   DWORD now=GetTickCount();float dt=test?.025f:clampf((now-last)*.001f,.001f,.05f);last=now;
@@ -203,7 +230,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   }
   if((tab&&!tabWas&&!sizing())||(test&&!verify&&(frame==200||frame==318))){
     if(mouseDown)studio_touch(1,mx,my);mouseDown=false;
-    monitorFocus=!monitorFocus;
+    desk_focus(win,false);monitorFocus=!monitorFocus;
     SetWindowTextA(win,monitorFocus?"Studio browser   |   Tab / View to exit    F5 home    F6 back    F7 refresh    Mouse or stick to aim":"Giant FM-1    |    Tab / View browser    Menu size    X room    Y home");
   }
   tabWas=tab;
@@ -215,7 +242,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
    mx=clampf(mx+axis(g.sThumbLX)*dt*.72f,0,1);my=clampf(my-axis(g.sThumbLY)*dt*.96f,0,1);
    if(fabsf(axis(g.sThumbRY))>.05f)studio_scroll((int)(-axis(g.sThumbRY)*dt*1150));
    bool click=KEY(VK_LBUTTON)||(b&4096)||g.bRightTrigger>60;
-   if(test){mx=.33f;my=.419f;click=frame==240;if(frame==247)studio_type("FM1 monitor test",0);}
+   if(test){mx=.33f;my=.419f;click=frame==240;if(frame==247){for(const char *c="FM1 monitor test";*c;c++)proc(win,WM_CHAR,*c,0);}}
    if(click!=mouseDown)studio_touch(click?0:1,mx,my);
    else if(click)studio_touch(2,mx,my);
    mouseDown=click;
@@ -233,7 +260,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     if(frame>248&&frame<268)g.sThumbRX=11800;
   }
   int edge=b&~old;old=b;
-  static bool escWas;bool esc=KEY(VK_ESCAPE);bool closeEdge=esc&&!escWas;escWas=esc;if(closeEdge){if(sizing())b|=16;else break;}
+  static bool escWas;bool esc=KEY(VK_ESCAPE);bool closeEdge=esc&&!escWas&&!escapeConsumed;escWas=esc;if(closeEdge){if(sizing())b|=16;else break;}
   bool menu=sizing();
   float speed=(g.bLeftTrigger>35||KEY(VK_SHIFT))?.56f:2.1f;
   float rx=axis(g.sThumbRX)+KEY(VK_RIGHT)-KEY(VK_LEFT),ry=axis(g.sThumbRY)+KEY(VK_UP)-KEY(VK_DOWN);
@@ -254,7 +281,8 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   HandIn hands[2]={0};Haptic hp[2];
   bool play=g.bRightTrigger>60||KEY(VK_SPACE)||KEY(VK_LBUTTON)||(!menu&&(b&4096))||(test&&frame>=136&&frame<149)||(verify&&((frame>=237&&frame<274)||(frame>=824&&frame<888)));
   Q4 aim=look;
-  if(KEY(VK_LBUTTON)&&!menu){
+  static bool mouseSlice;
+  if((KEY(VK_LBUTTON)||mouseSlice)&&!menu){
     POINT p;GetCursorPos(&p);ScreenToClient(win,&p);RECT r;GetClientRect(win,&r);
     if(r.right>0&&r.bottom>0){
      float f=tanf(.84f),dx=f*(2*p.x-r.right)/r.right,dy=f*(r.bottom-2*p.y)/r.right;
@@ -291,7 +319,9 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   else if(!l->menu){
     l->valid=true;l->gripRot=l->aimRot=qident();l->gripPos=l->aimPos=v3(0,-5,0);
     l->stickX=axis(g.sThumbLX)+KEY('D')-KEY('A');l->stickY=axis(g.sThumbLY)+KEY('W')-KEY('S');
-    bool grip=(b&8192)||KEY('F');
+    if(!KEY(VK_LBUTTON))mouseSlice=false;
+    else if(!mouseSlice&&desktop_splice_ray(eye,aim))mouseSlice=true;
+    bool grip=(b&8192)||KEY('F')||mouseSlice;
     static bool wasGripping;
     roll=grip&&wasGripping?roll+dt*2.8f*(!!(b&512)-!!(b&256)):0;
     wasGripping=grip;
@@ -303,6 +333,21 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
   if(catalog)hub_point(1,ux,uy,true);
   if(verify&&(frame==149||frame==254||frame==275||frame==561||frame==635||frame==852))desktop_report();
   V3 pos;Q4 rot;world_rig(&pos,&rot);eye=vadd(pos,qrot(rot,eye));look=qmul(rot,look);
+  deskNear=active&&!sizing()&&!catalog&&!monitorFocus&&!editing&&desk_keyboard_near(eye,look);
+  static bool deskClickWas;
+  bool deskClick=KEY(VK_LBUTTON)||g.bRightTrigger>60||(g.wButtons&4096);
+  if(!deskNear)desk_focus(win,false);
+  else if(deskClick&&!deskClickWas)desk_focus(win,desk_keyboard_touch());
+  deskClickWas=deskClick;
+  if(test&&frame==335){
+   V3 e;Q4 q;monitorView(&e,&q);
+   bool nearby=desk_keyboard_near(e,q),away=desk_keyboard_near(e,qmul(q,qaxis(v3(0,1,0),3.14159f)));
+   deskNear=nearby;proc(win,WM_KEYDOWN,VK_F8,0);
+   bool blocked=deskTyping&&!game_key('W')&&!game_key('M')&&!game_key(VK_RETURN)&&game_key(VK_LBUTTON);
+   proc(win,WM_KEYDOWN,VK_ESCAPE,0);
+   fprintf(stderr,"Desk keyboard near %d away %d blocked %d released %d\n",nearby,away,blocked,!deskTyping&&escapeConsumed);
+   proc(win,WM_KEYUP,VK_ESCAPE,0);
+  }
   if(sizing())look=qmul(qaxis(v3(0,1,0),atan2f(-qrot(look,v3(0,0,-1)).x,-qrot(look,v3(0,0,-1)).z)),qaxis(v3(1,0,0),-.06f));
   RECT rect;GetClientRect(win,&rect);int w=rect.right,h=rect.bottom;
   if(w<1||h<1){Sleep(50);continue;}

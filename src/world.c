@@ -2513,14 +2513,17 @@ void world_update(float dt, const HandIn stageHands[2], V3 headPos, Q4 headRot, 
 // the audio thread: the firmware's sound at the world's 32 kHz, at MASTER's level
 #define WORLD_RATE 32000
 static float masterGain = -1;
+static float pwPulseBus[512];
 #include "pulse.inc"
+#include "pw_audio.inc"
 #include "chop.inc"
 // render_audio delivers at most 256 frames. Sum dry sources before looping.
 static void route_board(int16_t *out,int frames){
 	float dry[512];
 	mi_split(out,frames,dry);
 	pulse_audio(out,dry,frames);
-    cut_audio(out,frames);
+    pw_before(out,frames);cut_audio(out,frames);pw_after(out,frames,pwSplice);
+    pw_audio(out,dry,frames);
 	fx_process(out,frames);
 	for(int j=0;j<2*frames;j++){
 		float x=out[j]+dry[j];
@@ -2553,7 +2556,7 @@ static void render_audio(int16_t *out,int frames) {
 		cart_transition(out,frames,NULL);
         if(locked){ W.rsFw=NULL; pthread_mutex_unlock(&W.audioLock); }
 		route_board(out,frames);
-		agent_process(out,frames);
+		pw_before(out,frames);agent_process(out,frames);pw_after(out,frames,pwLoops);
 		tape_process(out, frames);
 		agent_monitor(out,frames);
 		return;
@@ -2612,7 +2615,7 @@ static void render_audio(int16_t *out,int frames) {
 	}
     cart_transition(out,frames,f);
 	route_board(out,frames);
-	agent_process(out,frames);
+	pw_before(out,frames);agent_process(out,frames);pw_after(out,frames,pwLoops);
 	tape_process(out, frames);
 	agent_monitor(out,frames);   // and the tape deck
 }
@@ -2657,10 +2660,12 @@ void world_audio(int16_t *out,int frames){
             guard_process(&cloudGuard,out,n);
             if(quiet)for(int j=0;j<n*2;j++)out[j]=(int16_t)(roomGain*out[j]);
         }
+        pw_sample_bus(out,n);
         out+=n*2; frames-=n;
 	}
 }
 
+static void pw_save_exit(void);
 static void mix_file(bool save);
 #if defined(_WIN32) || defined(MAC_DESKTOP)
 static void midi_shutdown(void);
@@ -2671,7 +2676,7 @@ void world_pause(void) {
 #endif
     jam_stop();
     mix_file(true);
-	beat_file(true);
+	beat_file(true);pw_save_exit();
 	pb_save();
 	// a cartridge's work is kept when the app goes away: halt saves it, boot loads it
 	if (W.fw) {
@@ -4493,7 +4498,7 @@ static void room_stop_toggle(void){
     bool quiet=!atomic_load(&roomQuiet);
     atomic_store(&roomQuiet,quiet);
     if(!quiet)return;
-    toyReset();randomDeck=false;beginEvent(0);
+    pwRun=pwRecord=pwCapture=0;pwStop=1;toyReset();randomDeck=false;beginEvent(0);
     rack.run=false;panel.record=false;edited=true;
     for(int i=0;i<8;i++)atomic_store(manual+i,0);
     publish_beat();

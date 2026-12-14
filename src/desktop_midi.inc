@@ -26,7 +26,7 @@ static int midi_fold(int note,int low,int high){
 static int midi_nearest(V3 eye){
  int target=MIDI_FM;float best=1e9f;
  for(int i=0;i<=MIDI_FM;i++){
-  if(i==IN_CUT)continue;
+  if(i==IN_CUT&&fabsf(in_l(i,eye).z)>1.55f)continue;
   V3 p=i==MIDI_FM?vsub(eye,DEV):in_l(i,eye);
   float half=i==MIDI_FM?BODY_W*.5f:i==IN_SWARM?.24f:i==IN_DRUM?.4f:.48f;
   float dx=fmaxf(fabsf(p.x)-half,0),dz=p.z-(i==MIDI_FM?BODY_D*.30f:i==IN_BED?.10f:0);
@@ -67,7 +67,8 @@ static void midi_event(MidiMsg m,int target){
  midi_off(held,n);
  if((m.status&240)!=144||!v||roomQuiet)return;
  float vel=v/127.f;
- if(target==MIDI_FM&&W.fw){
+ if(target==IN_CUT){int pad=(n+12)%16;pw_play(pwMode==1?pwSel:pwBank*16+pad,v,pwMode==1?pad-4:0);return;}
+ else if(target==MIDI_FM&&W.fw){
   int k=midi_fold(n,53,79);*held=k+1;
   if(!midiRefs[k]++&&!W.keyBy[k])scaled_key(k,true,v);
   W.keyBy[k]|=MIDI_HELD;W.keyVel[k]=v;

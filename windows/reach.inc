@@ -108,9 +108,24 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
 // Keeping the distance on grip permits fader drags, twists and object moves.
 void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
  static float distance;
- if(!grip){distance=0;return;}
+ bool carrying=boardCut.hand==1&&boardCut.button<0;
+ bool releasing=carrying||pwHeld[1]>=0;
+ if(!grip&&!releasing){distance=0;return;}
+ if(releasing&&!grip)h->trigger=0;
  Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
  V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,look),v3(0,0,-1));
+ V3 a=pw_local(o),b=pw_local(vadd(o,d));
+ if(b.z<a.z-.001f){
+   float t=(a.z-12)/(a.z-b.z);
+   if(t>.05f&&t<4.8f){
+    V3 hit=vadd(o,vmul(d,t));int k=pw_target(hit,carrying);
+    if((k>=0||pwHeld[1]>=0)&&(carrying||!distance||pwHeld[1]>=0))distance=t;
+   }
+ }
+ if((carrying||!distance)&&d.y<-.001f){
+  float t=(.94f-o.y)/d.y;V3 hit=vadd(o,vmul(d,t));
+  if(t>0&&t<4.8f&&chop_near(hit)&&(!distance||pw_target(vadd(o,vmul(d,distance)),true)<0))distance=t;
+ }
  if(!distance)for(float t=.12f;t<4.8f;t+=.009f){
    V3 p=vadd(o,vmul(d,t));
    if(pulse_target(p)>=0||mix_target(p)>=0||chop_near(p)||in_target(p)>=0||
@@ -123,12 +138,13 @@ void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
  // RB / E is positive. FM-1, settings and pedals measure wrist rotation
  // around forward (-Z). Pulse and Meridian already invert it in their handlers.
  bool forward=W.grabEnc[1]>=0||W.grabDial[1]>=0||PB.knobH[1]>=0;
- h->squeeze=1;h->gripRot=qmul(look,qaxis(v3(0,0,1),forward?-roll:roll));
+ h->squeeze=grip?1:0;h->gripRot=qmul(look,qaxis(v3(0,0,1),forward?-roll:roll));
  if(distance){
   V3 fingerPos=vadd(eye,vmul(qrot(look,v3(0,0,-1)),distance));
   h->gripPos=vsub(fingerPos,qrot(look,v3(-.024f,-.013f,-.088f)));
   deskTarget=2;
  }
+ if(!grip)distance=0;
 }
 float station(int k,float eyeY){
  if(k==-1){
@@ -194,3 +210,23 @@ void desktop_report(void){
 }
 void desktop_patch(int delta){if(W.fw)W.fw->encoder(ENC_PRESETS,delta);}
 
+
+bool desk_keyboard_near(V3 eye,Q4 look){
+ V3 delta=vsub(pc_w(PC_SCR_C),eye);
+ return vdot(delta,delta)<2.25f && vdot(delta,qrot(pcRot,v3(0,0,1)))<0 &&
+        vdot(vnorm(delta),qrot(look,v3(0,0,-1)))>.58f;
+}
+bool desk_keyboard_touch(void){return PC.toucher>=0&&(PC.touchMode==1||PC.touchMode==2);}
+
+bool desktop_splice_ray(V3 eye,Q4 aim){
+ Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
+ V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,aim),v3(0,0,-1));
+ V3 a=pw_local(o),b=pw_local(vadd(o,d));
+ if(b.z<a.z-.001f){
+  float t=(a.z-12)/(a.z-b.z);
+  if(t>.05f&&t<3&&pw_target(vadd(o,vmul(d,t)),false)>=0)return true;
+ }
+ if(d.y>=-.001f)return false;
+ float t=(.94f-o.y)/d.y;
+ return t>0&&t<3&&chop_near(vadd(o,vmul(d,t)));
+}

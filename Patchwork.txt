@@ -1,0 +1,10 @@
+PATCHWORK  /  SPLICE
+On Windows press 5 to visit Splice. Click and drag tiles with the mouse or aim and hold B on your controller. On Quest use grip or pinch.
+
+Pick LOAD A or LOAD B to bring an Agent Looper recording to Splice. Cut it, choose MOVE and lift a slice. Release on a green pad to copy and audition it. The original stays on the board. A slice can be up to 60 seconds long. CHOP fills empty pads in the bank from existing slices or estimates up to 16 cuts from one continuous recording.
+
+The right-hand PATCH IN strip selects direct sources. Choose ROOM MIX for the full output or NONE to clear. SELECT then tap a destination pad. SMP REC starts recording and SMP REC again or STOP finishes it. Recording stops at 12 seconds. Recording or dropping onto a used pad replaces it. SHIFT then SAMPLE copies the trimmed pad back onto Splice and replaces its current recording.
+
+BANK cycles A to D. 16 LVL pitches the selected sample across the grid. LOOP toggles loop playback. SHIFT then LOOP reverses. SEQ edits the selected pad's 16 steps. SEQ REC enables overdubbing. SHIFT then ERASE clears its steps. ERASE followed by a pad clears that pad. PAD FX toggles the pedal send. TRIM assigns the three knobs to start, end and gain. TUNE or FILTER selects pitch, filter and swing. Use the large encoder or +/- for tempo.
+
+SHIFT then SELECT saves the local kit. One kit also saves when the game closes normally. Desktop MIDI notes 36-51 play the active bank near Splice.

@@ -17,6 +17,7 @@
 #include <string.h>
 extern char **environ;
 extern bool sizing(void),room_key(int);
+extern bool desktop_splice_ray(V3,Q4);
 extern void desktop_reach(HandIn*,V3,Q4,bool),desktop_grip(HandIn*,V3,Q4,bool,float),desktop_patch(int);
 extern int desktop_target(void),test_contacts(void),lock_test(void);
 extern float station(int,float);
@@ -194,13 +195,17 @@ int main(int argc,char**argv){
   V3 eye=v3(0,eyeY,0);Q4 look=qmul(qaxis(v3(0,1,0),yaw),qaxis(v3(1,0,0),menu?-.06f:pitch));
   float u=(float)x/width,v=(float)y/height;
   Q4 aim=look;
-  if(click||menu){
+  static bool mouseSlice;
+  if(click||menu||mouseSlice){
    V3 ray=v3((2*u-1)*tanf(.84f),(1-2*v)*tanf(.84f)*height/width,-1);
    V3 d=vnorm(qrot(look,ray));
    aim=qmul(qaxis(v3(0,1,0),atan2f(-d.x,-d.z)),qaxis(v3(1,0,0),asinf(d.y)));
   }
   HandIn hands[2]={0};Haptic hp[2];HandIn*l=hands,*r=hands+1;
   if(!overlay&&!locks){
+   if(!click||menu)mouseSlice=false;
+   else if(!mouseSlice&&desktop_splice_ray(eye,aim))mouseSlice=true;
+   grip=grip||mouseSlice;
    desktop_reach(r,eye,aim,play);r->tap=play;
    l->menu=menuKey;
    if(menu){

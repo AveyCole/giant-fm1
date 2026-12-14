@@ -7,7 +7,7 @@ app='Giant FM-1.app/Contents/'
 lib=app+'Frameworks/'
 sdl=lib+'SDL2.framework/'
 res=app+'Resources/'
-info=dict(CFBundleName='Giant FM-1',CFBundleDisplayName='Giant FM-1',CFBundleIdentifier='com.aveycole.giantfm1.mac',CFBundleShortVersionString='1.10.3',CFBundleVersion='11003',CFBundleExecutable='GiantFM1',CFBundleIconFile='FM1.icns',CFBundlePackageType='APPL',NSHighResolutionCapable=True,LSMinimumSystemVersion='12.0',NSLocalNetworkUsageDescription='Find and join Giant FM-1 multiplayer music rooms on your local network.',NSPrincipalClass='NSApplication')
+info=dict(CFBundleName='Giant FM-1',CFBundleDisplayName='Giant FM-1',CFBundleIdentifier='com.aveycole.giantfm1.mac',CFBundleShortVersionString='1.10.13',CFBundleVersion='11023',CFBundleExecutable='GiantFM1',CFBundleIconFile='FM1.icns',CFBundlePackageType='APPL',NSHighResolutionCapable=True,LSMinimumSystemVersion='12.0',NSLocalNetworkUsageDescription='Find and join Giant FM-1 multiplayer music rooms on your local network.',NSPrincipalClass='NSApplication')
 result=out/'GiantFM1-Apple-Silicon-Chaos-Jam.zip'
 path=Path('mac-dist.zip')
 def write(n,data,mode=0o100644):

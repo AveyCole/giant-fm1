@@ -125,11 +125,11 @@ typedef struct {
 	uint32_t wall, trim, accent, lamp, fill;
 } Venue;
 static const Venue rooms[] = {
-	{"STUDIO",3.75f,4.1f,2.95f,0x425663,0x202932,0xbd7149,0xffdfae,0xb5dcff},
+	{"STUDIO",3.75f,4.1f,3.55f,0x425663,0x202932,0xbd7149,0xffdfae,0xb5dcff},
 	{"POOLROOMS",6.15f,5.0f,3.8f,0xb1d4ce,0x195061,0x359a9e,0xe5ffff,0x78e9ff},
-	{"LIMINAL",4.65f,7.2f,2.95f,0xd5b986,0x664b34,0xb2713c,0xffedb9,0xffd28d},
+	{"LIMINAL",4.65f,7.2f,3.55f,0xd5b986,0x664b34,0xb2713c,0xffedb9,0xffd28d},
 	{"LOFT 16",4.6f,4.25f,3.65f,0xb68571,0x252934,0xca6741,0xffcd92,0x83afff},
-	{"INTERIOR 20",3.95f,4.1f,3.05f,0xddd3b9,0x563c2c,0x667960,0xffe6ba,0xffcb96},
+	{"INTERIOR 20",3.95f,4.1f,3.55f,0xddd3b9,0x563c2c,0x667960,0xffe6ba,0xffcb96},
 	{"OLD FACTORY",6.4f,6,5.6f,0x727d81,0x26343c,0xd98b34,0xffbf72,0x91d9ff}
 };
 static unsigned ceramic, masonry, cement, carpet, ripple;
@@ -463,7 +463,7 @@ void room_set_env(int e){
 	const Venue *r=rooms+e;
 	float y=r->h-.3f;
 	if(e==ENV_FACTORY)y=3.3f;
-	if(e==ENV_LOFT||e==ENV_INTERIOR20)y=2.6f;
+	if(e==ENV_LOFT||e==ENV_INTERIOR20)y=3.1f;
 	V3 p[]={{-1.65f,y,-1.42f},{1.65f,y,-1.42f},{0,2.25f,-2.75f},{0,2.3f,2.8f}};
 	Col key=hexcol(r->lamp,1),fill=hexcol(r->fill,1);
 	Col c[]={key,key,fill,fill};
@@ -616,7 +616,7 @@ void room_draw(void){
 			quad(v3(s*4.225f,.049f,0),FACE_UP,1.26f,2*Z,col(.8f,1,1,.33f),ripple,wave2,.6f);
 		}
 		if(loft||mill||e==ENV_INTERIOR20){
-			float y=mill?3.3f:2.6f;
+			float y=mill?3.3f:3.1f;
 			x=s*1.65f;
 			drum(v3(x,(H+y)/2,-1.42f),qident(),.017f,H-y,r->trim,0);
 			drum(v3(x,y+.07f,-1.42f),qident(),.12f,.17f,r->trim,0);

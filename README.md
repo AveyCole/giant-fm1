@@ -1,8 +1,16 @@
 # Giant FM-1
 
+**[Play Giant FM-1 in your browser](https://aveycole.github.io/giant-fm1/)** · Solo preview for desktop and touchscreen. Tap Enter studio to enable sound. On a phone, use the two thumbsticks to move and look, then tap an instrument or open Keys to play chords. The browser includes Faded Signal. Multiplayer, VR, the shared PC and the full firmware hub require a native build.
+
 Play solo or jam with up to eight people on **Meta Quest, Windows and Apple Silicon**. Multiplayer is included in the standard build. Use the same release on every device.
 
 [Download for Quest](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
+
+## Patchwork and cat avatars
+
+[Patchwork](Patchwork.txt) sits above the Splice table. Record one instrument, combine several inputs or sample the room mix. Pick up a slice in MOVE mode and drop it onto a pad.
+
+Open the main menu to choose a cat, wizard hat color, trim, gem and percussion sound.
 
 ## MIDI and tuning
 

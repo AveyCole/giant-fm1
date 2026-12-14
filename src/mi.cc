@@ -300,6 +300,8 @@ extern "C" void mi_jam_mix(int16_t *io,int frames){
  float monitor[512];for(int i=0;i<2*frames;i++)monitor[i]=io[i];
  swarm_bus(io,frames,monitor,nullptr,nullptr);
 }
+static float samplerTap[4][512];
+extern "C" const float *mi_sampler_bus(int k){return samplerTap[k];}
 extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 	// All four sends ramp over 10 ms. Keep the Swarm's sidechain pre-fader.
 	static float send[4] = {1,1,1,1};
@@ -342,6 +344,7 @@ extern "C" void mi_split(int16_t *io, int frames, float *dry) {
 			bed*=m; loom*=l;
             float source=io[j]*fm;
             mix[j]=source+bed+loom;
+            if(j<512){samplerTap[0][j]=source;samplerTap[1][j]=bed;samplerTap[2][j]=loom;samplerTap[3][j]=0;}
 			float wet=source*send[3]+bed*send[0]+loom*send[1];
 			if(dry) dry[j]=mix[j]-wet;
 			io[j]=sample16(wet);
@@ -368,7 +371,7 @@ static void swarm_bus(int16_t *io,int frames,float *mix,float *dry,float *swarmS
 		swarm.Process(in, out, 32);
 		for (int j = 0; j < n; j++) {
 			float sendLevel=swarmSend?swarmSend[i+j]:1.f, gain=s.wet*channelGain[2].step(), left=out[j].l*gain, right=out[j].r*gain;
-			int idx=2*(i+j);
+			int idx=2*(i+j);if(idx<512){samplerTap[3][idx]=left;samplerTap[3][idx+1]=right;}
 			if(dry){dry[idx]+=left*(1-sendLevel);dry[idx+1]+=right*(1-sendLevel);}
 			float headroom=jamBus?1.f-.38f*gain:1.f;
             float l=io[idx]*headroom+left*sendLevel, r=io[idx+1]*headroom+right*sendLevel;

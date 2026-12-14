@@ -10,7 +10,7 @@ C=x86_64-w64-mingw32-gcc-posix
 P=x86_64-w64-mingw32-g++-posix
 F="-O2 -I. -Isrc -Iegl -DTEST -ffunction-sections -fdata-sections"
 mkdir -p egl/android
-cp "$D/"{voice.c,reach.inc,desktop.c,web.c,names.c,lock_input.inc} .
+cp "$D/"{voice.c,endpoint.inc,reach.inc,desktop.c,web.c,names.c,lock_input.inc} .
 cp "$D/"{web.c,names.c} egl/
 cp "$JAVA_HOME/include/"{jni.h,linux/jni_md.h} egl/
 echo '#include <stdio.h>
@@ -54,7 +54,7 @@ echo "6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb  sdl-win.
 tar xf sdl-source.tar.gz
 python3 -m zipfile -e sdl-win.zip runtime
 $C $F -ISDL2-2.32.10/include -c desktop.c -o desktop.o 2>derr || { head -18 derr;exit 1; }
-$P -s -static -mwindows -Wl,--gc-sections -o "$W/GiantFM1.exe" *.o runtime/SDL2.dll -lbcrypt -lws2_32 -lwinhttp -lopengl32 -lgdi32 -lwinmm -lxinput9_1_0 -lpthread 2>link.log || { head -12 link.log; exit 1; }
+$P -s -static -mwindows -Wl,--gc-sections -o "$W/GiantFM1.exe" *.o runtime/SDL2.dll -lbcrypt -lws2_32 -lwinhttp -lopengl32 -lgdi32 -lwinmm -lxinput9_1_0 -lpthread -lole32 -luuid -lavrt 2>link.log || { head -12 link.log; exit 1; }
 cp GiantFM1.exe runtime/SDL2.dll "$D/"
 cp SDL2-2.32.10/LICENSE.txt "$D/SDL-LICENSE.txt"
 

@@ -135,7 +135,7 @@ static void pulse_audio(int16_t *io,float *dry,int frames){
 		float mix[32];mi_drum_block(mix);
 		for(int j=0;j<32;j++){
 			if(!(j&1))send=clampf(send+(seq.dry?-1:1)/320.f,0,1);
-			int n=2*i+j;
+			int n=2*i+j;pwPulseBus[n]=mix[j];
 			io[n]=(int16_t)clampf(io[n]+mix[j]*send,-32768,32767);
 			dry[n]+=mix[j]*(1-send);
 		}

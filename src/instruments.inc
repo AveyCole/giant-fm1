@@ -374,10 +374,11 @@ static void in_points_keep(void) {
 static bool in_gripping(const HandIn *H) { return H->squeeze > .56f || H->trigger > .68f; }
 static V3 in_grip_at(const HandIn *H) { return finger(H); }
 #include "pulse_panel.inc"
+#include "pw_panel.inc"
 #include "chop_panel.inc"
 #include "mix_panel.inc"
 static void pulse_reset(void){panel.held[0]=panel.held[1]=-1;}
-static bool in_grabbed(int h) { return boardCut.hand==h || mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0; }
+static bool in_grabbed(int h) { return pwHeld[h]>=0 || boardCut.hand==h || mixHeld[h]>=0 || panel.held[h]>=0 || patchHand[h]>=0 || standMove.hand==h || IN.grab[h] >= 0 || IN.grabT[h] >= 0; }
 static bool in_busy(int h){return in_grabbed(h)||IN.wasIn[h];}
 
 
@@ -726,6 +727,7 @@ static void in_grab_update(float dt,Haptic *out){
         patchFresh[h]=fresh;
         if(!g)patchHand[h]=-1;
 		if(chop_grip(h,g,fresh,at,out+h))continue;
+        if(pw_grip(h,g,fresh,at,out+h))continue;
         if(mix_grip(h,g,fresh,at))continue;
         if(pulse_grip(h,g,fresh,at,out+h))continue;
 		int plug=patch_target(at);
@@ -790,7 +792,7 @@ static bool in_near(int h){
 	if(!IN.placed)return false;
 	V3 at=finger(&W.hands[h]);
 	V3 l=in_l(IN_LOOM,at);
-	return chop_near(at)||mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
+	return pw_target(at,false)>=0||chop_near(at)||mix_target(at)>=0 || pulse_target(at)>=0 || stand_target(at)>=0 || in_target(at)>=0 || (fabsf(l.z)<.095f && fabsf(l.x)<.52f && l.y>LOOM_Y0 && l.y<LOOM_Y1) || vlen(vsub(at,in_w(IN_SWARM,v3(0,SW_Y,0))))<SW_R*1.15f;
 }
 
 #if defined(_WIN32) || defined(MAC_DESKTOP)
@@ -802,6 +804,7 @@ static void in_update(float dt, Haptic *out) {
 	#if defined(_WIN32) || defined(MAC_DESKTOP)
     midi_update();
 #endif
+    pw_update(dt,out);
     pulse_update(dt,out);
 	bed_update(dt, out);
 	loom_update(dt, out);
@@ -1029,7 +1032,7 @@ static void draw_patch(void){
 #include "pulse_draw.inc"
 static void in_draw(void) {
 	if (!IN.placed) return;
-	mix_draw();pulse_draw();chop_draw();
+	mix_draw();pulse_draw();chop_draw();pw_draw();
 	draw_grips();
 	draw_patch();
 	draw_bed();
