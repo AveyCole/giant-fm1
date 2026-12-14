@@ -1,9 +1,9 @@
 // Remote performer in room coordinates, rendered once per eye from the same filtered pose.
 static const unsigned jamColors[]={0x45dfc0,0xff9554,0x9e99ff,0xec608d,0xf5cd52,0x66baff,0xfff3cf,0x96e55b,0xf279ee,0xf25144};
 static const char *jamNames[]={"MINT","EMBER","IRIS","ROSE","GOLD","SKY","PEARL","LIME","ORCHID","CHERRY"};
-static const char *jamLooks[]={"PHONES","CAP","BEANIE","BARE","HALO","BUCKET","WIZARD"};
+static const char *jamLooks[]={"MIDNIGHT","MOSS","WINE","OCEAN","PLUM","ONYX","VIOLET"};
 static const char *jamFaces[]={"CHEDDAR BUTT","GINGER","SIAMESE","TUXEDO","CALICO","BLUE","SNOW","MIDNIGHT","CAPTAIN","MALLORY GRAPES"};
-static const char *jamCoats[]={"GRAPHITE","DENIM","BOMBER","CREAM","BERRY"};
+static const char *jamCoats[]={"GOLD","SILVER","COPPER","PEARL","ROSE"};
 static const char *jamSounds[]={"DRUM","GONG","BELL"};
 static int jamFace,jamCoat,jamSound;
 static int jamTint,jamLook=6;
@@ -75,7 +75,7 @@ static V3 actor_offset(Performer *actor,int slot){
 static float catSq(float t){return t*t;}
 #include "feline_bake.inc"
 static int portraitIndex(int f){return f==0?0:f==8?1:f==9?2:-1;}
-static int catLocks[10][3];
+static int catLocks[10][4];
 static float catRand(unsigned *s){
  *s=*s*1664525u+1013904223u;return (*s>>8)*(1.f/16777216);
 }
@@ -103,14 +103,14 @@ static int catGroom(int f,int kind,const GfxVtx *v,int n,int h){
   float dx,dy,dz;
   if(kind==2){
    dx=.006f*x;dy=.010f+.009f*y;dz=.009f*z;
-  }else if(kind==1){
+  }else if(kind==1||kind==3){
    dx=(.028f+.008f*y)*x+.009f*clump;dy=-.046f+.008f*y+.009f*clump;dz=.022f*z;
   }else{
    float cheek=expf(-catSq((y+.33f)*1.85f));
    dx=x*(.009f+.036f*cheek)+.006f*clump;dy=.005f*y-.052f*cheek+.011f*clump;dz=.017f*z+.018f*cheek;
    if(y<-.63f&&z<0)dz=-.011f;
   }
-  if(portraitIndex(f)>=0&&kind!=2){
+  if(portraitIndex(f)>=0&&kind<2){
    const unsigned char *comb=catBake[portraitIndex(f)*3+kind][j]+9*i+6;
    dx=(comb[0]-128)*.001f;dy=(comb[1]-128)*.001f;dz=(comb[2]-128)*.001f;
   }
@@ -136,7 +136,7 @@ static int catGroom(int f,int kind,const GfxVtx *v,int n,int h){
 
 static int catSurface(int f,unsigned base,unsigned chest,int kind){
  enum {N=84,H=54};
- static int ids[10][3];
+ static int ids[10][4];
  if(ids[f][kind])return ids[f][kind];
  GfxVtx *v=calloc((N+1)*(H+1),sizeof(*v));
  uint32_t *ix=malloc(N*H*6*sizeof(*ix));
@@ -176,6 +176,14 @@ static int catSurface(int f,unsigned base,unsigned chest,int kind){
    if(z<-.66f&&y>-.49f)c=0x855c5a;
    hair=.004f;
   }
+  if(kind==3){
+   X=x*(.146f-.018f*y+.014f*expf(-catSq((y-.25f)*4)));
+   Y=.199f*y;Z=.134f*z+.017f*(1-y);c=base;
+   if(z<0&&u<.38f+.24f*y+.032f*t)c=chest;
+   if(f==1||f==5)if(u>.55f&&cosf(23*y+z*4)>.43f)c=f==1?0x954821:0x425376;
+   if(f==4&&x>.24f+.1f*t)c=0xe69854;
+   hair=longhair?.021f:.008f;
+  }
   if(f==8&&kind!=2){
    float m=sinf(12*x+3*y+z)*cosf(11*y-5*x)+t*.43f;
    if(!kind&&z<0&&u<.44f&&y<.22f)m-=1.3f;
@@ -185,7 +193,7 @@ static int catSurface(int f,unsigned base,unsigned chest,int kind){
   }
   Col C=hexcol(c,1);float shade=.81f+.27f*noise+.055f*t+.08f*y;
   v[k]=(GfxVtx){{X,Y,Z},{x,y,z},{0,0},{C.r*shade,C.g*shade,C.b*shade,hair*(.9f+.2f*noise)}};
-  if(portraitIndex(f)>=0){
+  if(portraitIndex(f)>=0&&kind<3){
    const unsigned char *data=catBake[portraitIndex(f)*3+kind][j]+9*i;
    Col coat=hexcol(((unsigned)data[3]<<16)|(data[4]<<8)|data[5],1);
    for(int l=0;l<3;l++)v[k].p[l]=(data[l]-128)/700.f;
@@ -249,12 +257,12 @@ static int felineWhiskers(void){
 static void draw_actor(Performer *actor,int slot){
  if(!actor->seen||(slot!=8&&jamState!=3))return;
  unsigned tint=jamColors[(actor->style&15)%10],hat=(actor->style>>4&7)%7;
- static const unsigned fabric[]={0x16212c,0x22416a,0x343d2b,0xd6bc98,0x57263f};
- static const unsigned panels[]={0x354455,0x406897,0x616a47,0xf9deb6,0x9d425b};
+ static const unsigned fabric[]={0x172644,0x214d41,0x79273b,0x184e74,0x59213e,0x211f29,0x392969};
+ static const unsigned panels[]={0xffc560,0xbbd2ec,0xde8756,0xffeed0,0xffa5ad};
  unsigned face=(actor->style>>12&15)%10,coat=(actor->style>>16&15)%5;
- unsigned dark=fabric[coat],trim=panels[coat],ivory=0xede4ce;
+
  float phase=(jam_now()%60000)*.001f+slot*1.7f;
- float blink=slot<0?1.f:fmodf(phase,4.35f)<.105f?.14f:1.f;
+ float blink=fmodf(phase,4.35f)<.105f?.14f:1.f;
  V3 head=actor->at[0];Q4 q=actor->rot[0],body=qaxis(v3(0,1,0),yaw_of(q));
  V3 shift=slot==8?v3(0,0,0):actor_offset(actor,slot);
  head=vadd(head,shift);
@@ -267,26 +275,13 @@ static void draw_actor(Performer *actor,int slot){
  unsigned bib=face==2?0xdcb993:face==5||(face==7||face==8)?F:milk;
  unsigned toe=face==2?point:bib;
  
- // A loose jacket over a tapered chest, with a ruff spilling over the neckline.
- PART(head,body,0,-.33,.025,.35,.45,.24,dark,.19);
- PART(head,body,0,-.234,.02,.386,.20,.255,trim,.19);
+ catFur(face,F,bib,3,vadd(head,qrot(body,vmul(v3(0,-.292,.018),miniScale))),body);
  catFur(face,F,bib,1,vadd(head,qrot(body,vmul(v3(0,-.174,-.043),miniScale))),body);
- PART(head,body,0,-.167,0,.295,.041,.257,tint,.35);
- PART(head,body,0,-.211,face==0||face==8||face==6?-.186:face==9?-.161:-.129,.049,.049,.014,0xeaa646,.45);
- PART(head,body,0,-.208,face==0||face==8||face==6?-.195:face==9?-.170:-.138,.024,.024,.008,tint,.64);
  catFur(face,F,bib,0,head,q);
  for(int side=-1;side<=1;side+=2){
   float x=side;
-  PART(head,body,x*.163,-.272,.019,.103,.187,.164,trim,.16);
-  PART(head,body,x*.166,-.318,.018,.099,.04,.163,tint,.28);
-  bool brim=hat==6||hat==5;
-  Q4 ear=qmul(q,qaxis(v3(0,0,1),-x*((brim?1.1f:.44f)+.055f*sinf(phase*3+x))));
-  V3 root=vadd(head,qrot(q,vmul(v3(x*(brim?.132:.096),brim?.032:.103,-.008),miniScale)));
-  if(portraitIndex(face)>=0&&!brim){
-   ear=qmul(q,qaxis(v3(0,0,1),-x*(.304f+.042f*sinf(phase*3+x))));
-   
-   root=vadd(head,qrot(q,vmul(v3(x*.09,.106,0),miniScale)));
-  }
+  Q4 ear=qmul(q,qaxis(v3(0,0,1),-x*(.95f+.045f*sinf(phase*3+x))));
+  V3 root=vadd(head,qrot(q,vmul(v3(x*.134,.045,-.016),miniScale)));
   catFur(face,F,bib,2,root,ear);
   unsigned eye=face==6&&side<0?0xffc467:iris[face];
   V3 socket=vadd(head,qrot(q,vmul(v3(x*.052,.012,-.104),miniScale)));
@@ -299,17 +294,13 @@ static void draw_actor(Performer *actor,int slot){
   PART(head,q,x*.010,-.034,-.176,.006,.004,.004,0x42252d,.27);
   Q4 lip=qmul(q,qaxis(v3(0,0,1),x*.16f));
   PART(head,lip,x*.008,-.067,-.161,.026,.002,.002,0x614443,.19);
-  if(!hat){
-   PART(head,q,x*.154,0,.01,.054,.141,.127,dark,.23);
-   PART(head,q,x*.176,0,.01,.026,.107,.097,tint,.42);
-  }
  }
  int whiskers=felineWhiskers();
  if(whiskers>0)gfx_draw(whiskers,mtrs(head,q,v3(miniScale,miniScale,miniScale)),hexcol(face==8?0x8f8078:0xdad2c9,1),0,NULL,.38);
  PART(head,q,0,-.035,-.168,.034,.020,.014,face==2||face==7||face==8?ink:0xe88d92,.31);
  if(face==0)PART(head,q,-.004,-.034,-.175,.009,.008,.004,0x492c37,.23);
- if(hat==6){
-  unsigned felt=0x392969,gold=0xffc560;
+ {
+  unsigned felt=fabric[hat],gold=panels[coat];
   PART(head,q,0,.092f,0,.436f,.032f,.408f,0x221844,.26f);
   PART(head,q,0,.099f,0,.421f,.029f,.396f,felt,.34f);
   jam_part(head,q,MESH_CONE,v3(0,.246f,0),v3(.257f,.307f,.257f),felt,.28f);
@@ -319,29 +310,12 @@ static void draw_actor(Performer *actor,int slot){
   PART(head,q,0,.124f,-.124f,.028f,.025f,.012f,tint,.96f);
   for(int j=0;j<8;j++){
    float a=j*2.4f,y=.175f+j*.023f,r=(.4f-y)*.417f;
-   V3 p=vadd(head,qrot(q,v3(r*sinf(a),y,-r*cosf(a))));
+   V3 p=vadd(head,qrot(q,vmul(v3(r*sinf(a),y,-r*cosf(a)),miniScale)));
    Q4 axis=qmul(q,qaxis(v3(0,1,0),-a));
    PART(p,axis,0,0,0,.008f,.031f,.012f,gold,.86f);
    PART(p,axis,0,0,0,.024f,.008f,.012f,gold,.86f);
   }
   PART(head,q,0,.399f,0,.026f,.026f,.026f,gold,.92f);
- }else if(hat==4){
-  for(int i=0;i<16;i++){
-   float a=i*.392699f;
-   V3 u=v3(cosf(a)*.13f,.177f+.01f*sinf(phase*2),sinf(a)*.13f);
-   gfx_draw(MESH_BOX,mtrs(vadd(head,qrot(q,u)),qmul(q,qaxis(v3(0,1,0),-a)),v3(.012f,.009f,.054f)),hexcol(tint,1),0,NULL,.95f);
-  }
- }else if(hat==5){
-  jam_part(head,q,MESH_CYL,v3(0,.113f,0),v3(.245f,.108f,.24f),trim,.22f);
-  jam_part(head,q,MESH_CYL,v3(0,.076f,0),v3(.249f,.026f,.245f),tint,.32f);
-  PART(head,q,0,.061f,0,.345f,.027f,.34f,trim,.22f);
- }else if(hat==2){
-  PART(head,q,0,.104f,.01f,.247f,.172f,.239f,tint,.2f);
-  PART(head,q,0,.073f,0,.265f,.07f,.251f,tint,.33f);
-  PART(head,q,0,.195f,.022f,.065f,.062f,.065f,ivory,.2f);
- }else if(hat==1){
-  PART(head,q,0,.085f,0,.253f,.137f,.241f,tint,.25f);
-  PART(head,q,0,.061f,-.117f,.227f,.022f,.167f,tint,.25f);
  }
  for(int i=1;i<=2;i++){
   V3 hand=vadd(actor->at[i],shift);Q4 r=actor->rot[i];

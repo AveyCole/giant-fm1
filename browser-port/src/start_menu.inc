@@ -309,7 +309,7 @@ static void draw_start(void){
         if(midiPage)midi_draw(&c);else if(controlsOpen)controlsDraw(&c);else
 #endif
         if(scalePage)scale_draw(&c);else if(layoutPage)layout_draw(&c);else if(chaosPage)chaosPanel(&c);else if(roomPage)room_draw_panel(&c);else{
-        const char *titles[]={"AVATAR COLOR","HEADWEAR","CAT STYLE","JACKET","HIT SOUND"};
+        const char *titles[]={"GEM","WIZARD HAT","CAT STYLE","HAT TRIM","HIT SOUND"};
         const char *values[]={jamNames[jamTint],jamLooks[jamLook],jamFaces[jamFace],jamCoats[jamCoat],jamSounds[jamSound]};
         for(int i=0;i<5;i++){
             int x=44+i*208,k=i<2?6+i:7+i;
