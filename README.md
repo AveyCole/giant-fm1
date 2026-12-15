@@ -2,11 +2,15 @@
 
 **[Play Giant FM-1 in your browser](https://aveycole.github.io/giant-fm1/?v=114)** · Choose Play solo or join one of ten public rooms. Pick the same room number as a friend. Each room holds four players. Use Rooms to switch or leave.
 
-Room counts are approximate. The lobby uses anonymous seat updates over a public MQTT broker. WebRTC shares instrument audio and avatar movement directly with peers. Joining may reveal your IP address. Microphones stay off. Direct connections can fail on restrictive networks. Each player controls a separate studio. VR, the shared PC and the full firmware hub require the native app.
+Room counts are approximate. The lobby uses anonymous seat updates over a public MQTT broker. WebRTC shares instrument audio and avatar movement directly with peers. Joining may reveal your IP address. Microphones stay off. Direct connections can fail on restrictive networks. Each player controls a separate studio. The full firmware hub requires the native app.
 
-Play solo or jam with up to eight people on **Meta Quest, Windows and Apple Silicon**. Multiplayer is included in the standard build. Use the same release on every device.
+## Free desktop downloads
 
-[Download for Quest](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
+**[JamWizards 1.11.26](https://github.com/AveyCole/giant-fm1/releases/tag/v1.11.26)** brings Halo, Rainwheel, outdoor environments and the Meridian button fix to Windows and Apple Silicon. The desktop ZIPs keep their original filenames. Use the same version on every device for multiplayer.
+
+The free Quest APK and public source here remain Giant FM-1. The Quest download below is version 1.10.13.
+
+[Giant FM-1 for Quest](https://github.com/AveyCole/giant-fm1/releases/download/v1.10.13/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
 
 ## Patchwork and cat avatars
 
@@ -30,7 +34,7 @@ Play together in Free Play, take turns in Pass the Loop or mix Chaos Jam modes. 
 
 **Layouts** gives you three snapshots per room plus automatic solo saves. [Transfer layouts between builds](Layouts.txt) by copying your layout file while the app is closed.
 
-**Share PC** lets everyone in the room see and control the host’s in-game browser at once. Share only with trusted players and avoid sensitive pages. Guests see a reduced-resolution feed without browser audio. Stop sharing in the main menu.
+**Share PC** is available in Giant FM-1 1.10.13 and was removed from JamWizards. In the older version it lets everyone in the room see and control the host’s in-game browser at once. Share only with trusted players and avoid sensitive pages. Guests see a reduced-resolution feed without browser audio. Stop sharing in the main menu.
 
 The Apple Silicon app is ad-hoc signed and has not been notarized by Apple. macOS may block it from opening.
 
