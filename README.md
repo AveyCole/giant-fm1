@@ -6,7 +6,7 @@ Room counts are approximate. The lobby uses anonymous seat updates over a public
 
 ## Free desktop downloads
 
-**[JamWizards 1.11.26](https://github.com/AveyCole/giant-fm1/releases/tag/v1.11.26)** brings Halo, Rainwheel, outdoor environments and the Meridian button fix to Windows and Apple Silicon. The desktop ZIPs keep their original filenames. Use the same version on every device for multiplayer.
+**[JamWizards 1.11.33](https://github.com/AveyCole/giant-fm1/releases/tag/v1.11.33)** adds Larynx, session saves, easier mixer controls and a fix for stuck Rainwheel and Halo notes on Windows and Apple Silicon. The desktop ZIPs keep their original filenames. Use the same version on every device for multiplayer.
 
 The free Quest APK and public source here remain Giant FM-1. The Quest download below is version 1.10.13.
 
