@@ -4,13 +4,19 @@
 
 Room counts are approximate. The lobby uses anonymous seat updates over a public MQTT broker. WebRTC shares instrument audio and avatar movement directly with peers. Joining may reveal your IP address. Microphones stay off. Direct connections can fail on restrictive networks. Each player controls a separate studio. The full firmware hub requires the native app.
 
-## Free desktop downloads
+## JamWizards Free for Windows and Mac
 
-**[JamWizards 1.11.33](https://github.com/AveyCole/giant-fm1/releases/tag/v1.11.33)** adds Larynx, session saves, easier mixer controls and a fix for stuck Rainwheel and Halo notes on Windows and Apple Silicon. The desktop ZIPs keep their original filenames. Use the same version on every device for multiplayer.
+[Download for Windows x64](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip) · [Release notes](https://github.com/AveyCole/giant-fm1/releases/tag/v1.11.35-free)
 
-The free Quest APK and public source here remain Giant FM-1. The Quest download below is version 1.10.13.
+Play Giant with Faded Signal, Pulse and Loom in the studio. Save your sessions or join a friend's jam.
 
-[Giant FM-1 for Quest](https://github.com/AveyCole/giant-fm1/releases/download/v1.10.13/GiantFM1-Quest.apk) · [Download for Windows](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Windows.zip) · [Download for Apple Silicon](https://github.com/AveyCole/giant-fm1/releases/latest/download/GiantFM1-Apple-Silicon.zip)
+**[Get the full JamWizards on itch.io for $1.99](https://aveygravy.itch.io/jamwizards)** to host jams, play outdoors and use the full instrument collection, including Patchwork, Splice, Larynx, Halo and Rainwheel. One purchase covers your friend group.
+
+The public source and the [free Quest APK](https://github.com/AveyCole/giant-fm1/releases/download/v1.10.13/GiantFM1-Quest.apk) remain Giant FM-1. [Earlier desktop releases](https://github.com/AveyCole/giant-fm1/releases) are still available.
+
+## Giant FM-1 feature guide
+
+Features vary by edition. The guide below covers the broader project, including instruments and hosting options that are outside JamWizards Free.
 
 ## Patchwork and cat avatars
 
