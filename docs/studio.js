@@ -1,7 +1,7 @@
 const $=s=>document.getElementById(s),canvas=$('stage'),go=$('go'),msg=$('status')
 function fail(e){console.error(e);$('error').textContent=String(e?.message||e).slice(0,250)}
 onerror=(m,s,l,c,e)=>fail(e||m);onunhandledrejection=e=>fail(e.reason)
-var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=touch141":""),onAbort:fail}
+var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=chord142":""),onAbort:fail}
 async function boot(){
  if(!crossOriginIsolated){
   if(!navigator.serviceWorker)throw Error('Open in a secure, standalone tab in Chrome or Edge.')
@@ -11,7 +11,7 @@ async function boot(){
   sessionStorage.jwreload='1';location.reload();return
  }
  delete sessionStorage.jwreload
- const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=touch141';s.onerror=no;document.head.append(s)})
+ const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=chord142';s.onerror=no;document.head.append(s)})
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
@@ -51,7 +51,7 @@ if(touch){
  if(!document.fullscreenEnabled)$('full').hidden=true
  $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
  nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
- document.querySelector('#guide p').textContent='Move with the left stick and look with the right. Use two fingers to play or slide independently. Aim the center dot and hold Grip to pick up objects. Hold either curved arrow to turn a knob. Tap Keys for an eight-note keyboard. Hold several notes to play chords.'
+ document.querySelector('#guide p').textContent='Move with the left stick and look with the right. Hold several Giant keys for chords or slide across the keys. Aim the center dot and hold Grip to pick up objects. Hold either curved arrow to turn a knob. Tap Keys for an eight-note keyboard. Hold several notes to play chords.'
  for(const id of ['walk','look'])bindPad($(id),e=>{
   const rect=$(id).getBoundingClientRect(),r=rect.width/2
   let x=e?e.clientX-rect.left-r:0,y=e?e.clientY-rect.top-r:0
@@ -77,7 +77,18 @@ $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():docum
 $('mute').onclick=async()=>{if(ctx.state==='running')await ctx.suspend();else await ctx.resume();$('mute').textContent=ctx.state==='running'?'Mute':'Unmute'}
 // Keep each pointer on the same hand until it lifts, even if fingers cross.
 let other=null,x2=0,y2=0,tap2=false,was2=false
+const giantFingers=new Map()
+function giantKey(e){
+ const r=canvas.getBoundingClientRect()
+ return Module._webTouchKey(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height,r.width/r.height)
+}
+function updateGiant(){
+ let mask=0
+ for(const k of giantFingers.values())if(k>=0)mask|=1<<k
+ Module._webTouchKeys(mask)
+}
 function resetStage(){
+ if(giantFingers.size){giantFingers.clear();updateGiant()}
  owner=other=null
  down=right=lastClick=tap2=was2=false
  pending=dx=dy=0
@@ -90,6 +101,13 @@ function coords(e){
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerdown=e=>{
  if(!ready)return
+ if(e.pointerType==='touch'&&!(pending&2)&&!key('f')){
+  const k=giantKey(e)
+  if(k>=0){
+   e.preventDefault();canvas.setPointerCapture(e.pointerId)
+   giantFingers.set(e.pointerId,k);updateGiant();return
+  }
+ }
  if(owner===null){
   owner=e.pointerId
   if(e.button===2)right=true
@@ -100,12 +118,18 @@ canvas.onpointerdown=e=>{
  e.preventDefault();canvas.setPointerCapture(e.pointerId);coords(e)
 }
 canvas.onpointermove=e=>{
+ if(giantFingers.has(e.pointerId)){
+  const k=giantKey(e)
+  if(k!==giantFingers.get(e.pointerId)){giantFingers.set(e.pointerId,k);updateGiant()}
+  return
+ }
  if(e.pointerId===other){coords(e);return}
  if(e.pointerId!==owner&&!(owner===null&&e.pointerType==='mouse'))return
  coords(e)
  if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+ if(giantFingers.delete(e.pointerId)){updateGiant();return}
  if(e.pointerId===owner){owner=null;down=right=false;if(e.type!=='pointerup')pending&=~1}
  if(e.pointerId===other){other=null;if(e.type!=='pointerup')tap2=false}
 }
@@ -137,7 +161,7 @@ go.onclick=async()=>{
  const offset=Module._launch();if(!offset)throw Error('Unable to start WebGL 2 or audio.')
  device=new AudioWorkletNode(ctx,'stereo',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{buffer:Module.HEAPU8.buffer,offset}})
  device.onprocessorerror=()=>fail('Audio worklet stopped');device.connect(ctx.destination)
- ready=true;$('rooms').disabled=$('patch').disabled=$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null&&other===null)jump()},300)
+ ready=true;$('rooms').disabled=$('patch').disabled=$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null&&other===null&&!giantFingers.size)jump()},300)
 }
 boot().catch(fail)
 $('save').onclick=()=>{

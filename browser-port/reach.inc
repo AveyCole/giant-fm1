@@ -7,8 +7,9 @@ void monitorView(V3 *eye,Q4 *q){
 bool sizing(void){return startCard.open;}
 static int deskTarget;
 int desktop_target(void){return deskTarget;}
+static int giantContact;
 static void web_reach_hand(HandIn *h,V3 eye,Q4 look,bool press,int side){
- deskTarget=0;h->drumTarget=0;
+ giantContact=-1;deskTarget=0;h->drumTarget=0;
  Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
  V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,look),v3(0,0,-1));
  h->valid=true;h->aimRot=h->gripRot=look;h->trigger=press;
@@ -16,7 +17,7 @@ static void web_reach_hand(HandIn *h,V3 eye,Q4 look,bool press,int side){
  if(startCard.open||toy)return;
  float hubDist=ray_box(o,d,hub_c(),hub_q(),v3(.64f*shelfScale,.41f*shelfScale,.03f));
  float pcDist=ray_box(o,d,pc_w(PC_SCR_C),pcRot,v3(.34f,.30f,.025f));
- V3 hit;float best=5.8f;
+ V3 hit;float best=5.8f;bool onGiant=false;
  // Hit the actual tilted panel or vertical string plane before horizontal keys.
  for(int n=0;n<3;n++){
   int k=n==0?IN_BED:n==1?IN_LOOM:IN_SWARM;
@@ -65,14 +66,14 @@ static void web_reach_hand(HandIn *h,V3 eye,Q4 look,bool press,int side){
       int pad=pulse_target(pulse_world(v3(p.x,.034f,p.z)));
       if(pad>=0&&pad<48){V3 center=pulse_key(pad);p.x=center.x;p.z=center.z;}
     }
-    best=t;hit=vadd(c,qrot(q,p));deskTarget=1;
+    onGiant=i<0;best=t;hit=vadd(c,qrot(q,p));deskTarget=1;
  }
  {
    V3 a=loop_local(o),b=qrot(qconj(loop_rot()),d);
    if(b.z<-.08f){
     float t=-a.z/b.z;V3 p=vadd(a,vmul(b,t));
     if(t>.1f&&t<best&&fabsf(p.x)<.484f&&fabsf(p.y)<.21f){
-     p.z=press?.01f:.12f;hit=loop_at(p);best=t;deskTarget=1;
+     p.z=press?.01f:.12f;onGiant=false;hit=loop_at(p);best=t;deskTarget=1;
     }
    }
  }
@@ -88,6 +89,17 @@ static void web_reach_hand(HandIn *h,V3 eye,Q4 look,bool press,int side){
  if(jack>=0){deskTarget=1;return;}
  if(hubDist>=0||pcDist>=0)return;
  if(best<5.8f){
+   V3 local=to_dev(hit);
+   if(press && onGiant){
+    float nearest=1e6f;
+    for(int k=0;k<FM1_KEYS;k++){
+     float l,r,a,b,top;key_rect(k,&l,&r,&a,&b,&top);
+     float dist=fabsf(local.x-(l+r)*.5f);
+     if(local.z>=a-.008f*fmSize&&local.z<=b+.008f*fmSize&&dist<=WSTEP*.5f&&dist<nearest){
+      nearest=dist;giantContact=k;
+     }
+    }
+   }
    // A mallet strike already follows the contact path. Do not also grip
    // whatever the virtual wrist crosses on the way down.
    h->trigger=0;

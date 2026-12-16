@@ -67,6 +67,40 @@ static void roomActors(V3 eye,Q4 look){
  draw_actor(&a,8);
  }
 }
+// Browser fingers have no measured approach velocity. Track the union of
+// pressed keys so overlapping touches never silence each other or MIDI.
+static unsigned webTouchMask;
+API int webTouchKey(float u,float v,float aspect){
+ if(sizing()||toy||!W.fw)return -1;
+ float sx=clampf(1.32f*aspect,.64f,1.115f);
+ Q4 look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),el));
+ V3 dir=vnorm(qrot(look,v3(u*sx,v*sx/aspect,-1)));
+ Q4 aim=qmul(qaxis(v3(0,1,0),atan2f(-dir.x,-dir.z)),qaxis(v3(1,0,0),asinf(clampf(dir.y,-1,1))));
+ HandIn probe={0};int old=deskTarget;
+ web_reach_hand(&probe,v3(0,webHeight,0),aim,true,1);
+ deskTarget=old;
+ return giantContact;
+}
+API void webTouchKeys(unsigned mask){
+ enum { SCREEN_HELD=32 };
+ if(sizing()||!W.fw)mask=0;
+ unsigned diff=webTouchMask^mask;
+ for(int k=0;k<FM1_KEYS;k++)if(diff&(1u<<k)){
+  if(mask&(1u<<k)){
+   if(!W.keyBy[k])scaled_key(k,true,105);
+   W.keyBy[k]|=SCREEN_HELD;W.keyVel[k]=105;W.impact[k]=.83f;
+  }else{
+   W.keyBy[k]&=~SCREEN_HELD;
+   if(!W.keyBy[k])scaled_key(k,false,0);
+  }
+ }
+ webTouchMask=mask;
+}
+API unsigned webPressed(void){
+ unsigned keys=0;
+ for(int k=0;k<FM1_KEYS;k++)if(W.keyBy[k])keys|=1u<<k;
+ return keys;
+}
 API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float my,float u,float v,int bits,float spin,float u2,float v2,int second){
  dt=clampf(dt,.001f,.05f);az-=dx;el=clampf(el-dy,-1.49f,1.45f);
  V3 eye=v3(0,webHeight,0);Q4 look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),el));
