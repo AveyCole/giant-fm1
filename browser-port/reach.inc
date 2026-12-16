@@ -7,7 +7,7 @@ void monitorView(V3 *eye,Q4 *q){
 bool sizing(void){return startCard.open;}
 static int deskTarget;
 int desktop_target(void){return deskTarget;}
-void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
+static void web_reach_hand(HandIn *h,V3 eye,Q4 look,bool press,int side){
  deskTarget=0;h->drumTarget=0;
  Q4 rig=qaxis(v3(0,1,0),W.rigYaw);
  V3 o=vadd(W.rigPos,qrot(rig,eye)),d=qrot(qmul(rig,look),v3(0,0,-1));
@@ -95,9 +95,9 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
      h->gripPos=h->aimPos=qrot(qconj(rig),vsub(hit,W.rigPos));
      h->trigger=.55f;return;
    }
-   if(W.empty[1]){
+   if(W.empty[side]){
      hit.y-=TIP_R-.009f;
-     h->gripPos=vsub(qrot(qconj(rig),vsub(hit,W.rigPos)),qrot(look,v3(-.024f,-.013f,-.088f)));
+     h->gripPos=vsub(qrot(qconj(rig),vsub(hit,W.rigPos)),qrot(look,v3(side?-.024f:.024f,-.013f,-.088f)));
      return;
    }
    V3 hand=vsub(hit,vmul(d,MALLET_LEN));
@@ -106,6 +106,9 @@ void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
 }
 // B places the virtual fingertips at the first reachable control on the aim ray.
 // Keeping the distance on grip permits fader drags, twists and object moves.
+void desktop_reach(HandIn *h,V3 eye,Q4 look,bool press){
+ web_reach_hand(h,eye,look,press,1);
+}
 void desktop_grip(HandIn*h,V3 eye,Q4 look,bool grip,float roll){
  static float distance;
  bool carrying=boardCut.hand==1&&(boardCut.button<0||boardCut.button==WALL_TILE);

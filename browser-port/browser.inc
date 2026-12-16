@@ -67,7 +67,7 @@ static void roomActors(V3 eye,Q4 look){
  draw_actor(&a,8);
  }
 }
-API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float my,float u,float v,int bits,float spin){
+API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float my,float u,float v,int bits,float spin,float u2,float v2,int second){
  dt=clampf(dt,.001f,.05f);az-=dx;el=clampf(el-dy,-1.49f,1.45f);
  V3 eye=v3(0,webHeight,0);Q4 look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),el));
  if(sizing())look=qmul(qaxis(v3(0,1,0),az),qaxis(v3(1,0,0),-.06f));
@@ -82,6 +82,15 @@ API int drawWeb(int width,int height,float dt,float dx,float dy,float mx,float m
  if(sizing()){h[1].aimPos=eye;h[1].aimRot=aim;h[1].trigger=play;}
  else{
   h[0].valid=true;h[0].aimRot=h[0].gripRot=qident();h[0].aimPos=h[0].gripPos=v3(0,-5,0);
+  // The second contact is the left hand. Keep the movement axes and primary target intact.
+  if(second){
+   V3 d2=vnorm(qrot(look,v3(u2*tanf(x),v2*tanf(y),-1)));
+   Q4 aim2=qmul(qaxis(v3(0,1,0),atan2f(-d2.x,-d2.z)),qaxis(v3(1,0,0),asinf(clampf(d2.y,-1,1))));
+   int target=deskTarget;
+   web_reach_hand(h,eye,aim2,second==1,0);
+   h[0].tap=second==1;
+   deskTarget=target;
+  }
   h[0].stickX=mx;h[0].stickY=my;h[1].btnLower=!!(bits&8);
   bool grip=drag||(bits&2);roll=grip?roll+dt*spin*2.8f:0;desktop_grip(h+1,eye,aim,grip,roll);h[1].toss=!!(bits&16);
  }

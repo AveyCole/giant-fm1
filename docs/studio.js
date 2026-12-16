@@ -1,7 +1,7 @@
 const $=s=>document.getElementById(s),canvas=$('stage'),go=$('go'),msg=$('status')
 function fail(e){console.error(e);$('error').textContent=String(e?.message||e).slice(0,250)}
 onerror=(m,s,l,c,e)=>fail(e||m);onunhandledrejection=e=>fail(e.reason)
-var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=room114":""),onAbort:fail}
+var Module={canvas,locateFile:(f,base)=>base+f+(f.endsWith(".wasm")?"?v=touch141":""),onAbort:fail}
 async function boot(){
  if(!crossOriginIsolated){
   if(!navigator.serviceWorker)throw Error('Open in a secure, standalone tab in Chrome or Edge.')
@@ -11,7 +11,7 @@ async function boot(){
   sessionStorage.jwreload='1';location.reload();return
  }
  delete sessionStorage.jwreload
- const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=room114';s.onerror=no;document.head.append(s)})
+ const core=new Promise((ok,no)=>{Module.onRuntimeInitialized=ok;let s=document.createElement('script');s.src='game.js?v=touch141';s.onerror=no;document.head.append(s)})
  const names=['cart_art','robot','chicken','radio','potato']
  let loaded=0
  await Promise.all(names.map(async(name,i)=>{
@@ -29,6 +29,7 @@ const touch=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints
 const axis={walk:[0,0],look:[0,0]},contacts=new Map()
 let owner=null
 function cancelTouches(){
+ resetStage()
  for(const release of [...contacts.values()])release()
  owner=null;down=right=false;pending=dx=dy=0;lastClick=false
 }
@@ -50,7 +51,7 @@ if(touch){
  if(!document.fullscreenEnabled)$('full').hidden=true
  $('more').onclick=()=>$('more').setAttribute('aria-expanded',nav.classList.toggle('expanded'))
  nav.addEventListener('click',e=>{if(e.target.id!=='more'){nav.classList.remove('expanded');$('more').setAttribute('aria-expanded','false')}})
- document.querySelector('#guide p').textContent='Move with the left stick and look with the right. Tap or drag on instruments. Aim the center dot and hold Grip to pick up objects. Hold either curved arrow to turn a knob. Tap Keys for an eight-note keyboard. Hold several notes to play chords.'
+ document.querySelector('#guide p').textContent='Move with the left stick and look with the right. Use two fingers to play or slide independently. Aim the center dot and hold Grip to pick up objects. Hold either curved arrow to turn a knob. Tap Keys for an eight-note keyboard. Hold several notes to play chords.'
  for(const id of ['walk','look'])bindPad($(id),e=>{
   const rect=$(id).getBoundingClientRect(),r=rect.width/2
   let x=e?e.clientX-rect.left-r:0,y=e?e.clientY-rect.top-r:0
@@ -74,11 +75,41 @@ $('place').onchange=jump;$('home').onclick=jump;$('room').onclick=()=>pending|=8
 $('help').onclick=()=>$('guide').showModal();$('closeHelp').onclick=()=>$('guide').close()
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 $('mute').onclick=async()=>{if(ctx.state==='running')await ctx.suspend();else await ctx.resume();$('mute').textContent=ctx.state==='running'?'Mute':'Unmute'}
-function coords(e){ux=e.clientX/innerWidth*2-1;uy=1-e.clientY/innerHeight*2}
+// Keep each pointer on the same hand until it lifts, even if fingers cross.
+let other=null,x2=0,y2=0,tap2=false,was2=false
+function resetStage(){
+ owner=other=null
+ down=right=lastClick=tap2=was2=false
+ pending=dx=dy=0
+}
+function coords(e){
+ const r=canvas.getBoundingClientRect()
+ const x=(e.clientX-r.left)*2/r.width-1,y=1-(e.clientY-r.top)*2/r.height
+ if(other===e.pointerId){x2=x;y2=y}else{ux=x;uy=y}
+}
 canvas.oncontextmenu=e=>e.preventDefault()
-canvas.onpointerdown=e=>{if(owner!==null)return;owner=e.pointerId;canvas.setPointerCapture(e.pointerId);coords(e);if(e.button===2)right=true;else {down=true;pending|=1}}
-canvas.onpointermove=e=>{if(owner!==e.pointerId&&!(owner===null&&e.pointerType==='mouse'))return;coords(e);if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}}
-canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(owner===e.pointerId){owner=null;down=right=false}}
+canvas.onpointerdown=e=>{
+ if(!ready)return
+ if(owner===null){
+  owner=e.pointerId
+  if(e.button===2)right=true
+  else{down=true;pending|=1}
+ }else if(other===null&&e.pointerId!==owner&&e.pointerType!=='mouse'){
+  other=e.pointerId;tap2=true
+ }else return
+ e.preventDefault();canvas.setPointerCapture(e.pointerId);coords(e)
+}
+canvas.onpointermove=e=>{
+ if(e.pointerId===other){coords(e);return}
+ if(e.pointerId!==owner&&!(owner===null&&e.pointerType==='mouse'))return
+ coords(e)
+ if(right){dx+=e.movementX*.003;dy+=e.movementY*.003}
+}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+ if(e.pointerId===owner){owner=null;down=right=false;if(e.type!=='pointerup')pending&=~1}
+ if(e.pointerId===other){other=null;if(e.type!=='pointerup')tap2=false}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)resetStage()})
 onkeydown=e=>{
  if(!ready||e.repeat||$('jamPanel').open||$('sampler').open||$('guide').open||e.altKey||e.ctrlKey||e.metaKey)return
  const k=e.key.toLowerCase();keys.add(k)
@@ -88,17 +119,17 @@ onkeydown=e=>{
  if(k===' ')e.preventDefault()
 }
 onkeyup=e=>{let k=e.key.toLowerCase();keys.delete(k);if(held.delete(k))Module._note(notes.indexOf(k)+7,0)}
-onblur=()=>{cancelTouches();for(const k of held)Module._note(notes.indexOf(k)+7,0);held.clear();if(ready)Module._releaseNotes();keys.clear();down=right=false;pending=0}
+onblur=()=>{resetStage();cancelTouches();for(const k of held)Module._note(notes.indexOf(k)+7,0);held.clear();if(ready)Module._releaseNotes();keys.clear();down=right=false;pending=0}
 function frame(t){
  const ratio=Math.min(1,1440/innerWidth),w=Math.round(innerWidth*ratio),h=Math.round(innerHeight*ratio)
  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
  const dt=Math.min(.05,(t-prev)/1000);prev=t
  const pad=document.querySelector('dialog[open]')?null:navigator.getGamepads?.().find(x=>x?.mapping==='standard'),btn=i=>pad?.buttons[i]?.pressed,ax=i=>Math.abs(pad?.axes[i])>.18?pad.axes[i]:0
- let click=down||pending&1||lastClick
+ const click=down||pending&1||lastClick,second=other!==null||tap2?1:was2?2:0
  const turn=pressing('rightTurn')-pressing('leftTurn')
  let bits=pending|(turn||btn(4)||btn(5)||btn(6)||key('q')||key('e')||pressing('grip')?2:0)|(pressing('toss')?16:0)|(down||key(' ')||btn(0)||btn(7)?1:0)|(key('f')||btn(1)?2:0)|(btn(9)?4:0)|(btn(2)?8:0)|(key('t')||btn(3)?16:0)
- canvas.dataset.fm=Module._drawWeb(w,h,dt,dx+dt*(axis.look[0]+ax(2)+key('arrowright')-key('arrowleft'))*2,dy+dt*(axis.look[1]+ax(3)+key('arrowdown')-key('arrowup'))*2,key('d')-key('a')+ax(0)+axis.walk[0],key('w')-key('s')-ax(1)-axis.walk[1],click?ux:0,click?uy:0,bits,turn+key('e')-key('q')+Number(!!btn(5))-Number(!!btn(4)))
- lastClick=down;pending=dx=dy=0;requestAnimationFrame(frame)
+ canvas.dataset.fm=Module._drawWeb(w,h,dt,dx+dt*(axis.look[0]+ax(2)+key('arrowright')-key('arrowleft'))*2,dy+dt*(axis.look[1]+ax(3)+key('arrowdown')-key('arrowup'))*2,key('d')-key('a')+ax(0)+axis.walk[0],key('w')-key('s')-ax(1)-axis.walk[1],click?ux:0,click?uy:0,bits,turn+key('e')-key('q')+Number(!!btn(5))-Number(!!btn(4)),x2,y2,second)
+ was2=second===1;tap2=false;lastClick=!!(down||pending&1);pending=dx=dy=0;requestAnimationFrame(frame)
 }
 go.onclick=async()=>{
  go.disabled=true;go.textContent='Starting audio…'
@@ -106,7 +137,7 @@ go.onclick=async()=>{
  const offset=Module._launch();if(!offset)throw Error('Unable to start WebGL 2 or audio.')
  device=new AudioWorkletNode(ctx,'stereo',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{buffer:Module.HEAPU8.buffer,offset}})
  device.onprocessorerror=()=>fail('Audio worklet stopped');device.connect(ctx.destination)
- ready=true;$('rooms').disabled=$('patch').disabled=$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null)jump()},300)
+ ready=true;$('rooms').disabled=$('patch').disabled=$('wav').disabled=false;$('hands').hidden=!touch;$('cover').hidden=true;requestAnimationFrame(frame);setTimeout(()=>{if(!contacts.size&&owner===null&&other===null)jump()},300)
 }
 boot().catch(fail)
 $('save').onclick=()=>{
@@ -185,13 +216,15 @@ const pwKeys=['Sample','Seq','Pad FX','Knob FX','Shift','Bank','Erase','Repeat',
 pwKeys.forEach((s,i)=>pwButton('pwkeys','pk'+i,s,()=>pw(34,i)))
 for(let i of [12,13,14,15,8,9,10,11,4,5,6,7,0,1,2,3]){
  const pad=pwButton('pads','pp'+i,String(i+1).padStart(2,'0'))
- let voice=-1
+ let voice=-1,padOwner=null
  pad.onpointerdown=e=>{
+  if(padOwner!==null)return
+  padOwner=e.pointerId
   pad.setPointerCapture(e.pointerId)
   voice=(!pw(23)&&!pw(15)&&pw(6)<=1)?(pw(6)===1?pw(0):pw(9)*16+i):-1
   pw(32,i);pwRefresh()
  }
- pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=()=>{if(voice>=0)pw(33,voice);voice=-1}
+ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId!==padOwner)return;padOwner=null;if(voice>=0)pw(33,voice);voice=-1}
  pad.onclick=e=>{if(!e.detail){pw(32,i);pwRefresh()}}
 }
 for(let i=0;i<3;i++){
